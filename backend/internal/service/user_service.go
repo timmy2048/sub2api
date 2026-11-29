@@ -1023,6 +1023,9 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, req Chan
 	if err != nil {
 		return fmt.Errorf("get user: %w", err)
 	}
+	if DeniesWebsitePassword(user) {
+		return ErrWebsiteLoginDisabled
+	}
 
 	// 验证当前密码
 	if !user.CheckPassword(req.CurrentPassword) {

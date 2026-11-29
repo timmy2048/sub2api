@@ -214,6 +214,16 @@ const WeChatConnectSyntheticEmailDomain = "@wechat-connect.invalid"
 // DingTalkConnectSyntheticEmailDomain 是 DingTalk Connect 用户的合成邮箱后缀（RFC 保留域名）。
 const DingTalkConnectSyntheticEmailDomain = "@dingtalk-connect.invalid"
 
+// TelegramSyntheticEmailDomain 是 素槿 (SuJin AI) Telegram 用户的合成邮箱后缀（RFC 保留域名）。
+// 该地址不能收信，也不能用于网站注册或密码登录。
+const TelegramSyntheticEmailDomain = "@telegram.sujin.invalid"
+
+// SignupSourceTelegram 标记由 Telegram 机器人创建的后端用户。
+const SignupSourceTelegram = "telegram"
+
+// WebsitePasswordDisabledHash 不是 bcrypt 哈希。密码校验永远失败。
+const WebsitePasswordDisabledHash = "!telegram-no-website-password"
+
 // Setting keys
 const (
 	// 注册设置

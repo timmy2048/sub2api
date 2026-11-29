@@ -564,6 +564,11 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 		return "", nil, ErrUserNotActive
 	}
 
+	// Telegram 账户没有网站密码。对外仍返回凭证错误，避免把账户类型暴露出来。
+	if DeniesWebsitePassword(user) {
+		return "", nil, ErrInvalidCredentials
+	}
+
 	// 生成JWT token
 	token, err := s.GenerateToken(ctx, user)
 	if err != nil {
@@ -1430,13 +1435,17 @@ func isReservedEmail(email string) bool {
 	return strings.HasSuffix(normalized, LinuxDoConnectSyntheticEmailDomain) ||
 		strings.HasSuffix(normalized, OIDCConnectSyntheticEmailDomain) ||
 		strings.HasSuffix(normalized, WeChatConnectSyntheticEmailDomain) ||
-		strings.HasSuffix(normalized, DingTalkConnectSyntheticEmailDomain)
+		strings.HasSuffix(normalized, DingTalkConnectSyntheticEmailDomain) ||
+		strings.HasSuffix(normalized, TelegramSyntheticEmailDomain)
 }
 
 // GenerateToken 生成JWT access token
 // 使用新的access_token_expire_minutes配置项（如果配置了），否则回退到expire_hour。
 // 会话指纹（IP/UA）从 ctx 中提取（由 HTTP 入口中间件注入），缺失时生成不带绑定的 token。
 func (s *AuthService) GenerateToken(ctx context.Context, user *User) (string, error) {
+	if err := rejectWebsiteSession(user); err != nil {
+		return "", err
+	}
 	sessionID, err := randomHexString(8)
 	if err != nil {
 		return "", fmt.Errorf("generate session id: %w", err)
@@ -1572,6 +1581,9 @@ func (s *AuthService) preparePasswordReset(ctx context.Context, email string) (s
 		logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for inactive user: %s", email)
 		return "", false
 	}
+	if DeniesWebsitePassword(user) {
+		return "", false
+	}
 
 	// Get site name
 	siteName := "Sub2API"
@@ -1664,6 +1676,9 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, code, newPasswor
 	if !user.IsActive() {
 		return ErrUserNotActive
 	}
+	if DeniesWebsitePassword(user) {
+		return ErrWebsiteLoginDisabled
+	}
 
 	// Hash new password
 	hashedPassword, err := s.HashPassword(newPassword)
@@ -1709,7 +1724,17 @@ type TokenPairWithUser struct {
 
 // GenerateTokenPair 生成Access Token和Refresh Token对
 // familyID: 可选的Token家族ID，用于Token轮转时保持家族关系
+func rejectWebsiteSession(user *User) error {
+	if DeniesWebsitePassword(user) {
+		return ErrWebsiteLoginDisabled
+	}
+	return nil
+}
+
 func (s *AuthService) GenerateTokenPair(ctx context.Context, user *User, familyID string) (*TokenPair, error) {
+	if err := rejectWebsiteSession(user); err != nil {
+		return nil, err
+	}
 	// 检查 refreshTokenCache 是否可用
 	if s.refreshTokenCache == nil {
 		return nil, errors.New("refresh token cache not configured")
