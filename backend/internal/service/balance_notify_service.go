@@ -269,7 +269,7 @@ func (s *BalanceNotifyService) getBalanceNotifyConfig(ctx context.Context) (enab
 	if err != nil {
 		return false, 0, ""
 	}
-	enabled = settings[SettingKeyBalanceLowNotifyEnabled] == "true"
+	enabled = balanceLowNotifyGateEnabled(settings[SettingKeyBalanceLowNotifyEnabled])
 	if v := settings[SettingKeyBalanceLowNotifyThreshold]; v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil {
 			threshold = f

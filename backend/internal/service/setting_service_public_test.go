@@ -243,6 +243,38 @@ func TestSettingService_GetPublicSettings_FallsBackToConfigForWeChatOAuthCapabil
 	require.False(t, settings.WeChatOAuthMobileEnabled)
 }
 
+// balance_low_notify_enabled is the admin global reminder gate. It is opt-out:
+// a missing or blank value stays on, and only an explicit false turns it off.
+// The user column balance_notify_enabled stays default off and is not this switch.
+func TestSettingService_BalanceLowNotifyEnabledDefaultsOnUnlessExplicitFalse(t *testing.T) {
+	cases := []struct {
+		name   string
+		values map[string]string
+		want   bool
+	}{
+		{name: "missing key defaults to enabled", values: map[string]string{}, want: true},
+		{name: "empty value stays enabled", values: map[string]string{SettingKeyBalanceLowNotifyEnabled: ""}, want: true},
+		{name: "explicit true", values: map[string]string{SettingKeyBalanceLowNotifyEnabled: "true"}, want: true},
+		{name: "explicit false disables", values: map[string]string{SettingKeyBalanceLowNotifyEnabled: "false"}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewSettingService(&settingPublicRepoStub{values: tc.values}, &config.Config{})
+
+			settings, err := svc.GetPublicSettings(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, settings.BalanceLowNotifyEnabled)
+			require.Equal(t, tc.want, svc.parseSettings(tc.values).BalanceLowNotifyEnabled)
+
+			raw, err := svc.GetPublicSettingsForInjection(context.Background())
+			require.NoError(t, err)
+			payload, ok := raw.(*PublicSettingsInjectionPayload)
+			require.True(t, ok)
+			require.Equal(t, tc.want, payload.BalanceLowNotifyEnabled)
+		})
+	}
+}
+
 // subscription_enabled gates the user-facing "My Subscriptions" sidebar entry and
 // is opt-out: only an explicit "false" hides it.
 func TestSettingService_GetPublicSettings_SubscriptionEnabledOnlyExplicitFalseDisables(t *testing.T) {

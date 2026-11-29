@@ -244,6 +244,57 @@ func TestGetBalanceNotifyConfig_Disabled(t *testing.T) {
 	require.False(t, enabled)
 }
 
+func TestGetBalanceNotifyConfig_MissingDefaultsOn(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyThreshold] = "12.5"
+	repo.data[SettingKeyBalanceLowNotifyRechargeURL] = "https://example.com/pay"
+
+	enabled, threshold, url := s.getBalanceNotifyConfig(context.Background())
+	require.True(t, enabled)
+	require.Equal(t, 12.5, threshold)
+	require.Equal(t, "https://example.com/pay", url)
+}
+
+func TestCheckBalanceAfterDeduction_MissingGlobalGateStillSends(t *testing.T) {
+	s, _ := newBalanceNotifyServiceForTest()
+	s.SetCreditedTopUpReader(&creditedTopUpStub{ok: true})
+	var got []string
+	s.emailService.authSender = func(_ context.Context, to, _, _ string) error {
+		got = append(got, to)
+		return nil
+	}
+	threshold := 10.0
+	u := &User{
+		ID:                     7,
+		Email:                  "owner@example.com",
+		BalanceNotifyEnabled:   true,
+		BalanceNotifyThreshold: &threshold,
+	}
+	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
+	require.Equal(t, []string{"owner@example.com"}, got)
+}
+
+func TestCheckBalanceAfterDeduction_MissingGlobalGateStillRequiresUserOptIn(t *testing.T) {
+	s, _ := newBalanceNotifyServiceForTest()
+	reader := &creditedTopUpStub{ok: true}
+	s.SetCreditedTopUpReader(reader)
+	sent := 0
+	s.emailService.authSender = func(context.Context, string, string, string) error {
+		sent++
+		return nil
+	}
+	threshold := 10.0
+	u := &User{
+		ID:                     7,
+		Email:                  "owner@example.com",
+		BalanceNotifyEnabled:   false,
+		BalanceNotifyThreshold: &threshold,
+	}
+	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
+	require.Zero(t, sent)
+	require.Zero(t, reader.calls)
+}
+
 func TestGetBalanceNotifyConfig_InvalidThreshold(t *testing.T) {
 	s, repo := newBalanceNotifyServiceForTest()
 	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
