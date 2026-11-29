@@ -7,6 +7,22 @@
 export const LOCALE_COOKIE_NAME = 'sub2api_locale'
 export const LOCALE_STORAGE_KEY = 'sub2api_locale'
 export const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
+export const SHARED_COOKIE_DOMAIN = 'sujinai.com'
+
+/**
+ * Domain attribute for the preference cookie. The apex and www share one
+ * cookie. Every other host, including local development, omits Domain.
+ */
+export function cookieDomain(hostname: string | null | undefined): string | null {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '')
+  if (host === SHARED_COOKIE_DOMAIN || host === `www.${SHARED_COOKIE_DOMAIN}`) {
+    return SHARED_COOKIE_DOMAIN
+  }
+  return null
+}
 
 export const LOCALES = ['zh', 'zh-Hant', 'en'] as const
 export type LocaleCode = (typeof LOCALES)[number]
@@ -179,11 +195,18 @@ export function readLocaleCookie(): string | null {
   return null
 }
 
-export function writeLocaleCookie(locale: LocaleCode): void {
+export function localeCookieAssignment(locale: LocaleCode, hostname: string, secure: boolean): string {
+  const domain = cookieDomain(hostname)
+  const domainAttribute = domain ? `; Domain=${domain}` : ''
+  const secureAttribute = secure ? '; Secure' : ''
+  return `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${domainAttribute}${secureAttribute}`
+}
+
+export function writeLocaleCookie(locale: LocaleCode, hostname?: string): void {
   if (typeof document === 'undefined') return
-  const secure =
-    typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(locale)}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secure}`
+  const host = hostname ?? (typeof location !== 'undefined' ? location.hostname : '')
+  const secure = typeof location !== 'undefined' && location.protocol === 'https:'
+  document.cookie = localeCookieAssignment(locale, host, secure)
 }
 
 export function readStoredLocale(): string | null {

@@ -6,6 +6,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCookieDomainIsSharedOnlyOnApexAndWWW(t *testing.T) {
+	require.Equal(t, SharedSiteDomain, CookieDomain("sujinai.com"))
+	require.Equal(t, SharedSiteDomain, CookieDomain("www.sujinai.com"))
+	require.Equal(t, SharedSiteDomain, CookieDomain("WWW.SUJINAI.COM"))
+	require.Equal(t, SharedSiteDomain, CookieDomain("sujinai.com:443"))
+	require.Equal(t, SharedSiteDomain, CookieDomain("www.sujinai.com:443"))
+	require.Empty(t, CookieDomain("localhost"))
+	require.Empty(t, CookieDomain("localhost:3000"))
+	require.Empty(t, CookieDomain("127.0.0.1:8080"))
+	require.Empty(t, CookieDomain("preview.sujinai.com"))
+	require.Empty(t, CookieDomain("example.com"))
+	require.Empty(t, CookieDomain(""))
+}
+
 func TestNormalizeDoesNotCollapseTraditionalChinese(t *testing.T) {
 	cases := []struct {
 		header string

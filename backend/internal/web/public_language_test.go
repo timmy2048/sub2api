@@ -68,8 +68,33 @@ func TestNegotiatePublicLanguage(t *testing.T) {
 		require.Equal(t, locale.CookieName, setCookie[0].Name)
 		require.Equal(t, locale.Traditional, setCookie[0].Value)
 		require.Equal(t, "/", setCookie[0].Path)
+		require.Empty(t, setCookie[0].Domain)
 		require.False(t, setCookie[0].HttpOnly)
+		require.False(t, setCookie[0].Secure)
 		require.Equal(t, http.SameSiteLaxMode, setCookie[0].SameSite)
+	})
+
+	t.Run("www and apex share one cookie domain", func(t *testing.T) {
+		for _, host := range []string{"sujinai.com", "www.sujinai.com"} {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			req := httptest.NewRequest(http.MethodGet, "/en/", nil)
+			req.Host = host
+			req.Header.Set("X-Forwarded-Proto", "https")
+			c.Request = req
+
+			require.False(t, negotiatePublicLanguage(c))
+			response := w.Result()
+			defer response.Body.Close()
+			setCookie := response.Cookies()
+			require.Len(t, setCookie, 1, host)
+			require.Equal(t, locale.SharedSiteDomain, setCookie[0].Domain, host)
+			require.Equal(t, locale.English, setCookie[0].Value)
+			require.True(t, setCookie[0].Secure, host)
+			require.False(t, setCookie[0].HttpOnly)
+			require.Equal(t, "/", setCookie[0].Path)
+			require.Equal(t, 365*24*60*60, setCookie[0].MaxAge)
+		}
 	})
 
 	t.Run("login stays on its url", func(t *testing.T) {

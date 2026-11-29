@@ -34,7 +34,7 @@ Both the marketing HTML and this app read and write the same cookie:
 - `SameSite=Lax`
 - Not `HttpOnly` (the marketing page and the Vue app both read it from `document.cookie`)
 - `Secure` only when the page is HTTPS
-- No `Domain` attribute. The cookie is host-only, so the marketing HTML and the app must be served from the same host. Today that host is the app: `settings.home_content` is the sujinai-site HTML.
+- `Domain=sujinai.com` when the host is `sujinai.com` or `www.sujinai.com`, so the same preference is sent to both. Omit `Domain` on every other host (local development, previews, and any other domain stay host-only). Do not set `Domain` for other subdomains such as `preview.sujinai.com`.
 
 This app also mirrors the value to `localStorage.sub2api_locale`, which is the key the UI already used for `en` and `zh`. The cookie is the shared source of truth. localStorage is a mirror and the migration source for browsers that already stored `en` or `zh` before the cookie existed.
 

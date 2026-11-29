@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   LOCALE_COOKIE_NAME,
   LOCALE_STORAGE_KEY,
+  cookieDomain,
   detectLocale,
+  localeCookieAssignment,
   localeSwitchHref,
   persistLocalePreference,
   resolveNavigationLocale,
@@ -126,6 +128,29 @@ describe('localeSwitchHref', () => {
   it('leaves app urls unprefixed', () => {
     expect(localeSwitchHref('/login', 'en')).toBeNull()
     expect(localeSwitchHref('/dashboard', 'zh-Hant')).toBeNull()
+  })
+})
+
+describe('cookieDomain', () => {
+  it('shares sujinai.com and www, and stays host-only elsewhere', () => {
+    expect(cookieDomain('sujinai.com')).toBe('sujinai.com')
+    expect(cookieDomain('www.sujinai.com')).toBe('sujinai.com')
+    expect(cookieDomain('WWW.SUJINAI.COM')).toBe('sujinai.com')
+    expect(cookieDomain('localhost')).toBeNull()
+    expect(cookieDomain('127.0.0.1')).toBeNull()
+    expect(cookieDomain('preview.sujinai.com')).toBeNull()
+    expect(cookieDomain('')).toBeNull()
+  })
+
+  it('writes Domain only for the shared production hosts', () => {
+    expect(localeCookieAssignment('zh-Hant', 'www.sujinai.com', true)).toBe(
+      `${LOCALE_COOKIE_NAME}=zh-Hant; Path=/; Max-Age=31536000; SameSite=Lax; Domain=sujinai.com; Secure`
+    )
+    expect(localeCookieAssignment('en', 'sujinai.com', true)).toContain('; Domain=sujinai.com; Secure')
+    expect(localeCookieAssignment('zh', 'localhost', false)).toBe(
+      `${LOCALE_COOKIE_NAME}=zh; Path=/; Max-Age=31536000; SameSite=Lax`
+    )
+    expect(localeCookieAssignment('en', 'preview.sujinai.com', true)).not.toContain('Domain=')
   })
 })
 

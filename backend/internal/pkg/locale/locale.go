@@ -6,6 +6,7 @@
 package locale
 
 import (
+	"net"
 	"regexp"
 	"sort"
 	"strconv"
@@ -20,11 +21,29 @@ const (
 	// English is the fallback language.
 	English = "en"
 
-	// CookieName is the host-only cookie read and written by this app and by sujinai-site.
+	// CookieName is the preference cookie read and written by this app and by sujinai-site.
 	CookieName = "sub2api_locale"
 	// CookieMaxAge is one year, in seconds.
 	CookieMaxAge = 60 * 60 * 24 * 365
+	// SharedSiteDomain is set on the cookie for the apex host and www, so the
+	// preference is visible on both. Other hosts stay host-only.
+	SharedSiteDomain = "sujinai.com"
 )
+
+// CookieDomain returns sujinai.com when host is the apex or www, so one cookie
+// is sent to both. Any other host, including local development, returns "" and
+// the cookie stays host-only. host may include a port.
+func CookieDomain(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		host = parsed
+	}
+	host = strings.TrimSuffix(host, ".")
+	if host == SharedSiteDomain || host == "www."+SharedSiteDomain {
+		return SharedSiteDomain
+	}
+	return ""
+}
 
 // HTMLLang is the document language for a preference value.
 func HTMLLang(code string) string {

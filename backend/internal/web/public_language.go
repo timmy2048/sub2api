@@ -56,6 +56,7 @@ func setPublicLocaleCookie(c *gin.Context, value string) {
 		Name:     locale.CookieName,
 		Value:    value,
 		Path:     "/",
+		Domain:   locale.CookieDomain(c.Request.Host),
 		MaxAge:   locale.CookieMaxAge,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   secure,
