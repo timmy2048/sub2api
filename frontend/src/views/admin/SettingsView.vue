@@ -10008,8 +10008,9 @@ const form = reactive<SettingsForm>({
   codex_cli_only_whitelist: "",
   codex_cli_only_allow_app_server_clients: false,
   codex_cli_only_engine_fingerprint_signals: "",
-  // 余额、订阅到期与账号限额通知
-  balance_low_notify_enabled: false,
+  // 余额、订阅到期与账号限额通知。
+  // 全局开关缺省为开，初值必须与之一致，否则设置尚未加载时保存会把库写成 false。
+  balance_low_notify_enabled: true,
   balance_low_notify_threshold: 0,
   balance_low_notify_recharge_url: "",
   subscription_expiry_notify_enabled: true,

@@ -956,8 +956,8 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	result.OpenAIAdvancedSchedulerEffectiveWeightPreviousResponse = formatOpenAIAdvancedSchedulerFloat(effectiveWeights.PreviousResponse)
 	result.OpenAIAdvancedSchedulerEffectiveWeightSessionSticky = formatOpenAIAdvancedSchedulerFloat(effectiveWeights.SessionSticky)
 
-	// 余额、订阅到期与账号限额通知
-	result.BalanceLowNotifyEnabled = settings[SettingKeyBalanceLowNotifyEnabled] == "true"
+	// 余额、订阅到期与账号限额通知。余额不足的全局开关缺省为开，只有显式关闭才关。
+	result.BalanceLowNotifyEnabled = balanceLowNotifyGateEnabled(settings[SettingKeyBalanceLowNotifyEnabled])
 	if v, err := strconv.ParseFloat(settings[SettingKeyBalanceLowNotifyThreshold], 64); err == nil && v >= 0 {
 		result.BalanceLowNotifyThreshold = v
 	}
@@ -1020,6 +1020,14 @@ func clampAffiliateRebateRate(value float64) float64 {
 		return AffiliateRebateRateMax
 	}
 	return value
+}
+
+// balanceLowNotifyGateEnabled is the admin global balance-low reminder gate.
+// A missing or blank stored value is on, so a deployment that never saved the
+// setting still delivers mail for users who opted in. An explicit false, 0,
+// off, or disabled value stays off.
+func balanceLowNotifyGateEnabled(value string) bool {
+	return !isFalseSettingValue(value)
 }
 
 func isFalseSettingValue(value string) bool {
