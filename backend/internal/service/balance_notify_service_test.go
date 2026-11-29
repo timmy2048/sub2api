@@ -220,6 +220,23 @@ func TestBuildQuotaDimsFromState_UsesStateValues(t *testing.T) {
 
 // ---------- collectBalanceNotifyRecipients ----------
 
+func TestCollectBalanceNotifyRecipients_IncludesAccountEmail(t *testing.T) {
+	s := &BalanceNotifyService{}
+	u := &User{
+		Email: "owner@example.com",
+		BalanceNotifyExtraEmails: []NotifyEmailEntry{
+			{Email: "extra@example.com", Verified: true},
+		},
+	}
+	require.Equal(t, []string{"owner@example.com", "extra@example.com"}, s.collectBalanceNotifyRecipients(u))
+}
+
+func TestCollectBalanceNotifyRecipients_SkipsReservedAccountEmail(t *testing.T) {
+	s := &BalanceNotifyService{}
+	u := &User{Email: "bot" + LinuxDoConnectSyntheticEmailDomain}
+	require.Empty(t, s.collectBalanceNotifyRecipients(u))
+}
+
 func TestCollectBalanceNotifyRecipients_Empty(t *testing.T) {
 	s := &BalanceNotifyService{}
 	u := &User{BalanceNotifyExtraEmails: nil}

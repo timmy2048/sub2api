@@ -28,16 +28,20 @@ import (
 )
 
 var (
-	ErrUserNotFound             = infraerrors.NotFound("USER_NOT_FOUND", "user not found")
-	ErrPasswordIncorrect        = infraerrors.BadRequest("PASSWORD_INCORRECT", "current password is incorrect")
-	ErrBalanceNegative          = infraerrors.BadRequest("BALANCE_NEGATIVE", "balance cannot be negative")
-	ErrInsufficientPerms        = infraerrors.Forbidden("INSUFFICIENT_PERMISSIONS", "insufficient permissions")
-	ErrNotifyCodeUserRateLimit  = infraerrors.TooManyRequests("NOTIFY_CODE_USER_RATE_LIMIT", "too many verification codes requested, please try again later")
-	ErrAvatarInvalid            = infraerrors.BadRequest("AVATAR_INVALID", "avatar must be a valid image data URL or http(s) URL")
-	ErrAvatarTooLarge           = infraerrors.BadRequest("AVATAR_TOO_LARGE", "avatar image must be 100KB or smaller")
-	ErrAvatarNotImage           = infraerrors.BadRequest("AVATAR_NOT_IMAGE", "avatar content must be an image")
-	ErrIdentityProviderInvalid  = infraerrors.BadRequest("IDENTITY_PROVIDER_INVALID", "identity provider is invalid")
-	ErrIdentityRedirectInvalid  = infraerrors.BadRequest("IDENTITY_REDIRECT_INVALID", "identity redirect path is invalid")
+	ErrUserNotFound                   = infraerrors.NotFound("USER_NOT_FOUND", "user not found")
+	ErrPasswordIncorrect              = infraerrors.BadRequest("PASSWORD_INCORRECT", "current password is incorrect")
+	ErrBalanceNegative                = infraerrors.BadRequest("BALANCE_NEGATIVE", "balance cannot be negative")
+	ErrInsufficientPerms              = infraerrors.Forbidden("INSUFFICIENT_PERMISSIONS", "insufficient permissions")
+	ErrNotifyCodeUserRateLimit        = infraerrors.TooManyRequests("NOTIFY_CODE_USER_RATE_LIMIT", "too many verification codes requested, please try again later")
+	ErrAvatarInvalid                  = infraerrors.BadRequest("AVATAR_INVALID", "avatar must be a valid image data URL or http(s) URL")
+	ErrAvatarTooLarge                 = infraerrors.BadRequest("AVATAR_TOO_LARGE", "avatar image must be 100KB or smaller")
+	ErrAvatarNotImage                 = infraerrors.BadRequest("AVATAR_NOT_IMAGE", "avatar content must be an image")
+	ErrIdentityProviderInvalid        = infraerrors.BadRequest("IDENTITY_PROVIDER_INVALID", "identity provider is invalid")
+	ErrIdentityRedirectInvalid        = infraerrors.BadRequest("IDENTITY_REDIRECT_INVALID", "identity redirect path is invalid")
+	ErrBalanceNotifyThresholdRequired = infraerrors.BadRequest(
+		"BALANCE_NOTIFY_THRESHOLD_REQUIRED",
+		"balance reminder requires a threshold greater than 0 USD",
+	)
 	ErrIdentityUnbindLastMethod = infraerrors.Conflict(
 		"IDENTITY_UNBIND_LAST_METHOD",
 		"bind another sign-in method before unbinding this provider",
@@ -537,17 +541,25 @@ func (s *UserService) updateProfile(ctx context.Context, userID int64, req Updat
 		fields.Concurrency = true
 	}
 
+	if req.BalanceNotifyThreshold != nil {
+		if *req.BalanceNotifyThreshold <= 0 {
+			return nil, oldConcurrency, ErrBalanceNotifyThresholdRequired
+		}
+		threshold := *req.BalanceNotifyThreshold
+		user.BalanceNotifyThreshold = &threshold
+		// The profile field is a USD amount. Store it as fixed so a leftover
+		// percentage setting cannot reinterpret the number.
+		user.BalanceNotifyThresholdType = thresholdTypeFixed
+		fields.BalanceNotifySettings = true
+	}
 	if req.BalanceNotifyEnabled != nil {
 		user.BalanceNotifyEnabled = *req.BalanceNotifyEnabled
 		fields.BalanceNotifySettings = true
 	}
-	if req.BalanceNotifyThreshold != nil {
-		if *req.BalanceNotifyThreshold <= 0 {
-			user.BalanceNotifyThreshold = nil // clear to system default
-		} else {
-			user.BalanceNotifyThreshold = req.BalanceNotifyThreshold
+	if user.BalanceNotifyEnabled {
+		if user.BalanceNotifyThreshold == nil || *user.BalanceNotifyThreshold <= 0 || user.BalanceNotifyThresholdType == thresholdTypePercentage {
+			return nil, oldConcurrency, ErrBalanceNotifyThresholdRequired
 		}
-		fields.BalanceNotifySettings = true
 	}
 
 	if err := s.userRepo.Update(ctx, user, fields); err != nil {

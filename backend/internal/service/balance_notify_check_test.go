@@ -69,6 +69,108 @@ func TestCheckBalanceAfterDeduction_UserThresholdOverride(t *testing.T) {
 	s.CheckBalanceAfterDeduction(context.Background(), u, 20, 15)
 }
 
+type creditedTopUpStub struct {
+	ok    bool
+	err   error
+	calls int
+}
+
+func (s *creditedTopUpStub) HasCreditedBalanceTopUp(context.Context, int64) (bool, error) {
+	s.calls++
+	return s.ok, s.err
+}
+
+func TestCheckBalanceAfterDeduction_IgnoresAdminThreshold(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	repo.data[SettingKeyBalanceLowNotifyThreshold] = "10"
+	reader := &creditedTopUpStub{ok: true}
+	s.SetCreditedTopUpReader(reader)
+	sent := 0
+	s.emailService.authSender = func(context.Context, string, string, string) error {
+		sent++
+		return nil
+	}
+	u := &User{ID: 1, Email: "owner@example.com", BalanceNotifyEnabled: true}
+	// 20 -> 5 would cross an admin threshold of 10. The user never entered one.
+	s.CheckBalanceAfterDeduction(context.Background(), u, 20, 15)
+	require.Zero(t, sent)
+	require.Zero(t, reader.calls)
+}
+
+func TestCheckBalanceAfterDeduction_SendsAccountEmailAfterCreditedTopUp(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	repo.data[SettingKeyBalanceLowNotifyThreshold] = "0"
+	repo.data[SettingKeySiteName] = "SuJin"
+	s.SetCreditedTopUpReader(&creditedTopUpStub{ok: true})
+	var got []string
+	s.emailService.authSender = func(_ context.Context, to, subject, body string) error {
+		require.NotEmpty(t, subject)
+		require.Contains(t, body, "$9.00")
+		got = append(got, to)
+		return nil
+	}
+	threshold := 10.0
+	u := &User{
+		ID:                     7,
+		Email:                  "Owner@Example.com",
+		Username:               "Ada",
+		BalanceNotifyEnabled:   true,
+		BalanceNotifyThreshold: &threshold,
+		BalanceNotifyExtraEmails: []NotifyEmailEntry{
+			{Email: "owner@example.com", Verified: true},
+			{Email: "extra@example.com", Verified: true},
+			{Email: "pending@example.com", Verified: false},
+		},
+	}
+	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
+	require.Equal(t, []string{"Owner@Example.com", "extra@example.com"}, got)
+}
+
+func TestCheckBalanceAfterDeduction_SkipsWithoutCreditedTopUp(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	s.SetCreditedTopUpReader(&creditedTopUpStub{ok: false})
+	sent := 0
+	s.emailService.authSender = func(context.Context, string, string, string) error {
+		sent++
+		return nil
+	}
+	threshold := 10.0
+	u := &User{
+		ID:                     7,
+		Email:                  "owner@example.com",
+		BalanceNotifyEnabled:   true,
+		BalanceNotifyThreshold: &threshold,
+	}
+	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
+	require.Zero(t, sent)
+}
+
+func TestCheckBalanceAfterDeduction_SkipsReservedAccountEmail(t *testing.T) {
+	s, repo := newBalanceNotifyServiceForTest()
+	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"
+	s.SetCreditedTopUpReader(&creditedTopUpStub{ok: true})
+	var got []string
+	s.emailService.authSender = func(_ context.Context, to, _, _ string) error {
+		got = append(got, to)
+		return nil
+	}
+	threshold := 10.0
+	u := &User{
+		ID:                     7,
+		Email:                  "bot" + LinuxDoConnectSyntheticEmailDomain,
+		BalanceNotifyEnabled:   true,
+		BalanceNotifyThreshold: &threshold,
+		BalanceNotifyExtraEmails: []NotifyEmailEntry{
+			{Email: "extra@example.com", Verified: true},
+		},
+	}
+	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
+	require.Equal(t, []string{"extra@example.com"}, got)
+}
+
 func TestCheckBalanceAfterDeduction_NoCrossingNotFired(t *testing.T) {
 	s, repo := newBalanceNotifyServiceForTest()
 	repo.data[SettingKeyBalanceLowNotifyEnabled] = "true"

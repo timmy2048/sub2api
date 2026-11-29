@@ -30,10 +30,10 @@
             <input
               v-model.number="customThreshold"
               type="number"
-              min="0"
+              min="0.01"
               step="0.01"
               class="input flex-1"
-              :placeholder="systemDefaultThreshold > 0 ? `${t('profile.balanceNotify.systemDefault')} $${systemDefaultThreshold}` : t('profile.balanceNotify.thresholdPlaceholder')"
+              :placeholder="t('profile.balanceNotify.thresholdPlaceholder')"
             />
             <button
               @click="handleThresholdUpdate"
@@ -48,6 +48,9 @@
         <!-- Email list with toggles -->
         <div>
           <label class="input-label">{{ t('profile.balanceNotify.extraEmails') }}</label>
+          <p v-if="userEmail" class="mb-2 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('profile.balanceNotify.accountEmail', { email: userEmail }) }}
+          </p>
           <p class="mb-2 text-xs text-yellow-600 dark:text-yellow-400">{{ t('profile.balanceNotify.extraEmailsHint') }}</p>
 
           <!-- Saved email entries -->
@@ -177,11 +180,12 @@ interface PendingEmail {
   timer: ReturnType<typeof setInterval> | null
 }
 
+const suggestedThresholdUSD = 1
+
 const props = defineProps<{
   enabled: boolean
   threshold: number | null
   extraEmails: NotifyEmailEntry[]
-  systemDefaultThreshold: number
   userEmail: string
 }>()
 
@@ -228,9 +232,36 @@ onUnmounted(() => {
   if (verifyTimer) clearInterval(verifyTimer)
 })
 
+function positiveUSD(value: number | null): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null
+  return value
+}
+
+function isUnsetThreshold(value: number | null): boolean {
+  return value == null || (typeof value === 'number' && Number.isNaN(value))
+}
+
 const handleToggle = async () => {
   try {
-    const updated = await userAPI.updateProfile({ balance_notify_enabled: notifyEnabled.value })
+    if (notifyEnabled.value) {
+      let threshold = positiveUSD(customThreshold.value)
+      if (threshold == null && isUnsetThreshold(customThreshold.value)) {
+        customThreshold.value = suggestedThresholdUSD
+        threshold = suggestedThresholdUSD
+      }
+      if (threshold == null) {
+        notifyEnabled.value = false
+        appStore.showError(t('profile.balanceNotify.thresholdRequired'))
+        return
+      }
+      const updated = await userAPI.updateProfile({
+        balance_notify_enabled: true,
+        balance_notify_threshold: threshold,
+      })
+      authStore.user = updated
+      return
+    }
+    const updated = await userAPI.updateProfile({ balance_notify_enabled: false })
     authStore.user = updated
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('common.error')))
@@ -239,9 +270,13 @@ const handleToggle = async () => {
 }
 
 const handleThresholdUpdate = async () => {
+  const threshold = positiveUSD(customThreshold.value)
+  if (threshold == null) {
+    appStore.showError(t('profile.balanceNotify.thresholdRequired'))
+    return
+  }
   savingThreshold.value = true
   try {
-    const threshold = customThreshold.value && customThreshold.value > 0 ? customThreshold.value : 0
     const updated = await userAPI.updateProfile({ balance_notify_threshold: threshold })
     authStore.user = updated
     appStore.showSuccess(t('common.saved'))

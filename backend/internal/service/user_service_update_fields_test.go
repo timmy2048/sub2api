@@ -38,7 +38,14 @@ func TestUpdateProfile_OnlyDeclaresRequestedColumns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := &mockUserRepo{getByIDUser: &User{ID: 7, Balance: 0.30, Status: StatusActive}}
+			threshold := 1.0
+			repo := &mockUserRepo{getByIDUser: &User{
+				ID:                         7,
+				Balance:                    0.30,
+				Status:                     StatusActive,
+				BalanceNotifyThreshold:     &threshold,
+				BalanceNotifyThresholdType: thresholdTypeFixed,
+			}}
 			svc := NewUserService(repo, nil, nil, nil)
 
 			_, err := svc.UpdateProfile(context.Background(), 7, tt.req)
@@ -58,6 +65,46 @@ func TestUpdateProfile_AvatarOnlySkipsUserRowWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, repo.upsertAvatarArgs, 1, "avatar must still be stored")
 	require.Equal(t, []UserUpdateFields{{}}, repo.updateFields, "no user column should be declared")
+}
+
+func TestUpdateProfile_RejectsEnableWithoutPositiveThreshold(t *testing.T) {
+	repo := &mockUserRepo{getByIDUser: &User{ID: 7}}
+	svc := NewUserService(repo, nil, nil, nil)
+
+	_, err := svc.UpdateProfile(context.Background(), 7, UpdateProfileRequest{BalanceNotifyEnabled: boolPtr(true)})
+	require.ErrorIs(t, err, ErrBalanceNotifyThresholdRequired)
+	require.Empty(t, repo.updateFields)
+}
+
+func TestUpdateProfile_RejectsNonPositiveThreshold(t *testing.T) {
+	zero := 0.0
+	repo := &mockUserRepo{getByIDUser: &User{
+		ID:                         7,
+		BalanceNotifyThreshold:     float64Ptr(5),
+		BalanceNotifyThresholdType: thresholdTypeFixed,
+	}}
+	svc := NewUserService(repo, nil, nil, nil)
+
+	_, err := svc.UpdateProfile(context.Background(), 7, UpdateProfileRequest{BalanceNotifyThreshold: &zero})
+	require.ErrorIs(t, err, ErrBalanceNotifyThresholdRequired)
+	require.Empty(t, repo.updateFields)
+}
+
+func TestUpdateProfile_StoresUSDThresholdAsFixed(t *testing.T) {
+	amount := 2.5
+	repo := &mockUserRepo{getByIDUser: &User{ID: 7, BalanceNotifyThresholdType: thresholdTypePercentage}}
+	svc := NewUserService(repo, nil, nil, nil)
+
+	user, err := svc.UpdateProfile(context.Background(), 7, UpdateProfileRequest{
+		BalanceNotifyEnabled:   boolPtr(true),
+		BalanceNotifyThreshold: &amount,
+	})
+	require.NoError(t, err)
+	require.True(t, user.BalanceNotifyEnabled)
+	require.Equal(t, thresholdTypeFixed, user.BalanceNotifyThresholdType)
+	require.NotNil(t, user.BalanceNotifyThreshold)
+	require.Equal(t, 2.5, *user.BalanceNotifyThreshold)
+	require.Equal(t, []UserUpdateFields{{BalanceNotifySettings: true}}, repo.updateFields)
 }
 
 func TestChangePassword_OnlyDeclaresPasswordHash(t *testing.T) {
