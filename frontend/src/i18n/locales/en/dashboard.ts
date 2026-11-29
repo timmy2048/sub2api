@@ -999,6 +999,23 @@ export default {
         avatar: 'Avatar is currently synced from {providerName}',
         username: 'Nickname is currently synced from {providerName}',
       },
+    },
+    telegram: {
+      title: 'Telegram',
+      description: 'Link Telegram to this account so balance, orders, and API keys stay on one account.',
+      linked: 'Linked',
+      notLinked: 'Not linked',
+      linkedAs: 'Linked as @{username}',
+      linkedId: 'Linked to Telegram user {id}',
+      hint: 'Create a one-time code, then open it from the Telegram account that should use this website account. The code expires in 10 minutes. Opening the bot without this code creates a separate account.',
+      createCode: 'Create link code',
+      creating: 'Creating...',
+      codeLabel: 'One-time code',
+      expires: 'Expires {time}',
+      openLink: 'Open this link in Telegram',
+      unavailable: 'Telegram linking is unavailable right now.',
+      loadFailed: 'Could not load the Telegram link.',
+      createFailed: 'Could not create a link code.',
     }
   },
 

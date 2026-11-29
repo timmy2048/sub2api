@@ -76,6 +76,28 @@ func (c *apiClient) DeleteWebhook(ctx context.Context) error {
 	return c.call(ctx, "deleteWebhook", map[string]any{"drop_pending_updates": false}, nil)
 }
 
+// SetMyCommands registers the official slash-command menu for private chats.
+// It does not send a reply keyboard.
+func (c *apiClient) SetMyCommands(ctx context.Context, commands []botCommand, languageCode string) error {
+	body := map[string]any{
+		"commands": commands,
+		"scope":    map[string]string{"type": "all_private_chats"},
+	}
+	if languageCode != "" {
+		body["language_code"] = languageCode
+	}
+	var response struct {
+		OK bool `json:"ok"`
+	}
+	if err := c.call(ctx, "setMyCommands", body, &response); err != nil {
+		return err
+	}
+	if !response.OK {
+		return c.redact(fmt.Errorf("telegram setMyCommands was rejected"))
+	}
+	return nil
+}
+
 func (c *apiClient) call(ctx context.Context, method string, payload any, dest any) error {
 	if c == nil || c.token == "" {
 		return fmt.Errorf("telegram client is not configured")
