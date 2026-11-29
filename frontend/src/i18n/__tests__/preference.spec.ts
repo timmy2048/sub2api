@@ -14,6 +14,7 @@ import {
 
 const browser = (overrides: Partial<LanguageEnvironment> = {}): LanguageEnvironment => ({
   cookie: null,
+  legacyCookie: null,
   storage: null,
   languages: ['en-US'],
   userAgent: 'Mozilla/5.0',
@@ -101,10 +102,25 @@ describe('resolveNavigationLocale', () => {
     ).toMatchObject({ locale: 'zh-Hant', redirectTo: null, persist: true })
   })
 
-  it('prefers the cookie over localStorage and migrates storage into the cookie', () => {
+  it('prefers sujin_lang over a leftover cookie and localStorage', () => {
     expect(
-      resolveNavigationLocale('/dashboard', browser({ cookie: 'zh', storage: 'en' }))
+      resolveNavigationLocale(
+        '/dashboard',
+        browser({ cookie: 'zh', legacyCookie: 'en', storage: 'en' })
+      )
     ).toMatchObject({ locale: 'zh', redirectTo: null, persist: true })
+  })
+
+  it('copies a leftover sub2api_locale cookie or localStorage value into sujin_lang', () => {
+    expect(
+      resolveNavigationLocale('/', browser({ legacyCookie: 'zh-Hant', languages: ['en-US'] }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: '/zh-hant/', persist: true })
+    expect(
+      resolveNavigationLocale('/login', browser({ storage: 'en', languages: ['zh-TW'] }))
+    ).toMatchObject({ locale: 'en', redirectTo: null, persist: true })
+    expect(
+      resolveNavigationLocale('/', browser({ legacyCookie: 'ru', storage: 'fr', languages: ['ja'] }))
+    ).toMatchObject({ locale: 'en', redirectTo: '/en/' })
   })
 
   it('lets an explicit public path replace the saved preference without prefixing app urls', () => {

@@ -21,8 +21,12 @@ const (
 	// English is the fallback language.
 	English = "en"
 
-	// CookieName is the preference cookie read and written by this app and by sujinai-site.
-	CookieName = "sub2api_locale"
+	// CookieName is the public preference cookie shared with the marketing site.
+	// It is SuJin-branded so the response does not advertise the Sub2API stack.
+	CookieName = "sujin_lang"
+	// LegacyCookieName is the previous public name. It is read only when
+	// CookieName is missing, then copied into CookieName.
+	LegacyCookieName = "sub2api_locale"
 	// CookieMaxAge is one year, in seconds.
 	CookieMaxAge = 60 * 60 * 24 * 365
 	// SharedSiteDomain is set on the cookie for the apex host and www, so the

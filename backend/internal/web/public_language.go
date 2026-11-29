@@ -16,14 +16,15 @@ func negotiatePublicLanguage(c *gin.Context) bool {
 	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 		return false
 	}
+	cookieValue, migrated := publicLocaleCookie(c)
 	decision := locale.ResolvePublic(
 		c.Request.URL.Path,
-		publicLocaleCookie(c),
+		cookieValue,
 		c.GetHeader("Accept-Language"),
 		c.Request.UserAgent(),
 	)
 	c.Set(publicHTMLLangKey, decision.HTMLLang)
-	if decision.SetCookie {
+	if decision.SetCookie || (migrated && !locale.IsSearchCrawler(c.Request.UserAgent())) {
 		setPublicLocaleCookie(c, decision.Locale)
 	}
 	if decision.RedirectTo == "" {
@@ -38,12 +39,25 @@ func negotiatePublicLanguage(c *gin.Context) bool {
 	return true
 }
 
-func publicLocaleCookie(c *gin.Context) string {
-	cookie, err := c.Request.Cookie(locale.CookieName)
-	if err != nil {
-		return ""
+func publicLocaleCookie(c *gin.Context) (string, bool) {
+	if value, ok := validLocaleCookie(c, locale.CookieName); ok {
+		return value, false
 	}
-	return cookie.Value
+	if value, ok := validLocaleCookie(c, locale.LegacyCookieName); ok {
+		return value, true
+	}
+	return "", false
+}
+
+func validLocaleCookie(c *gin.Context, name string) (string, bool) {
+	cookie, err := c.Request.Cookie(name)
+	if err != nil {
+		return "", false
+	}
+	if _, ok := locale.Canonical(cookie.Value); !ok {
+		return "", false
+	}
+	return cookie.Value, true
 }
 
 func setPublicLocaleCookie(c *gin.Context, value string) {
@@ -70,9 +84,10 @@ func requestHTMLLang(c *gin.Context) string {
 			return lang
 		}
 	}
+	cookieValue, _ := publicLocaleCookie(c)
 	return locale.ResolvePublic(
 		c.Request.URL.Path,
-		publicLocaleCookie(c),
+		cookieValue,
 		c.GetHeader("Accept-Language"),
 		c.Request.UserAgent(),
 	).HTMLLang

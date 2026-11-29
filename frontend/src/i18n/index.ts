@@ -10,6 +10,7 @@ import {
 
 export type { LocaleCode } from './preference'
 export {
+  LEGACY_LOCALE_COOKIE_NAME,
   LOCALE_COOKIE_NAME,
   LOCALE_STORAGE_KEY,
   canonicalLocale,

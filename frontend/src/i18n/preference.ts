@@ -4,7 +4,8 @@
  * with backend/internal/pkg/locale.
  */
 
-export const LOCALE_COOKIE_NAME = 'sub2api_locale'
+export const LOCALE_COOKIE_NAME = 'sujin_lang'
+export const LEGACY_LOCALE_COOKIE_NAME = 'sub2api_locale'
 export const LOCALE_STORAGE_KEY = 'sub2api_locale'
 export const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
 export const SHARED_COOKIE_DOMAIN = 'sujinai.com'
@@ -28,7 +29,10 @@ export const LOCALES = ['zh', 'zh-Hant', 'en'] as const
 export type LocaleCode = (typeof LOCALES)[number]
 
 export interface LanguageEnvironment {
+  /** sujin_lang, the public source of truth once it exists. */
   cookie: string | null
+  /** Leftover sub2api_locale cookie, used only when sujin_lang is missing. */
+  legacyCookie: string | null
   storage: string | null
   languages: readonly string[]
   userAgent: string
@@ -149,8 +153,9 @@ export function detectLocale(languages: readonly string[]): LocaleCode {
 export function resolveNavigationLocale(path: string, env: LanguageEnvironment): NavigationDecision {
   const normalized = normalizePath(path)
   const cookie = canonicalLocale(env.cookie)
+  const legacyCookie = canonicalLocale(env.legacyCookie)
   const storage = canonicalLocale(env.storage)
-  const saved = cookie ?? storage
+  const saved = cookie ?? legacyCookie ?? storage
   const crawler = isSearchCrawler(env.userAgent)
   const explicit = explicitPublicLocale(normalized)
 
@@ -179,9 +184,9 @@ export function resolveNavigationLocale(path: string, env: LanguageEnvironment):
   return { locale, redirectTo: null, persist: persist(locale, !crawler) }
 }
 
-export function readLocaleCookie(): string | null {
+function readNamedCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
-  const prefix = `${LOCALE_COOKIE_NAME}=`
+  const prefix = `${name}=`
   for (const part of document.cookie.split(';')) {
     const trimmed = part.trim()
     if (trimmed.startsWith(prefix)) {
@@ -193,6 +198,14 @@ export function readLocaleCookie(): string | null {
     }
   }
   return null
+}
+
+export function readLocaleCookie(): string | null {
+  return readNamedCookie(LOCALE_COOKIE_NAME)
+}
+
+export function readLegacyLocaleCookie(): string | null {
+  return readNamedCookie(LEGACY_LOCALE_COOKIE_NAME)
 }
 
 export function localeCookieAssignment(locale: LocaleCode, hostname: string, secure: boolean): string {
@@ -237,6 +250,7 @@ export function readLanguageEnvironment(): LanguageEnvironment {
       : [typeof navigator !== 'undefined' ? navigator.language : '']
   return {
     cookie: readLocaleCookie(),
+    legacyCookie: readLegacyLocaleCookie(),
     storage: readStoredLocale(),
     languages,
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : ''

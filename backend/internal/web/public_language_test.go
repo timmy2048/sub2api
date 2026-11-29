@@ -97,6 +97,38 @@ func TestNegotiatePublicLanguage(t *testing.T) {
 		}
 	})
 
+	t.Run("a leftover sub2api_locale cookie is copied to sujin_lang", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Accept-Language", "en-US")
+		req.AddCookie(&http.Cookie{Name: locale.LegacyCookieName, Value: "zh-Hant"})
+		c.Request = req
+
+		require.True(t, negotiatePublicLanguage(c))
+		require.Equal(t, "/zh-hant/", w.Header().Get("Location"))
+		response := w.Result()
+		defer response.Body.Close()
+		setCookie := response.Cookies()
+		require.Len(t, setCookie, 1)
+		require.Equal(t, locale.CookieName, setCookie[0].Name)
+		require.Equal(t, "sujin_lang", setCookie[0].Name)
+		require.Equal(t, locale.Traditional, setCookie[0].Value)
+	})
+
+	t.Run("sujin_lang wins over a leftover cookie", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.AddCookie(&http.Cookie{Name: locale.CookieName, Value: "en"})
+		req.AddCookie(&http.Cookie{Name: locale.LegacyCookieName, Value: "zh-Hant"})
+		c.Request = req
+
+		require.False(t, negotiatePublicLanguage(c))
+		require.Equal(t, "en", requestHTMLLang(c))
+		require.Empty(t, w.Header().Get("Set-Cookie"))
+	})
+
 	t.Run("login stays on its url", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
