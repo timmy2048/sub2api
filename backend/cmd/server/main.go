@@ -175,6 +175,11 @@ func runMainServer() {
 		}
 	}()
 
+	if app.Telegram != nil {
+		app.Telegram.Start(context.Background())
+		defer app.Telegram.Stop()
+	}
+
 	log.Printf("Server started on %s", app.Server.Addr)
 
 	// 等待中断信号

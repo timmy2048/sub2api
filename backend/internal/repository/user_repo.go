@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -551,14 +552,18 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		q = q.Where(dbuser.RoleEQ(filters.Role))
 	}
 	if filters.Search != "" {
-		q = q.Where(
-			dbuser.Or(
-				dbuser.EmailContainsFold(filters.Search),
-				dbuser.UsernameContainsFold(filters.Search),
-				dbuser.NotesContainsFold(filters.Search),
-				dbuser.HasAPIKeysWith(apikey.KeyContainsFold(filters.Search)),
-			),
-		)
+		preds := []predicate.User{
+			dbuser.EmailContainsFold(filters.Search),
+			dbuser.UsernameContainsFold(filters.Search),
+			dbuser.NotesContainsFold(filters.Search),
+			dbuser.HasAPIKeysWith(apikey.KeyContainsFold(filters.Search)),
+		}
+		if telegramUserID, err := strconv.ParseInt(filters.Search, 10, 64); err == nil && telegramUserID > 0 {
+			if userIDs := r.userIDsByTelegramUserID(ctx, telegramUserID); len(userIDs) > 0 {
+				preds = append(preds, dbuser.IDIn(userIDs...))
+			}
+		}
+		q = q.Where(dbuser.Or(preds...))
 	}
 
 	if filters.GroupName != "" {
@@ -1551,11 +1556,62 @@ func applyUserEntityToService(dst *service.User, src *dbent.User) {
 	dst.UpdatedAt = src.UpdatedAt
 }
 
+func (r *userRepository) userIDsByTelegramUserID(ctx context.Context, telegramUserID int64) []int64 {
+	if r == nil || r.sql == nil || telegramUserID <= 0 {
+		return nil
+	}
+	rows, err := r.sql.QueryContext(ctx, `SELECT user_id FROM telegram_accounts WHERE telegram_user_id = $1`, telegramUserID)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if scanErr := rows.Scan(&id); scanErr != nil {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil
+	}
+	return ids
+}
+
+// ListTelegramProfilesByUserIDs loads Telegram ids for the admin user list.
+func (r *userRepository) ListTelegramProfilesByUserIDs(ctx context.Context, userIDs []int64) (map[int64]service.TelegramProfile, error) {
+	out := make(map[int64]service.TelegramProfile)
+	if r == nil || r.sql == nil || len(userIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.sql.QueryContext(ctx, `
+		SELECT user_id, telegram_user_id, telegram_username
+		FROM telegram_accounts
+		WHERE user_id = ANY($1)
+	`, pq.Array(userIDs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var profile service.TelegramProfile
+		if scanErr := rows.Scan(&profile.UserID, &profile.TelegramUserID, &profile.Username); scanErr != nil {
+			return nil, scanErr
+		}
+		out[profile.UserID] = profile
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func userSignupSourceOrDefault(signupSource string) string {
 	switch strings.TrimSpace(strings.ToLower(signupSource)) {
 	case "", "email":
 		return "email"
-	case "linuxdo", "wechat", "oidc", "dingtalk":
+	case "linuxdo", "wechat", "oidc", "dingtalk", service.SignupSourceTelegram:
 		return strings.TrimSpace(strings.ToLower(signupSource))
 	default:
 		return "email"

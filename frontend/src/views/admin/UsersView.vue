@@ -307,6 +307,14 @@
             <span class="text-sm text-gray-700 dark:text-gray-300">{{ value || '-' }}</span>
           </template>
 
+          <template #cell-telegram_user_id="{ row }">
+            <span v-if="row.telegram_user_id" class="font-mono text-sm text-gray-700 dark:text-gray-300">
+              {{ row.telegram_user_id }}
+              <span v-if="row.telegram_username" class="text-gray-500">(@{{ row.telegram_username }})</span>
+            </span>
+            <span v-else class="text-sm text-gray-400">-</span>
+          </template>
+
           <template #cell-notes="{ value }">
             <div class="max-w-xs">
               <span
@@ -884,6 +892,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'email', label: t('admin.users.columns.user'), sortable: true },
   { key: 'id', label: t('admin.users.columns.id'), sortable: true },
   { key: 'username', label: t('admin.users.columns.username'), sortable: true },
+  { key: 'telegram_user_id', label: t('admin.users.columns.telegramUserId'), sortable: false },
   { key: 'notes', label: t('admin.users.columns.notes'), sortable: false },
   // Dynamic attribute columns
   ...attributeColumns.value,

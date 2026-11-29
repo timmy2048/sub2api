@@ -112,6 +112,9 @@ export interface AdminUser extends User {
   restrict_public_groups?: boolean
   // 当前并发数（仅管理员列表接口返回）
   current_concurrency?: number
+  // 素槿 (SuJin AI) Telegram 账户的用户 ID。网站注册用户没有这个字段。
+  telegram_user_id?: number
+  telegram_username?: string
 }
 
 export interface LoginRequest {

@@ -51,6 +51,10 @@ type AdminUser struct {
 	// RestrictPublicGroups 为 true 时，该用户仅可使用 allowed_groups 中列出的
 	// 公开分组。这是管理侧的权限开关，不下发给用户自身的接口。
 	RestrictPublicGroups bool `json:"restrict_public_groups"`
+	// TelegramUserID 是 素槿 (SuJin AI) 机器人账户的 Telegram 用户 ID。网站注册用户为空。
+	TelegramUserID *int64 `json:"telegram_user_id,omitempty"`
+	// TelegramUsername 是 Telegram 用户名，不含 @。
+	TelegramUsername string `json:"telegram_username,omitempty"`
 }
 
 type APIKey struct {

@@ -61,7 +61,40 @@ func (s *adminServiceImpl) ListUsers(ctx context.Context, page, pageSize int, fi
 			s.loadUserGroupRatesOneByOne(ctx, users)
 		}
 	}
+	s.attachTelegramProfiles(ctx, users)
 	return users, result.Total, nil
+}
+
+type telegramProfileReader interface {
+	ListTelegramProfilesByUserIDs(ctx context.Context, userIDs []int64) (map[int64]TelegramProfile, error)
+}
+
+func (s *adminServiceImpl) attachTelegramProfiles(ctx context.Context, users []User) {
+	if s == nil || len(users) == 0 {
+		return
+	}
+	reader, ok := s.userRepo.(telegramProfileReader)
+	if !ok {
+		return
+	}
+	ids := make([]int64, 0, len(users))
+	for i := range users {
+		ids = append(ids, users[i].ID)
+	}
+	profiles, err := reader.ListTelegramProfilesByUserIDs(ctx, ids)
+	if err != nil {
+		logger.LegacyPrintf("service.admin", "failed to load telegram profiles: err=%v", err)
+		return
+	}
+	for i := range users {
+		profile, found := profiles[users[i].ID]
+		if !found || profile.TelegramUserID <= 0 {
+			continue
+		}
+		telegramUserID := profile.TelegramUserID
+		users[i].TelegramUserID = &telegramUserID
+		users[i].TelegramUsername = profile.Username
+	}
 }
 
 func (s *adminServiceImpl) loadUserGroupRatesOneByOne(ctx context.Context, users []User) {
@@ -98,6 +131,9 @@ func (s *adminServiceImpl) GetUser(ctx context.Context, id int64) (*User, error)
 			user.GroupRates = rates
 		}
 	}
+	loaded := []User{*user}
+	s.attachTelegramProfiles(ctx, loaded)
+	*user = loaded[0]
 	return user, nil
 }
 
@@ -227,6 +263,15 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	// Protect admin users: cannot disable admin accounts
 	if user.Role == "admin" && input.Status == "disabled" {
 		return nil, infraerrors.BadRequest("ADMIN_DISABLE_FORBIDDEN", "cannot disable admin user; change the role to user first")
+	}
+
+	if DeniesWebsitePassword(user) {
+		if input.Password != "" {
+			return nil, ErrWebsiteLoginDisabled
+		}
+		if email := strings.TrimSpace(input.Email); email != "" && !strings.EqualFold(email, user.Email) {
+			return nil, ErrWebsiteLoginDisabled
+		}
 	}
 
 	oldConcurrency := user.Concurrency
