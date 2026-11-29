@@ -36,9 +36,16 @@ Both the marketing HTML and this app read and write the same cookie:
 - `Secure` only when the page is HTTPS
 - `Domain=sujinai.com` when the host is `sujinai.com` or `www.sujinai.com`, so the same preference is sent to both. Omit `Domain` on every other host (local development, previews, and any other domain stay host-only). Do not set `Domain` for other subdomains such as `preview.sujinai.com`.
 
-`sujin_lang` is the shared source of truth. The app also keeps an internal cache at `localStorage.sub2api_locale`. That key is not the public cookie. It is the same key the UI already used for `en` and `zh`.
+The only names this app writes are the cookie `sujin_lang` and `localStorage.sujin_lang`. `sub2api_locale` is retired. It is never written again, as a cookie or in localStorage.
 
-Migration, only when `sujin_lang` is missing: use a valid leftover `sub2api_locale` cookie, otherwise a valid `localStorage.sub2api_locale` value (`zh`, `zh-Hant`, or `en` only). Write that value to `sujin_lang` and refresh the localStorage cache. Invalid leftovers are ignored. Once `sujin_lang` exists, it wins even if the leftover cookie or localStorage disagrees, and the cache is updated to match it. This keeps an existing visitor on their saved language instead of detecting the browser language again.
+Read a saved preference in this order, accepting only `zh`, `zh-Hant`, and `en`:
+
+1. Cookie `sujin_lang`
+2. Leftover cookie `sub2api_locale`
+3. `localStorage.sujin_lang`
+4. Leftover `localStorage.sub2api_locale`
+
+When step 1 is missing and a later step has a valid value, migrate that value once onto `sujin_lang` (cookie and localStorage). After a successful migrate, delete leftover `localStorage.sub2api_locale`. Do not try to clear the leftover cookie. Once `sujin_lang` exists, it wins over any leftover cookie or storage value. Invalid leftovers are ignored. This keeps an existing visitor on their saved language instead of detecting the browser language again.
 
 ## Who redirects `/`
 
@@ -46,12 +53,13 @@ The server can see the cookie, not localStorage. It must not invent a cookie fro
 
 - If `sujin_lang` is already set, a full page load of `/` redirects (302) to that language's canonical URL. `zh` stays on `/`. The query string is kept.
 - If neither `sujin_lang` nor a valid leftover `sub2api_locale` cookie is present, the server serves `/` as Simplified (`html lang="zh-Hans"`) and does not set a cookie. The app script then, before painting the UI:
-  1. uses `sujin_lang` when it holds `zh`, `zh-Hant`, or `en`;
-  2. otherwise a valid leftover `sub2api_locale` cookie;
-  3. otherwise `localStorage.sub2api_locale` when it holds one of those three values;
-  4. otherwise the browser language list (`navigator.languages`, which is the browser's Accept-Language order);
-  5. writes `sujin_lang` and the localStorage cache;
-  6. replaces `/` with `/zh-hant/` or `/en/` when the result is not Simplified.
+  1. uses cookie `sujin_lang` when it holds `zh`, `zh-Hant`, or `en`;
+  2. otherwise a valid leftover cookie `sub2api_locale`;
+  3. otherwise `localStorage.sujin_lang` when it holds one of those three values;
+  4. otherwise leftover `localStorage.sub2api_locale` when it holds one of those three values;
+  5. otherwise the browser language list (`navigator.languages`, which is the browser's Accept-Language order);
+  6. writes cookie `sujin_lang` and `localStorage.sujin_lang`, and deletes leftover `localStorage.sub2api_locale`;
+  7. replaces `/` with `/zh-hant/` or `/en/` when the result is not Simplified.
 - A valid leftover `sub2api_locale` cookie is enough for the server to redirect `/` and to set `sujin_lang`. The server cannot see localStorage, so a storage-only preference is applied by the script before paint.
 - A direct visit to `/en/`, `/zh-hant/`, or `/zh/` stays on that URL, including on the first visit, and overwrites the saved preference. The browser language does not override an explicit public URL.
 - Search-engine and link-preview crawlers are never language-redirected away from `/`, and they are not given a preference cookie. They receive Simplified (`zh-Hans`). Detection is the user-agent list in `backend/internal/pkg/locale` and `frontend/src/i18n/preference.ts` (Googlebot, Bingbot, Baiduspider, and the other named crawlers). A generic `bot` token is not enough.

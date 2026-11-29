@@ -6,7 +6,8 @@
 
 export const LOCALE_COOKIE_NAME = 'sujin_lang'
 export const LEGACY_LOCALE_COOKIE_NAME = 'sub2api_locale'
-export const LOCALE_STORAGE_KEY = 'sub2api_locale'
+export const LOCALE_STORAGE_KEY = 'sujin_lang'
+export const LEGACY_LOCALE_STORAGE_KEY = 'sub2api_locale'
 export const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365
 export const SHARED_COOKIE_DOMAIN = 'sujinai.com'
 
@@ -29,11 +30,14 @@ export const LOCALES = ['zh', 'zh-Hant', 'en'] as const
 export type LocaleCode = (typeof LOCALES)[number]
 
 export interface LanguageEnvironment {
-  /** sujin_lang, the public source of truth once it exists. */
+  /** Cookie sujin_lang. This wins once it holds a valid value. */
   cookie: string | null
-  /** Leftover sub2api_locale cookie, used only when sujin_lang is missing. */
+  /** Leftover cookie sub2api_locale. Read only when sujin_lang is missing. */
   legacyCookie: string | null
+  /** localStorage.sujin_lang. */
   storage: string | null
+  /** Leftover localStorage.sub2api_locale. Read last, then migrated away. */
+  legacyStorage: string | null
   languages: readonly string[]
   userAgent: string
 }
@@ -155,12 +159,13 @@ export function resolveNavigationLocale(path: string, env: LanguageEnvironment):
   const cookie = canonicalLocale(env.cookie)
   const legacyCookie = canonicalLocale(env.legacyCookie)
   const storage = canonicalLocale(env.storage)
-  const saved = cookie ?? legacyCookie ?? storage
+  const legacyStorage = canonicalLocale(env.legacyStorage)
+  const saved = cookie ?? legacyCookie ?? storage ?? legacyStorage
   const crawler = isSearchCrawler(env.userAgent)
   const explicit = explicitPublicLocale(normalized)
 
   const persist = (locale: LocaleCode, allowed: boolean) =>
-    allowed && (cookie !== locale || storage !== locale)
+    allowed && (cookie !== locale || storage !== locale || legacyStorage !== null)
 
   if (explicit) {
     return { locale: explicit, redirectTo: null, persist: persist(explicit, !crawler) }
@@ -223,8 +228,16 @@ export function writeLocaleCookie(locale: LocaleCode, hostname?: string): void {
 }
 
 export function readStoredLocale(): string | null {
+  return readStorageKey(LOCALE_STORAGE_KEY)
+}
+
+export function readLegacyStoredLocale(): string | null {
+  return readStorageKey(LEGACY_LOCALE_STORAGE_KEY)
+}
+
+function readStorageKey(key: string): string | null {
   try {
-    return localStorage.getItem(LOCALE_STORAGE_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
@@ -233,6 +246,7 @@ export function readStoredLocale(): string | null {
 export function writeStoredLocale(locale: LocaleCode): void {
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale)
+    localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY)
   } catch {
     // Private mode can reject storage; the cookie still carries the preference.
   }
@@ -252,6 +266,7 @@ export function readLanguageEnvironment(): LanguageEnvironment {
     cookie: readLocaleCookie(),
     legacyCookie: readLegacyLocaleCookie(),
     storage: readStoredLocale(),
+    legacyStorage: readLegacyStoredLocale(),
     languages,
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : ''
   }

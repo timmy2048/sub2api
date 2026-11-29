@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  LEGACY_LOCALE_STORAGE_KEY,
   LOCALE_COOKIE_NAME,
   LOCALE_STORAGE_KEY,
   cookieDomain,
@@ -16,6 +17,7 @@ const browser = (overrides: Partial<LanguageEnvironment> = {}): LanguageEnvironm
   cookie: null,
   legacyCookie: null,
   storage: null,
+  legacyStorage: null,
   languages: ['en-US'],
   userAgent: 'Mozilla/5.0',
   ...overrides
@@ -111,15 +113,24 @@ describe('resolveNavigationLocale', () => {
     ).toMatchObject({ locale: 'zh', redirectTo: null, persist: true })
   })
 
-  it('copies a leftover sub2api_locale cookie or localStorage value into sujin_lang', () => {
+  it('reads sujin_lang storage before a leftover sub2api_locale value', () => {
+    expect(
+      resolveNavigationLocale(
+        '/login',
+        browser({ storage: 'en', legacyStorage: 'zh-Hant', languages: ['zh-TW'] })
+      )
+    ).toMatchObject({ locale: 'en', redirectTo: null, persist: true })
+    expect(
+      resolveNavigationLocale('/', browser({ legacyStorage: 'zh-Hant', languages: ['en-US'] }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: '/zh-hant/', persist: true })
+  })
+
+  it('copies a leftover sub2api_locale cookie into sujin_lang and ignores invalid leftovers', () => {
     expect(
       resolveNavigationLocale('/', browser({ legacyCookie: 'zh-Hant', languages: ['en-US'] }))
     ).toMatchObject({ locale: 'zh-Hant', redirectTo: '/zh-hant/', persist: true })
     expect(
-      resolveNavigationLocale('/login', browser({ storage: 'en', languages: ['zh-TW'] }))
-    ).toMatchObject({ locale: 'en', redirectTo: null, persist: true })
-    expect(
-      resolveNavigationLocale('/', browser({ legacyCookie: 'ru', storage: 'fr', languages: ['ja'] }))
+      resolveNavigationLocale('/', browser({ legacyCookie: 'ru', legacyStorage: 'fr', languages: ['ja'] }))
     ).toMatchObject({ locale: 'en', redirectTo: '/en/' })
   })
 
@@ -173,12 +184,16 @@ describe('cookieDomain', () => {
 describe('persistLocalePreference', () => {
   afterEach(() => {
     localStorage.removeItem(LOCALE_STORAGE_KEY)
+    localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY)
     document.cookie = `${LOCALE_COOKIE_NAME}=; Path=/; Max-Age=0`
   })
 
-  it('mirrors the preference into the cookie and localStorage', () => {
+  it('writes sujin_lang and drops the leftover localStorage key', () => {
+    localStorage.setItem(LEGACY_LOCALE_STORAGE_KEY, 'zh')
     persistLocalePreference('zh-Hant')
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-Hant')
+    expect(localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY)).toBeNull()
     expect(document.cookie).toContain(`${LOCALE_COOKIE_NAME}=zh-Hant`)
+    expect(document.cookie).not.toContain('sub2api_locale=')
   })
 })
