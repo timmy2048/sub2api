@@ -343,7 +343,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	stepUpAuthMiddleware := middleware.NewStepUpAuthMiddleware(totpService, userService, settingService)
 	engine := server.ProvideRouter(configConfig, handlers, jwtAuthMiddleware, optionalJWTAuthMiddleware, adminAuthMiddleware, apiKeyAuthMiddleware, auditLogMiddleware, stepUpAuthMiddleware, apiKeyService, subscriptionService, opsService, settingService, compositeRouteResolver, redisClient)
 	httpServer := server.ProvideHTTPServer(configConfig, engine)
-	runner, err := telegram.NewRunner(db, userRepository, apiKeyService, usageService, paymentService, settingService, engine)
+	runner, err := telegram.NewRunner(db, userRepository, apiKeyService, usageService, paymentService, settingService, engine, jwtAuthMiddleware)
 	if err != nil {
 		return nil, err
 	}

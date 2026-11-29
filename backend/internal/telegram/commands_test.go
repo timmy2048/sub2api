@@ -1,0 +1,85 @@
+package telegram
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestMenuCommandsCoverChatActions(t *testing.T) {
+	for _, languageCode := range commandMenuLanguages() {
+		commands := menuCommands(languageCode)
+		require.True(t, validMenuCommands(commands), languageCode)
+		names := map[string]string{}
+		for _, command := range commands {
+			names[command.Command] = command.Description
+		}
+		for _, name := range []string{"balance", "usage", "keys", "newkey", "topup", "language", "start", "menu", "bind"} {
+			require.NotEmpty(t, names[name], languageCode+" "+name)
+		}
+	}
+	require.Contains(t, menuCommands("ru")[0].Description, "меню")
+	require.Contains(t, menuCommands("en")[2].Description, "balance")
+	require.Contains(t, menuCommands("zh")[0].Description, "選單")
+}
+
+func TestSetMyCommandsRegistersPrivateMenuWithoutReplyKeyboard(t *testing.T) {
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.True(t, strings.HasSuffix(r.URL.Path, "/setMyCommands"))
+		raw, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		require.NotContains(t, string(raw), "reply_keyboard")
+		require.NotContains(t, string(raw), "inline_keyboard")
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(raw, &body))
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+
+	client := newAPIClient("test-token")
+	client.baseURL = server.URL
+	require.NoError(t, registerCommandMenu(context.Background(), client))
+	require.Len(t, bodies, len(commandMenuLanguages()))
+
+	scope, ok := bodies[0]["scope"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, "all_private_chats", scope["type"])
+	_, hasLanguage := bodies[0]["language_code"]
+	require.False(t, hasLanguage)
+	require.Equal(t, "ru", bodies[1]["language_code"])
+	require.Equal(t, "en", bodies[2]["language_code"])
+	require.Equal(t, "zh", bodies[3]["language_code"])
+
+	commands, ok := bodies[0]["commands"].([]any)
+	require.True(t, ok)
+	names := map[string]bool{}
+	for _, item := range commands {
+		command := item.(map[string]any)
+		names[command["command"].(string)] = true
+		require.GreaterOrEqual(t, len([]rune(command["description"].(string))), 3)
+	}
+	for _, name := range []string{"start", "menu", "balance", "usage", "keys", "newkey", "topup", "language"} {
+		require.True(t, names[name], name)
+	}
+}
+
+func TestMenuReplyStaysOnInlineKeyboard(t *testing.T) {
+	h := newHarness(t)
+	replies := h.svc.Handle(context.Background(), messageUpdate(42, "ru", "/menu"))
+	require.Equal(t, []string{"m:balance", "m:usage", "m:keys", "m:newkey", "m:topup", "m:lang"}, buttonData(replies[0]))
+	for _, row := range replies[0].Buttons {
+		for _, button := range row {
+			require.NotEmpty(t, button.Data)
+			require.NotContains(t, button.Data, "http")
+		}
+	}
+}

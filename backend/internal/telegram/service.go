@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -130,16 +131,18 @@ func (d settingDefaults) RPMLimit(ctx context.Context) int {
 
 // Service implements the bot flows on top of the existing backend.
 type Service struct {
-	users    userDirectory
-	keys     keyDirectory
-	usage    usageDirectory
-	topups   topUpDirectory
-	store    AccountStore
-	groups   GroupDirectory
-	group    GroupConfig
-	assets   []CryptoAsset
-	orderTTL time.Duration
-	defaults signupDefaults
+	users       userDirectory
+	keys        keyDirectory
+	usage       usageDirectory
+	topups      topUpDirectory
+	store       AccountStore
+	groups      GroupDirectory
+	group       GroupConfig
+	assets      []CryptoAsset
+	orderTTL    time.Duration
+	defaults    signupDefaults
+	binder      Binder
+	botUsername string
 }
 
 func newService(
@@ -159,17 +162,22 @@ func newService(
 	if ttl <= 0 {
 		ttl = defaultOrderTTL
 	}
+	username := strings.TrimSpace(cfg.BotUsername)
+	if username == "" {
+		username = defaultBotUsername
+	}
 	return &Service{
-		users:    users,
-		keys:     keys,
-		usage:    usage,
-		topups:   topups,
-		store:    store,
-		groups:   groups,
-		group:    cfg.Group,
-		assets:   cfg.Assets,
-		orderTTL: ttl,
-		defaults: defaults,
+		users:       users,
+		keys:        keys,
+		usage:       usage,
+		topups:      topups,
+		store:       store,
+		groups:      groups,
+		group:       cfg.Group,
+		assets:      cfg.Assets,
+		orderTTL:    ttl,
+		defaults:    defaults,
+		botUsername: username,
 	}
 }
 
@@ -186,6 +194,12 @@ func (s *Service) Handle(ctx context.Context, update Update) []Reply {
 	identity, textValue, callbackID, data, ok := unpack(update)
 	if !ok {
 		return nil
+	}
+	if callbackID == "" {
+		command, arg := parseCommand(textValue)
+		if code, attempt, bare := bindAttempt(command, arg); attempt {
+			return s.handleBind(ctx, identity, code, bare)
+		}
 	}
 	account, user, err := s.ensure(ctx, identity)
 	if err != nil {
@@ -322,6 +336,91 @@ func truncateRunes(value string, limit int) string {
 	}
 	runes := []rune(value)
 	return string(runes[:limit])
+}
+
+// IssueBindCode creates a one-time code for a signed-in website user.
+func (s *Service) IssueBindCode(ctx context.Context, userID int64) (BindTicket, error) {
+	if s == nil || s.binder == nil {
+		return BindTicket{}, errBindUnavailable
+	}
+	ticket, err := s.binder.Issue(ctx, userID)
+	if err != nil {
+		return BindTicket{}, err
+	}
+	ticket.BotUsername = s.botUsername
+	ticket.DeepLink = bindDeepLink(s.botUsername, ticket.Code)
+	return ticket, nil
+}
+
+// BindStatus reports the Telegram link for a website user.
+func (s *Service) BindStatus(ctx context.Context, userID int64) (BindStatus, error) {
+	if s == nil || s.binder == nil {
+		return BindStatus{}, errBindUnavailable
+	}
+	return s.binder.Status(ctx, userID)
+}
+
+func (s *Service) handleBind(ctx context.Context, identity Identity, code string, bare bool) []Reply {
+	lang := s.bindLanguage(ctx, identity)
+	if s != nil && s.store != nil {
+		_ = s.store.UpdatePending(ctx, identity.UserID, "", "")
+	}
+	if bare {
+		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "bind_prompt")}}
+	}
+	account, _, already, err := s.completeBind(ctx, identity, code)
+	if err != nil {
+		return []Reply{{ChatID: identity.ChatID, Text: text(lang, bindErrorKey(err))}}
+	}
+	if account.Language != "" {
+		lang = account.Language
+	}
+	key := "bind_ok"
+	if already {
+		key = "bind_already"
+	}
+	return []Reply{s.menuReply(identity.ChatID, lang, text(lang, key), "")}
+}
+
+func (s *Service) completeBind(ctx context.Context, identity Identity, code string) (Account, *service.User, bool, error) {
+	if s == nil || s.binder == nil {
+		return Account{}, nil, false, errBindUnavailable
+	}
+	groupID := int64(0)
+	group, err := ResolveGroup(ctx, s.groups, s.group)
+	if err != nil {
+		slog.Error("telegram bind group grant skipped", "error", err)
+	} else {
+		groupID = group.ID
+	}
+	return s.binder.Complete(ctx, identity, code, groupID)
+}
+
+func (s *Service) bindLanguage(ctx context.Context, identity Identity) string {
+	if s != nil && s.store != nil {
+		account, err := s.store.FindByTelegramUserID(ctx, identity.UserID)
+		if err == nil && account != nil && account.Language != "" {
+			return account.Language
+		}
+	}
+	return normalizeLanguage(identity.LanguageCode)
+}
+
+func bindErrorKey(err error) string {
+	switch {
+	case errors.Is(err, errBindInvalid), errors.Is(err, errBindInactive):
+		return "bind_invalid"
+	case errors.Is(err, errBindConflict), errors.Is(err, errAccountExists):
+		return "bind_conflict"
+	case errors.Is(err, errBindTaken):
+		return "bind_taken"
+	case errors.Is(err, errBindNotWebsite):
+		return "bind_not_website"
+	case errors.Is(err, errBindUnavailable):
+		return "bind_unavailable"
+	default:
+		return "error"
+	}
 }
 
 func parseCommand(raw string) (string, string) {
