@@ -255,6 +255,7 @@ docker compose down -v
 |----------|----------|---------|-------------|
 | `POSTGRES_PASSWORD` | **Yes** | - | PostgreSQL password |
 | `JWT_SECRET` | **Recommended** | *(auto-generated)* | JWT secret (fixed for persistent sessions) |
+| `RESEND_API_KEY` | For registration email | *(empty)* | Resend API key. Registration and password-reset mail is sent from `noreply@sujinai.com`. The `sujinai.com` domain must be verified in Resend before production mail can be delivered. |
 | `TOTP_ENCRYPTION_KEY` | **Recommended** | *(auto-generated)* | TOTP encryption key (fixed for persistent 2FA) |
 | `SERVER_PORT` | No | `8080` | Server port |
 | `ADMIN_EMAIL` | No | *(auto-generated)* | Admin email (login username) |

@@ -85,7 +85,7 @@ func TestAuthService_VerifyTurnstileForRegister_RequireWhenVerifyCodeMissing(t *
 	require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
 }
 
-func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyDisabled(t *testing.T) {
+func TestAuthService_VerifyTurnstileForRegister_SkipWhenCodePresentEvenIfToggleOff(t *testing.T) {
 	verifier := &turnstileVerifierSpy{}
 	service := newAuthServiceForRegisterTurnstileTest(map[string]string{
 		SettingKeyEmailVerifyEnabled: "false",
@@ -95,6 +95,5 @@ func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyDisabled(t 
 
 	err := service.VerifyTurnstileForRegister(context.Background(), "turnstile-token", "127.0.0.1", "123456")
 	require.NoError(t, err)
-	require.Equal(t, 1, verifier.called)
-	require.Equal(t, "turnstile-token", verifier.lastToken)
+	require.Equal(t, 0, verifier.called)
 }

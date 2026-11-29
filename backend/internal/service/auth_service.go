@@ -200,19 +200,19 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		invitationRedeemCode = redeemCode
 	}
 
-	// 检查是否需要邮件验证
-	if s.settingService != nil && s.settingService.IsEmailVerifyEnabled(ctx) {
-		// 如果邮件验证已开启但邮件服务未配置，拒绝注册
-		// 这是一个配置错误，不应该允许绕过验证
+	// A submitted code is always checked, including when the admin email-verify
+	// toggle is off. The public register page always sends one, and the account
+	// is created only after it matches. An empty code is required only when
+	// that toggle is on, so internal callers can still register without one.
+	if strings.TrimSpace(verifyCode) != "" || (s.settingService != nil && s.settingService.IsEmailVerifyEnabled(ctx)) {
 		if s.emailService == nil {
 			logger.LegacyPrintf("service.auth", "%s", "[Auth] Email verification enabled but email service not configured, rejecting registration")
 			return "", nil, ErrServiceUnavailable
 		}
-		if verifyCode == "" {
+		if strings.TrimSpace(verifyCode) == "" {
 			return "", nil, ErrEmailVerifyRequired
 		}
-		// 验证邮箱验证码
-		if err := s.emailService.VerifyCode(ctx, email, verifyCode); err != nil {
+		if err := s.emailService.VerifyCode(ctx, email, strings.TrimSpace(verifyCode)); err != nil {
 			return "", nil, fmt.Errorf("verify code: %w", err)
 		}
 	}
@@ -404,10 +404,10 @@ func (s *AuthService) SendVerifyCodeAsync(ctx context.Context, email string, loc
 }
 
 // VerifyCaptchaForRegister 在注册场景下验证当前启用的验证码。
-// 当邮箱验证开启且已提交验证码时，说明验证码发送阶段已完成验证码校验，
-// 此处跳过二次校验，避免一次性 token 在注册提交时重复使用导致误报失败。
+// 提交邮箱验证码时，发送阶段已经校验过一次性人机验证，这里跳过第二次校验，
+// 避免同一个票据在创建账户时被重复使用而失败。
 func (s *AuthService) VerifyCaptchaForRegister(ctx context.Context, proof CaptchaProof, remoteIP, verifyCode string) error {
-	if s.IsEmailVerifyEnabled(ctx) && strings.TrimSpace(verifyCode) != "" {
+	if strings.TrimSpace(verifyCode) != "" {
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Email verify flow detected, skip duplicate captcha check on register")
 		return nil
 	}
@@ -1543,39 +1543,34 @@ func (s *AuthService) RefreshToken(ctx context.Context, oldTokenString string) (
 	return s.GenerateToken(ctx, user)
 }
 
-// IsPasswordResetEnabled 检查是否启用密码重置功能
-// 要求：必须同时开启邮件验证且 SMTP 配置正确
+// IsPasswordResetEnabled reports whether the forgot-password code flow is available.
+// It does not depend on the registration email-verify toggle or SMTP.
 func (s *AuthService) IsPasswordResetEnabled(ctx context.Context) bool {
 	if s.settingService == nil {
-		return false
-	}
-	// Must have email verification enabled and SMTP configured
-	if !s.settingService.IsEmailVerifyEnabled(ctx) {
-		return false
+		return resendAPIKey() != ""
 	}
 	return s.settingService.IsPasswordResetEnabled(ctx)
 }
 
-// preparePasswordReset validates the password reset request and returns necessary data
-// Returns (siteName, resetURL, shouldProceed)
-// shouldProceed is false when we should silently return success (to prevent enumeration)
-func (s *AuthService) preparePasswordReset(ctx context.Context, email, frontendBaseURL string) (string, string, bool) {
+// preparePasswordReset validates the password reset request and returns the site name.
+// shouldProceed is false when we should silently return success (to prevent enumeration).
+func (s *AuthService) preparePasswordReset(ctx context.Context, email string) (string, bool) {
 	// Check if user exists (but don't reveal this to the caller)
 	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			// Security: Log but don't reveal that user doesn't exist
 			logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for non-existent email: %s", email)
-			return "", "", false
+			return "", false
 		}
 		logger.LegacyPrintf("service.auth", "[Auth] Database error checking email for password reset: %v", err)
-		return "", "", false
+		return "", false
 	}
 
 	// Check if user is active
 	if !user.IsActive() {
 		logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for inactive user: %s", email)
-		return "", "", false
+		return "", false
 	}
 
 	// Get site name
@@ -1584,15 +1579,12 @@ func (s *AuthService) preparePasswordReset(ctx context.Context, email, frontendB
 		siteName = s.settingService.GetSiteName(ctx)
 	}
 
-	// Build reset URL base
-	resetURL := fmt.Sprintf("%s/reset-password", strings.TrimSuffix(frontendBaseURL, "/"))
-
-	return siteName, resetURL, true
+	return siteName, true
 }
 
-// RequestPasswordReset 请求密码重置（同步发送）
+// RequestPasswordReset 请求密码重置（同步发送验证码）
 // Security: Returns the same response regardless of whether the email exists (prevent user enumeration)
-func (s *AuthService) RequestPasswordReset(ctx context.Context, email, frontendBaseURL string, locale ...string) error {
+func (s *AuthService) RequestPasswordReset(ctx context.Context, email string, locale ...string) error {
 	if !s.IsPasswordResetEnabled(ctx) {
 		return infraerrors.Forbidden("PASSWORD_RESET_DISABLED", "password reset is not enabled")
 	}
@@ -1600,12 +1592,12 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email, frontendB
 		return ErrServiceUnavailable
 	}
 
-	siteName, resetURL, shouldProceed := s.preparePasswordReset(ctx, email, frontendBaseURL)
+	siteName, shouldProceed := s.preparePasswordReset(ctx, email)
 	if !shouldProceed {
 		return nil // Silent success to prevent enumeration
 	}
 
-	if err := s.emailService.SendPasswordResetEmail(ctx, email, siteName, resetURL, firstEmailLocale(locale)); err != nil {
+	if err := s.emailService.SendPasswordResetEmail(ctx, email, siteName, "", firstEmailLocale(locale)); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to send password reset email to %s: %v", email, err)
 		return nil // Silent success to prevent enumeration
 	}
@@ -1614,9 +1606,9 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email, frontendB
 	return nil
 }
 
-// RequestPasswordResetAsync 异步请求密码重置（队列发送）
+// RequestPasswordResetAsync 异步请求密码重置（队列发送验证码）
 // Security: Returns the same response regardless of whether the email exists (prevent user enumeration)
-func (s *AuthService) RequestPasswordResetAsync(ctx context.Context, email, frontendBaseURL string, locale ...string) error {
+func (s *AuthService) RequestPasswordResetAsync(ctx context.Context, email string, locale ...string) error {
 	if !s.IsPasswordResetEnabled(ctx) {
 		return infraerrors.Forbidden("PASSWORD_RESET_DISABLED", "password reset is not enabled")
 	}
@@ -1624,12 +1616,12 @@ func (s *AuthService) RequestPasswordResetAsync(ctx context.Context, email, fron
 		return ErrServiceUnavailable
 	}
 
-	siteName, resetURL, shouldProceed := s.preparePasswordReset(ctx, email, frontendBaseURL)
+	siteName, shouldProceed := s.preparePasswordReset(ctx, email)
 	if !shouldProceed {
 		return nil // Silent success to prevent enumeration
 	}
 
-	if err := s.emailQueueService.EnqueuePasswordReset(email, siteName, resetURL, firstEmailLocale(locale)); err != nil {
+	if err := s.emailQueueService.EnqueuePasswordReset(email, siteName, "", firstEmailLocale(locale)); err != nil {
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to enqueue password reset email for %s: %v", email, err)
 		return nil // Silent success to prevent enumeration
 	}
@@ -1638,10 +1630,9 @@ func (s *AuthService) RequestPasswordResetAsync(ctx context.Context, email, fron
 	return nil
 }
 
-// ResetPassword 重置密码
+// ResetPassword 用验证码重置密码
 // Security: Increments TokenVersion to invalidate all existing JWT tokens
-func (s *AuthService) ResetPassword(ctx context.Context, email, token, newPassword string) error {
-	// Check if password reset is enabled
+func (s *AuthService) ResetPassword(ctx context.Context, email, code, newPassword string) error {
 	if !s.IsPasswordResetEnabled(ctx) {
 		return infraerrors.Forbidden("PASSWORD_RESET_DISABLED", "password reset is not enabled")
 	}
@@ -1650,8 +1641,12 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, token, newPasswo
 		return ErrServiceUnavailable
 	}
 
-	// Verify and consume the reset token (one-time use)
-	if err := s.emailService.ConsumePasswordResetToken(ctx, email, token); err != nil {
+	if err := s.emailService.VerifyPasswordResetCode(ctx, email, code); err != nil {
+		// A distinct "too many attempts" response would reveal that this address
+		// has a live code. Keep the public error the same as a wrong code.
+		if errors.Is(err, ErrInvalidVerifyCode) || errors.Is(err, ErrVerifyCodeMaxAttempts) {
+			return ErrInvalidVerifyCode
+		}
 		return err
 	}
 

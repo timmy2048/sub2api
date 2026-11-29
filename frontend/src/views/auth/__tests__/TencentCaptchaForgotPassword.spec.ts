@@ -25,7 +25,8 @@ vi.mock('@/stores', () => ({
 
 vi.mock('@/api/auth', () => ({
   getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
-  forgotPassword: (...args: unknown[]) => forgotPasswordMock(...args)
+  forgotPassword: (...args: unknown[]) => forgotPasswordMock(...args),
+  resetPassword: vi.fn()
 }))
 
 const CaptchaChallengeStub = defineComponent({

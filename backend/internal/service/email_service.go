@@ -15,12 +15,12 @@ import (
 	"math/big"
 	"net"
 	"net/smtp"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/locale"
 )
 
 var (
@@ -109,6 +109,9 @@ type EmailService struct {
 	settingRepo              SettingRepository
 	cache                    EmailCache
 	notificationEmailService *NotificationEmailService
+	// authSender overrides Resend/SMTP for registration and password-reset mail.
+	// Tests set it so they can inspect the rendered body without a network call.
+	authSender func(ctx context.Context, to, subject, htmlBody string) error
 }
 
 // NewEmailService 创建邮件服务实例
@@ -200,6 +203,18 @@ func (s *EmailService) SendEmail(ctx context.Context, to, subject, body string) 
 		return err
 	}
 	return s.SendEmailWithConfig(config, to, subject, body)
+}
+
+// SendAuthEmail delivers registration and password-reset mail. Resend is used
+// when RESEND_API_KEY is set; otherwise the existing SMTP settings are used.
+func (s *EmailService) SendAuthEmail(ctx context.Context, to, subject, body string) error {
+	if s != nil && s.authSender != nil {
+		return s.authSender(ctx, to, subject, body)
+	}
+	if resendAPIKey() != "" {
+		return sendResendEmail(ctx, to, subject, body)
+	}
+	return s.SendEmail(ctx, to, subject, body)
 }
 
 const smtpDialTimeout = 10 * time.Second
@@ -387,8 +402,7 @@ func (s *EmailService) SendVerifyCode(ctx context.Context, email, siteName strin
 	subject := fmt.Sprintf("[%s] Email Verification Code", siteName)
 	body := s.buildVerifyCodeEmailBody(code, siteName)
 
-	// 发送邮件
-	if err := s.SendEmail(ctx, email, subject, body); err != nil {
+	if err := s.SendAuthEmail(ctx, email, subject, body); err != nil {
 		return fmt.Errorf("send email: %w", err)
 	}
 
@@ -513,36 +527,47 @@ func (s *EmailService) GeneratePasswordResetToken() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-// SendPasswordResetEmail sends a password reset email with a reset link
-func (s *EmailService) SendPasswordResetEmail(ctx context.Context, email, siteName, resetURL string, locale ...string) error {
-	// Only the SHA-256 hash of the token is stored, so an existing token cannot be
-	// re-sent; always issue a fresh token (the email cooldown bounds resend frequency).
-	token, err := s.GeneratePasswordResetToken()
+// passwordResetCodeCacheID keeps a reset code out of the registration-code slot.
+func passwordResetCodeCacheID(email string) string {
+	return "password-reset:" + strings.ToLower(strings.TrimSpace(email))
+}
+
+// SendPasswordResetEmail sends a password reset code. resetURL is ignored:
+// the user types the code on the forgot-password page. The argument remains
+// so existing queue callers keep compiling.
+func (s *EmailService) SendPasswordResetEmail(ctx context.Context, email, siteName, _ string, locale ...string) error {
+	cacheID := passwordResetCodeCacheID(email)
+	existing, err := s.cache.GetVerificationCode(ctx, cacheID)
+	if err == nil && existing != nil && time.Since(existing.CreatedAt) < verifyCodeCooldown {
+		return ErrVerifyCodeTooFrequent
+	}
+
+	code, err := s.GenerateVerifyCode()
 	if err != nil {
-		return fmt.Errorf("generate token: %w", err)
+		return fmt.Errorf("generate code: %w", err)
 	}
-	data := &PasswordResetTokenData{
-		Token:     hashPasswordResetToken(token),
+	data := &VerificationCodeData{
+		Code:      code,
+		Attempts:  0,
 		CreatedAt: time.Now(),
+		ExpiresAt: time.Now().Add(verifyCodeTTL),
 	}
-	if err := s.cache.SetPasswordResetToken(ctx, email, data, passwordResetTokenTTL); err != nil {
-		return fmt.Errorf("save reset token: %w", err)
+	if err := s.cache.SetVerificationCode(ctx, cacheID, data, verifyCodeTTL); err != nil {
+		return fmt.Errorf("save reset code: %w", err)
 	}
 
-	// Build full reset URL with URL-encoded token and email
-	fullResetURL := fmt.Sprintf("%s?email=%s&token=%s", resetURL, url.QueryEscape(email), url.QueryEscape(token))
-
-	s.rememberRecipientLocale(ctx, email, firstEmailLocale(locale))
+	language := firstEmailLocale(locale)
+	s.rememberRecipientLocale(ctx, email, language)
 
 	if s.notificationEmailService != nil {
 		err := s.notificationEmailService.Send(ctx, NotificationEmailSendInput{
 			Event:          NotificationEmailEventAuthPasswordReset,
-			Locale:         firstEmailLocale(locale),
+			Locale:         language,
 			RecipientEmail: email,
 			RecipientName:  emailRecipientName(email),
 			Variables: map[string]string{
-				"reset_url":          fullResetURL,
-				"expires_in_minutes": strconv.Itoa(int(passwordResetTokenTTL / time.Minute)),
+				"verification_code":  code,
+				"expires_in_minutes": strconv.Itoa(int(verifyCodeTTL / time.Minute)),
 			},
 		})
 		if err == nil {
@@ -554,16 +579,24 @@ func (s *EmailService) SendPasswordResetEmail(ctx context.Context, email, siteNa
 		slog.Warn("failed to send templated password reset email, falling back to legacy template", "recipient_hash", notificationEmailHash(email), "error", err)
 	}
 
-	// Build email content
-	subject := fmt.Sprintf("[%s] 密码重置请求", siteName)
-	body := s.buildPasswordResetEmailBody(fullResetURL, siteName)
-
-	// Send email
-	if err := s.SendEmail(ctx, email, subject, body); err != nil {
+	subject, body := s.buildPasswordResetCodeEmail(code, siteName, language)
+	if err := s.SendAuthEmail(ctx, email, subject, body); err != nil {
 		return fmt.Errorf("send email: %w", err)
 	}
-
 	return nil
+}
+
+// VerifyPasswordResetCode checks a forgot-password code and deletes it on success.
+// The same expiry, resend cooldown, and attempt cap as registration codes apply.
+func (s *EmailService) VerifyPasswordResetCode(ctx context.Context, email, code string) error {
+	cacheID := passwordResetCodeCacheID(email)
+	return verifyCodeWithAttempts(ctx, cacheID, strings.TrimSpace(code),
+		s.cache.GetVerificationCode, s.cache.IncrVerificationCodeAttempts,
+		func() {
+			if err := s.cache.DeleteVerificationCode(ctx, cacheID); err != nil {
+				slog.Error("failed to delete password reset code after success", "recipient_hash", notificationEmailHash(email), "error", err)
+			}
+		})
 }
 
 // SendPasswordResetEmailWithCooldown sends password reset email with cooldown check (called by queue worker)
@@ -626,9 +659,35 @@ func (s *EmailService) ConsumePasswordResetToken(ctx context.Context, email, tok
 	return nil
 }
 
-// buildPasswordResetEmailBody builds the HTML content for password reset email
-func (s *EmailService) buildPasswordResetEmailBody(resetURL, siteName string) string {
-	return fmt.Sprintf(`
+// buildPasswordResetCodeEmail is the legacy fallback when the notification
+// template cannot be rendered. It follows the same three UI languages and
+// never includes a reset link.
+func (s *EmailService) buildPasswordResetCodeEmail(code, siteName, language string) (string, string) {
+	safeSite := html.EscapeString(siteName)
+	safeCode := html.EscapeString(code)
+	minutes := strconv.Itoa(int(verifyCodeTTL / time.Minute))
+	var subject, intro, expiry, ignore, footer string
+	switch locale.Normalize(language) {
+	case locale.Traditional:
+		subject = fmt.Sprintf("[%s] 密碼重置驗證碼", siteName)
+		intro = "我們收到了您的密碼重置請求。請在重置頁面輸入以下驗證碼："
+		expiry = "驗證碼將在 <strong>" + minutes + "</strong> 分鐘後失效。"
+		ignore = "如果不是您本人操作，請忽略此郵件。您的密碼將保持不變。"
+		footer = "這是一封自動傳送的郵件，請勿回覆。"
+	case locale.Simplified:
+		subject = fmt.Sprintf("[%s] 密码重置验证码", siteName)
+		intro = "我们收到了您的密码重置请求。请在重置页面输入以下验证码："
+		expiry = "验证码将在 <strong>" + minutes + "</strong> 分钟后失效。"
+		ignore = "如果不是您本人操作，请忽略此邮件。您的密码将保持不变。"
+		footer = "这是一封自动发送的邮件，请勿回复。"
+	default:
+		subject = fmt.Sprintf("[%s] Password reset code", siteName)
+		intro = "We received a request to reset your password. Enter this verification code on the reset page:"
+		expiry = "This code expires in <strong>" + minutes + "</strong> minutes."
+		ignore = "If you did not request this, you can ignore this email. Your password will stay the same."
+		footer = "This is an automated message, please do not reply."
+	}
+	body := fmt.Sprintf(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -639,12 +698,9 @@ func (s *EmailService) buildPasswordResetEmailBody(resetURL, siteName string) st
         .header { background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); color: white; padding: 30px; text-align: center; }
         .header h1 { margin: 0; font-size: 24px; }
         .content { padding: 40px 30px; text-align: center; }
-        .button { display: inline-block; background: linear-gradient(135deg, #667eea 0%%, #764ba2 100%%); color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-size: 16px; font-weight: 600; margin: 20px 0; }
-        .button:hover { opacity: 0.9; }
+        .code { font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #333; background-color: #f8f9fa; padding: 20px 30px; border-radius: 8px; display: inline-block; margin: 20px 0; font-family: monospace; }
         .info { color: #666; font-size: 14px; line-height: 1.6; margin-top: 20px; }
-        .link-fallback { color: #666; font-size: 12px; word-break: break-all; margin-top: 20px; padding: 15px; background-color: #f8f9fa; border-radius: 4px; }
         .footer { background-color: #f8f9fa; padding: 20px; text-align: center; color: #999; font-size: 12px; }
-        .warning { color: #e74c3c; font-weight: 500; }
     </style>
 </head>
 <body>
@@ -653,23 +709,19 @@ func (s *EmailService) buildPasswordResetEmailBody(resetURL, siteName string) st
             <h1>%s</h1>
         </div>
         <div class="content">
-            <p style="font-size: 18px; color: #333;">密码重置请求</p>
-            <p style="color: #666;">您已请求重置密码。请点击下方按钮设置新密码：</p>
-            <a href="%s" class="button">重置密码</a>
+            <p style="color: #666;">%s</p>
+            <div class="code">%s</div>
             <div class="info">
-                <p>此链接将在 <strong>30 分钟</strong>后失效。</p>
-                <p class="warning">如果您没有请求重置密码，请忽略此邮件。您的密码将保持不变。</p>
-            </div>
-            <div class="link-fallback">
-                <p>如果按钮无法点击，请复制以下链接到浏览器中打开：</p>
+                <p>%s</p>
                 <p>%s</p>
             </div>
         </div>
         <div class="footer">
-            <p>这是一封自动发送的邮件，请勿回复。</p>
+            <p>%s</p>
         </div>
     </div>
 </body>
 </html>
-`, html.EscapeString(siteName), html.EscapeString(resetURL), html.EscapeString(resetURL))
+`, safeSite, intro, safeCode, expiry, ignore, footer)
+	return subject, body
 }

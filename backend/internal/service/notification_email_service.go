@@ -423,7 +423,12 @@ func (s *NotificationEmailService) Send(ctx context.Context, input NotificationE
 	if s.emailService == nil {
 		return notificationEmailConfigErr(errors.New("email service is not configured"))
 	}
-	if err := s.emailService.SendEmail(ctx, recipient, rendered.Subject, rendered.HTML); err != nil {
+	if normalizedEvent == NotificationEmailEventAuthVerifyCode || normalizedEvent == NotificationEmailEventAuthPasswordReset {
+		err = s.emailService.SendAuthEmail(ctx, recipient, rendered.Subject, rendered.HTML)
+	} else {
+		err = s.emailService.SendEmail(ctx, recipient, rendered.Subject, rendered.HTML)
+	}
+	if err != nil {
 		return notificationEmailDeliveryErr(err)
 	}
 	if deliveryKey != "" {
@@ -1041,10 +1046,10 @@ var notificationEmailEventDefinitions = map[string]NotificationEmailEventInfo{
 	NotificationEmailEventAuthPasswordReset: {
 		Event:        NotificationEmailEventAuthPasswordReset,
 		Label:        "Password reset",
-		Description:  "Sent when a user requests a password reset link.",
+		Description:  "Sent when a user requests a password reset code.",
 		Category:     "auth",
 		Optional:     false,
-		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...), "reset_url", "expires_in_minutes"),
+		Placeholders: append(append([]string{}, notificationEmailCommonPlaceholders...), "verification_code", "expires_in_minutes"),
 	},
 	NotificationEmailEventNotificationEmailVerifyCode: {
 		Event:        NotificationEmailEventNotificationEmailVerifyCode,
@@ -1170,23 +1175,21 @@ var notificationEmailOfficialTemplates = map[string]map[string]notificationEmail
 	},
 	NotificationEmailEventAuthPasswordReset: {
 		notificationEmailDefaultLocale: {
-			Subject: "[{{site_name}}] Password reset request",
+			Subject: "[{{site_name}}] Password reset code",
 			HTML: notificationEmailCard("#7c3aed", "Password reset", `
 <p>Hello {{recipient_name}},</p>
-<p>We received a request to reset your password. Click the button below to set a new password.</p>
-<p><a class="button" href="{{reset_url}}">Reset password</a></p>
-<p>This link expires in <strong>{{expires_in_minutes}}</strong> minutes.</p>
-<p class="muted">If the button does not work, copy this link into your browser:<br>{{reset_url}}</p>
+<p>We received a request to reset your password. Enter this verification code on the reset page:</p>
+<p style="font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center;">{{verification_code}}</p>
+<p>This code expires in <strong>{{expires_in_minutes}}</strong> minutes.</p>
 <p>If you did not request this, you can safely ignore this email.</p>`),
 		},
 		notificationEmailLocaleChinese: {
-			Subject: "[{{site_name}}] 密码重置请求",
+			Subject: "[{{site_name}}] 密码重置验证码",
 			HTML: notificationEmailCard("#7c3aed", "密码重置", `
 <p>{{recipient_name}}，您好：</p>
-<p>我们收到了您的密码重置请求，请点击下方按钮设置新密码。</p>
-<p><a class="button" href="{{reset_url}}">重置密码</a></p>
-<p>此链接将在 <strong>{{expires_in_minutes}}</strong> 分钟后失效。</p>
-<p class="muted">如果按钮无法点击，请复制以下链接到浏览器中打开：<br>{{reset_url}}</p>
+<p>我们收到了您的密码重置请求。请在重置页面输入以下验证码：</p>
+<p style="font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center;">{{verification_code}}</p>
+<p>验证码将在 <strong>{{expires_in_minutes}}</strong> 分钟后失效。</p>
 <p>如果不是您本人操作，请忽略此邮件。</p>`),
 		},
 	},

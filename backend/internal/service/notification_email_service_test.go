@@ -98,7 +98,8 @@ func TestNotificationEmailAuthTemplatesAreListedAndPreviewable(t *testing.T) {
 	require.False(t, events[NotificationEmailEventAuthVerifyCode].Optional)
 	require.False(t, events[NotificationEmailEventAuthPasswordReset].Optional)
 	require.Contains(t, events[NotificationEmailEventAuthVerifyCode].Placeholders, "verification_code")
-	require.Contains(t, events[NotificationEmailEventAuthPasswordReset].Placeholders, "reset_url")
+	require.Contains(t, events[NotificationEmailEventAuthPasswordReset].Placeholders, "verification_code")
+	require.NotContains(t, events[NotificationEmailEventAuthPasswordReset].Placeholders, "reset_url")
 
 	verifyPreview, err := svc.PreviewTemplate(ctx, NotificationEmailPreviewInput{
 		Event:  NotificationEmailEventAuthVerifyCode,
@@ -116,13 +117,14 @@ func TestNotificationEmailAuthTemplatesAreListedAndPreviewable(t *testing.T) {
 		Event:  NotificationEmailEventAuthPasswordReset,
 		Locale: "en",
 		Variables: map[string]string{
-			"reset_url":          "https://example.com/reset?token=abc",
-			"expires_in_minutes": "30",
+			"verification_code":  "654321",
+			"expires_in_minutes": "15",
 		},
 	})
 	require.NoError(t, err)
 	require.Contains(t, resetPreview.Subject, "Password reset")
-	require.Contains(t, resetPreview.HTML, "https://example.com/reset?token=abc")
+	require.Contains(t, resetPreview.HTML, "654321")
+	require.NotContains(t, resetPreview.HTML, "reset?token")
 }
 
 func TestNotificationEmailAdditionalEventsAreListedAndPreviewable(t *testing.T) {
@@ -392,7 +394,8 @@ func TestTraditionalAuthEmailsFollowThePublicLanguage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "zh-Hant", reset.Locale)
 	require.Contains(t, reset.Subject, "密碼")
-	require.Contains(t, reset.HTML, "{{reset_url}}")
+	require.Contains(t, reset.HTML, "{{verification_code}}")
+	require.NotContains(t, reset.HTML, "{{reset_url}}")
 	require.NotContains(t, reset.HTML, "密码")
 
 	preview, err := svc.PreviewTemplate(ctx, NotificationEmailPreviewInput{
@@ -401,7 +404,8 @@ func TestTraditionalAuthEmailsFollowThePublicLanguage(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Contains(t, preview.HTML, "密碼重置")
-	require.Contains(t, preview.HTML, "https://example.com/reset-password?token=preview")
+	require.Contains(t, preview.HTML, "123456")
+	require.NotContains(t, preview.HTML, "reset-password")
 	require.NotContains(t, preview.HTML, "密码")
 
 	for _, event := range notificationEmailEventOrder {

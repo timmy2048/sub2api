@@ -19,14 +19,13 @@ func init() {
 	)
 	registerTraditionalNotificationEmailTemplate(
 		NotificationEmailEventAuthPasswordReset,
-		"[{{site_name}}] 密碼重置請求",
+		"[{{site_name}}] 密碼重置驗證碼",
 		notificationEmailCard("#7c3aed", "密碼重置", `
 
 <p>{{recipient_name}}，您好：</p>
-<p>我們收到了您的密碼重置請求，請點選下方按鈕設定新密碼。</p>
-<p><a class="button" href="{{reset_url}}">重置密碼</a></p>
-<p>此連結將在 <strong>{{expires_in_minutes}}</strong> 分鐘後失效。</p>
-<p class="muted">如果按鈕無法點選，請複製以下連結到瀏覽器中開啟：<br>{{reset_url}}</p>
+<p>我們收到了您的密碼重置請求。請在重置頁面輸入以下驗證碼：</p>
+<p style="font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center;">{{verification_code}}</p>
+<p>驗證碼將在 <strong>{{expires_in_minutes}}</strong> 分鐘後失效。</p>
 <p>如果不是您本人操作，請忽略此郵件。</p>
 `),
 	)
