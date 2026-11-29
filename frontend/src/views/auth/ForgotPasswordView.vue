@@ -11,34 +11,119 @@
         </p>
       </div>
 
-      <!-- Success State -->
-      <div v-if="isSubmitted" class="space-y-6">
+      <div v-if="resetDone" class="space-y-6">
         <div class="rounded-xl border border-green-200 bg-green-50 p-6 dark:border-green-800/50 dark:bg-green-900/20">
-          <div class="flex flex-col items-center gap-4 text-center">
-            <div class="flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-green-800/50">
-              <Icon name="checkCircle" size="lg" class="text-green-600 dark:text-green-400" />
-            </div>
-            <div>
-              <h3 class="text-lg font-semibold text-green-800 dark:text-green-200">
-                {{ t('auth.resetEmailSent') }}
-              </h3>
-              <p class="mt-2 text-sm text-green-700 dark:text-green-300">
-                {{ t('auth.resetEmailSentHint') }}
-              </p>
-            </div>
+          <div class="text-center">
+            <h3 class="text-lg font-semibold text-green-800 dark:text-green-200">
+              {{ t('auth.passwordResetSuccess') }}
+            </h3>
+            <p class="mt-2 text-sm text-green-700 dark:text-green-300">
+              {{ t('auth.passwordResetSuccessHint') }}
+            </p>
           </div>
         </div>
-
         <div class="text-center">
           <router-link
             to="/login"
-            class="inline-flex items-center gap-2 font-medium text-primary-600 transition-colors hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
+            class="inline-flex items-center gap-2 font-medium text-primary-600 dark:text-primary-400"
           >
-            <Icon name="arrowLeft" size="sm" />
             {{ t('auth.backToLogin') }}
           </router-link>
         </div>
       </div>
+
+      <!-- Code + new password, still on this page -->
+      <form v-else-if="codeSent" @submit.prevent="handleReset" class="space-y-5">
+        <p class="text-center text-sm text-gray-500 dark:text-dark-400">
+          {{ t('auth.resetEmailSentHint') }}
+        </p>
+        <div>
+          <label for="code" class="input-label text-center">
+            {{ t('auth.verificationCode') }}
+          </label>
+          <input
+            id="code"
+            v-model="resetCode"
+            type="text"
+            required
+            autocomplete="one-time-code"
+            inputmode="numeric"
+            maxlength="6"
+            :disabled="isLoading"
+            class="input py-3 text-center font-mono text-xl tracking-[0.5em]"
+            :class="{ 'input-error': errors.code }"
+            placeholder="000000"
+          />
+          <p class="input-hint text-center">{{ t('auth.verificationCodeHint') }}</p>
+        </div>
+        <div>
+          <label for="newPassword" class="input-label">{{ t('auth.newPassword') }}</label>
+          <input
+            id="newPassword"
+            v-model="newPassword"
+            type="password"
+            required
+            autocomplete="new-password"
+            :disabled="isLoading"
+            class="input"
+            :class="{ 'input-error': errors.password }"
+            :placeholder="t('auth.newPasswordPlaceholder')"
+          />
+        </div>
+        <div>
+          <label for="confirmPassword" class="input-label">{{ t('auth.confirmPassword') }}</label>
+          <input
+            id="confirmPassword"
+            v-model="confirmPassword"
+            type="password"
+            required
+            autocomplete="new-password"
+            :disabled="isLoading"
+            class="input"
+            :class="{ 'input-error': errors.confirmPassword }"
+            :placeholder="t('auth.confirmPasswordPlaceholder')"
+          />
+        </div>
+        <div v-if="captchaEnabled">
+          <TurnstileWidget
+            ref="turnstileRef"
+            :turnstile-enabled="turnstileEnabled"
+            :turnstile-site-key="turnstileSiteKey"
+            :tencent-enabled="tencentCaptchaEnabled"
+            :tencent-app-id="tencentCaptchaAppId"
+            :tencent-region="tencentCaptchaRegion"
+            :aliyun-enabled="aliyunCaptchaEnabled"
+            :aliyun-scene-id="aliyunCaptchaSceneId"
+            :aliyun-prefix="aliyunCaptchaPrefix"
+            :aliyun-region="aliyunCaptchaRegion"
+            @verify="onTurnstileVerify"
+            @expire="onTurnstileExpire"
+            @error="onTurnstileError"
+          />
+        </div>
+        <button type="submit" :disabled="isLoading" class="btn btn-primary w-full">
+          {{ isLoading ? t('auth.resettingPassword') : t('auth.resetPassword') }}
+        </button>
+        <div class="text-center">
+          <button
+            v-if="countdown > 0"
+            type="button"
+            disabled
+            class="cursor-not-allowed text-sm text-gray-400 dark:text-dark-500"
+          >
+            {{ t('auth.resendCountdown', { countdown }) }}
+          </button>
+          <button
+            v-else
+            type="button"
+            class="text-sm text-primary-600 dark:text-primary-400"
+            :disabled="isLoading || (turnstileEnabled && !turnstileToken)"
+            @click="handleSubmit"
+          >
+            {{ t('auth.resendCode') }}
+          </button>
+        </div>
+      </form>
 
       <!-- Form State -->
       <form v-else @submit.prevent="handleSubmit" class="space-y-5">
@@ -133,13 +218,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AuthLayout } from '@/components/layout'
 import Icon from '@/components/icons/Icon.vue'
 import TurnstileWidget from '@/components/CaptchaChallenge.vue'
 import { useAppStore } from '@/stores'
-import { getPublicSettings, forgotPassword } from '@/api/auth'
+import { getPublicSettings, forgotPassword, resetPassword } from '@/api/auth'
 
 const { t } = useI18n()
 
@@ -150,7 +235,13 @@ const appStore = useAppStore()
 // ==================== State ====================
 
 const isLoading = ref<boolean>(false)
-const isSubmitted = ref<boolean>(false)
+const codeSent = ref<boolean>(false)
+const resetDone = ref<boolean>(false)
+const resetCode = ref<string>('')
+const newPassword = ref<string>('')
+const confirmPassword = ref<string>('')
+const countdown = ref<number>(0)
+let countdownTimer: ReturnType<typeof setInterval> | null = null
 const errorMessage = ref<string>('')
 
 // Public settings
@@ -191,10 +282,15 @@ const formData = reactive({
 
 const errors = reactive({
   email: '',
+  code: '',
+  password: '',
+  confirmPassword: '',
   turnstile: ''
 })
 
-const validationToastMessage = computed(() => errors.email || errors.turnstile || '')
+const validationToastMessage = computed(
+  () => errors.email || errors.code || errors.password || errors.confirmPassword || errors.turnstile || ''
+)
 
 watch(validationToastMessage, (value, previousValue) => {
   if (value && value !== previousValue) {
@@ -309,7 +405,8 @@ async function handleSubmit(): Promise<void> {
       tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined
     })
 
-    isSubmitted.value = true
+    codeSent.value = true
+    startCountdown(60)
     appStore.showSuccess(t('auth.resetEmailSent'))
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: { detail?: string } } }
@@ -330,6 +427,68 @@ async function handleSubmit(): Promise<void> {
     isLoading.value = false
   }
 }
+
+function startCountdown(seconds: number): void {
+  countdown.value = seconds
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+  }
+  countdownTimer = setInterval(() => {
+    if (countdown.value <= 1) {
+      countdown.value = 0
+      if (countdownTimer) {
+        clearInterval(countdownTimer)
+        countdownTimer = null
+      }
+      return
+    }
+    countdown.value -= 1
+  }, 1000)
+}
+
+async function handleReset(): Promise<void> {
+  errorMessage.value = ''
+  errors.code = ''
+  errors.password = ''
+  errors.confirmPassword = ''
+
+  const code = resetCode.value.trim()
+  if (!/^\d{6}$/.test(code)) {
+    errors.code = t('auth.invalidCode')
+    return
+  }
+  if (newPassword.value.length < 6) {
+    errors.password = t('auth.passwordMinLength')
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    errors.confirmPassword = t('auth.passwordsDoNotMatch')
+    return
+  }
+
+  isLoading.value = true
+  try {
+    await resetPassword({
+      email: formData.email,
+      code,
+      new_password: newPassword.value
+    })
+    resetDone.value = true
+    appStore.showSuccess(t('auth.passwordResetSuccess'))
+  } catch (error: unknown) {
+    const err = error as { message?: string; response?: { data?: { detail?: string } } }
+    errorMessage.value = err.response?.data?.detail || err.message || t('auth.resetPasswordFailed')
+    appStore.showError(errorMessage.value)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onUnmounted(() => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+  }
+})
 </script>
 
 <style scoped>

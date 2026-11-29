@@ -420,17 +420,17 @@ export default {
     // Forgot password
     forgotPassword: 'Forgot password?',
     forgotPasswordTitle: 'Reset Your Password',
-    forgotPasswordHint: 'Enter your email address and we will send you a link to reset your password.',
-    sendResetLink: 'Send Reset Link',
+    forgotPasswordHint: 'Enter your email address and we will send you a verification code.',
+    sendResetLink: 'Send verification code',
     sendingResetLink: 'Sending...',
-    sendResetLinkFailed: 'Failed to send reset link. Please try again.',
-    resetEmailSent: 'Reset Link Sent',
-    resetEmailSentHint: 'If an account exists with this email, you will receive a password reset link shortly. Please check your inbox and spam folder.',
+    sendResetLinkFailed: 'Failed to send the verification code. Please try again.',
+    resetEmailSent: 'Verification code sent',
+    resetEmailSentHint: 'If an account exists for this email, we sent a code. Enter that code and a new password on this page.',
     backToLogin: 'Back to Login',
     rememberedPassword: 'Remembered your password?',
     // Reset password
     resetPasswordTitle: 'Set New Password',
-    resetPasswordHint: 'Enter your new password below.',
+    resetPasswordHint: 'Enter the verification code from your email and choose a new password.',
     newPassword: 'New Password',
     newPasswordPlaceholder: 'Enter your new password',
     confirmPassword: 'Confirm Password',
@@ -442,10 +442,10 @@ export default {
     resetPasswordFailed: 'Failed to reset password. Please try again.',
     passwordResetSuccess: 'Password Reset Successful',
     passwordResetSuccessHint: 'Your password has been reset. You can now sign in with your new password.',
-    invalidResetLink: 'Invalid Reset Link',
-    invalidResetLinkHint: 'This password reset link is invalid or has expired. Please request a new one.',
-    requestNewResetLink: 'Request New Reset Link',
-    invalidOrExpiredToken: 'The password reset link is invalid or has expired. Please request a new one.'
+    invalidResetLink: 'Use a verification code',
+    invalidResetLinkHint: 'Password reset uses a code you type on the reset page. Request a new code to choose a new password.',
+    requestNewResetLink: 'Request a reset code',
+    invalidOrExpiredToken: 'The verification code is invalid or has expired. Please request a new one.'
   },
 
   // Step-up (sudo) 2FA prompt

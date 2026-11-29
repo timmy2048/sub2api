@@ -27,7 +27,8 @@
       </div>
 
       <!-- Registration Form -->
-      <form v-else @submit.prevent="handleRegister" class="space-y-5">
+      <form v-else @submit.prevent="awaitingCode ? handleConfirmCode() : handleRegister()" class="space-y-5">
+        <template v-if="!awaitingCode">
         <!-- Email Input -->
         <div>
           <label for="email" class="input-label">
@@ -265,11 +266,77 @@
           @reject="rejectLoginAgreement"
           @open="showAgreementModal = true"
         />
+        </template>
+
+        <template v-else>
+          <p class="text-center text-sm text-gray-500 dark:text-dark-400">
+            {{ t('auth.sendCodeDesc') }}
+            <span class="font-medium text-gray-700 dark:text-gray-300">{{ formData.email }}</span>
+          </p>
+          <div>
+            <label for="code" class="input-label text-center">
+              {{ t('auth.verificationCode') }}
+            </label>
+            <input
+              id="code"
+              v-model="verifyCode"
+              type="text"
+              required
+              autocomplete="one-time-code"
+              inputmode="numeric"
+              maxlength="6"
+              :disabled="isLoading"
+              class="input py-3 text-center font-mono text-xl tracking-[0.5em]"
+              :class="{ 'input-error': errors.code }"
+              placeholder="000000"
+            />
+            <p class="input-hint text-center">{{ t('auth.verificationCodeHint') }}</p>
+          </div>
+          <div v-if="captchaEnabled">
+            <TurnstileWidget
+              ref="turnstileRef"
+              :turnstile-enabled="turnstileEnabled"
+              :turnstile-site-key="turnstileSiteKey"
+              :tencent-enabled="tencentCaptchaEnabled"
+              :tencent-app-id="tencentCaptchaAppId"
+              :tencent-region="tencentCaptchaRegion"
+              :aliyun-enabled="aliyunCaptchaEnabled"
+              :aliyun-scene-id="aliyunCaptchaSceneId"
+              :aliyun-prefix="aliyunCaptchaPrefix"
+              :aliyun-region="aliyunCaptchaRegion"
+              @verify="onTurnstileVerify"
+              @expire="onTurnstileExpire"
+              @error="onTurnstileError"
+            />
+          </div>
+          <div class="text-center">
+            <button
+              v-if="countdown > 0"
+              type="button"
+              disabled
+              class="cursor-not-allowed text-sm text-gray-400 dark:text-dark-500"
+            >
+              {{ t('auth.resendCountdown', { countdown }) }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="text-sm text-primary-600 transition-colors hover:text-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-400"
+              :disabled="isSendingCode || (turnstileEnabled && !turnstileToken)"
+              @click="handleResendCode"
+            >
+              {{ isSendingCode ? t('auth.sendingCode') : t('auth.resendCode') }}
+            </button>
+          </div>
+          <button type="button" class="w-full text-sm text-gray-500 dark:text-dark-400" @click="handleEditRegistration">
+            {{ t('auth.backToRegistration') }}
+          </button>
+        </template>
 
         <!-- Submit Button -->
         <button
           type="submit"
-          :disabled="registrationActionDisabled || (turnstileEnabled && !turnstileToken)"
+          :disabled="registrationActionDisabled || (!awaitingCode && turnstileEnabled && !turnstileToken)"
           class="btn btn-primary w-full"
         >
           <svg
@@ -295,16 +362,18 @@
           <Icon v-else name="userPlus" size="md" class="mr-2" />
           {{
             isLoading
-              ? t('auth.processing')
-              : emailVerifyEnabled
-                ? t('auth.continue')
-                : t('auth.createAccount')
+              ? awaitingCode
+                ? t('auth.verifying')
+                : t('auth.processing')
+              : awaitingCode
+                ? t('auth.verifyAndCreate')
+                : t('auth.sendCode')
           }}
         </button>
 
       </form>
 
-      <div v-if="showOAuthLogin" class="space-y-3 pt-1">
+      <div v-if="showOAuthLogin && !awaitingCode" class="space-y-3 pt-1">
         <div class="flex items-center gap-3">
           <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
           <span class="text-xs text-gray-500 dark:text-dark-400">
@@ -381,6 +450,7 @@ import {
   buildOAuthLoginStartURL,
   getPublicSettings,
   isWeChatWebOAuthEnabled,
+  sendVerifyCode,
   startOAuthLogin,
   type OAuthLoginStart,
   validatePromoCode,
@@ -413,6 +483,11 @@ const appStore = useAppStore()
 // ==================== State ====================
 
 const isLoading = ref<boolean>(false)
+const isSendingCode = ref<boolean>(false)
+const awaitingCode = ref<boolean>(false)
+const verifyCode = ref<string>('')
+const countdown = ref<number>(0)
+let countdownTimer: ReturnType<typeof setInterval> | null = null
 const settingsLoaded = ref<boolean>(false)
 const errorMessage = ref<string>('')
 const showPassword = ref<boolean>(false)
@@ -421,7 +496,6 @@ const confirmPassword = ref('')
 
 // Public settings
 const registrationEnabled = ref<boolean>(true)
-const emailVerifyEnabled = ref<boolean>(false)
 // Public settings are injected into the app store before Vue mounts. Use that
 // value for the first render so a disabled promo-code field never flashes
 // while the async settings request is still in flight. If injection is
@@ -510,6 +584,7 @@ const errors = reactive({
   email: '',
   password: '',
   confirmPassword: '',
+  code: '',
   turnstile: '',
   invitation_code: ''
 })
@@ -518,6 +593,7 @@ const validationToastMessage = computed(() =>
   errors.email ||
   errors.password ||
   errors.confirmPassword ||
+  errors.code ||
   (invitationValidation.invalid ? invitationValidation.message : '') ||
   errors.invitation_code ||
   (promoValidation.invalid ? promoValidation.message : '') ||
@@ -564,7 +640,6 @@ onMounted(async () => {
   try {
     const settings = await getPublicSettings()
     registrationEnabled.value = settings.registration_enabled
-    emailVerifyEnabled.value = settings.email_verify_enabled
     promoCodeEnabled.value = settings.promo_code_enabled
     invitationCodeEnabled.value = settings.invitation_code_enabled
     affiliateEnabled.value = settings.affiliate_enabled
@@ -622,6 +697,9 @@ onUnmounted(() => {
   }
   if (invitationValidateTimeout) {
     clearTimeout(invitationValidateTimeout)
+  }
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
   }
 })
 
@@ -1052,59 +1130,117 @@ async function handleRegister(): Promise<void> {
       formData.aff_code = affCode
     }
 
-    // If email verification is enabled, redirect to verification page
-    if (emailVerifyEnabled.value) {
-      // Store registration data in sessionStorage
-      sessionStorage.setItem(
-        'register_data',
-        JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-          turnstile_token:
-            turnstileEnabled.value || aliyunCaptchaEnabled.value ? turnstileToken.value : undefined,
-          tencent_captcha_ticket: tencentCaptchaEnabled.value ? turnstileToken.value : undefined,
-          tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
-          promo_code: formData.promo_code || undefined,
-          invitation_code: formData.invitation_code || undefined,
-          ...(affCode ? { aff_code: affCode } : {})
-        })
-      )
-
-      // Navigate to email verification page
-      await router.push('/email-verify')
-      return
-    }
-
-    // Otherwise, directly register
-    await authStore.register({
+    const result = await sendVerifyCode({
       email: formData.email,
-      password: formData.password,
       turnstile_token:
         turnstileEnabled.value || aliyunCaptchaEnabled.value ? turnstileToken.value : undefined,
       tencent_captcha_ticket: tencentCaptchaEnabled.value ? turnstileToken.value : undefined,
-      tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
-      promo_code: formData.promo_code || undefined,
-      invitation_code: formData.invitation_code || undefined,
-      ...(affCode ? { aff_code: affCode } : {})
+      tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined
     })
-    clearAffiliateReferralCode()
-
-    // Show success toast
-    appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))
-
-    // Redirect to dashboard
-    await router.push('/dashboard')
+    verifyCode.value = ''
+    awaitingCode.value = true
+    startCountdown(result.countdown || 60)
+    appStore.showSuccess(t('auth.codeSentSuccess'))
   } catch (error: unknown) {
-    // Handle registration error
-    errorMessage.value = buildRegistrationErrorMessage(error, t('auth.registrationFailed'))
-
-    // Also show error toast
+    errorMessage.value = buildRegistrationErrorMessage(error, t('auth.sendCodeFailed'))
     appStore.showError(errorMessage.value)
   } finally {
     if (captchaEnabled.value) {
       resetCaptchaProof()
     }
     isLoading.value = false
+  }
+}
+
+function startCountdown(seconds: number): void {
+  countdown.value = seconds
+  if (countdownTimer) {
+    clearInterval(countdownTimer)
+  }
+  countdownTimer = setInterval(() => {
+    if (countdown.value <= 1) {
+      countdown.value = 0
+      if (countdownTimer) {
+        clearInterval(countdownTimer)
+        countdownTimer = null
+      }
+      return
+    }
+    countdown.value -= 1
+  }, 1000)
+}
+
+function handleEditRegistration(): void {
+  awaitingCode.value = false
+  verifyCode.value = ''
+  errors.code = ''
+}
+
+function registrationPayload(code: string) {
+  const affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
+  return {
+    email: formData.email,
+    password: formData.password,
+    verify_code: code,
+    turnstile_token:
+      turnstileEnabled.value || aliyunCaptchaEnabled.value ? turnstileToken.value : undefined,
+    tencent_captcha_ticket: tencentCaptchaEnabled.value ? turnstileToken.value : undefined,
+    tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
+    promo_code: formData.promo_code || undefined,
+    invitation_code: formData.invitation_code || undefined,
+    ...(affCode ? { aff_code: affCode } : {})
+  }
+}
+
+async function handleConfirmCode(): Promise<void> {
+  errorMessage.value = ''
+  errors.code = ''
+  const code = verifyCode.value.trim()
+  if (!/^\d{6}$/.test(code)) {
+    errors.code = t('auth.invalidCode')
+    return
+  }
+
+  isLoading.value = true
+  try {
+    await authStore.register(registrationPayload(code))
+    clearAffiliateReferralCode()
+    appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))
+    await router.push('/dashboard')
+  } catch (error: unknown) {
+    errorMessage.value = buildRegistrationErrorMessage(error, t('auth.verifyFailed'))
+    appStore.showError(errorMessage.value)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function handleResendCode(): Promise<void> {
+  if (countdown.value > 0 || isSendingCode.value) {
+    return
+  }
+  if (!(await acquireActionProof())) {
+    return
+  }
+  isSendingCode.value = true
+  try {
+    const result = await sendVerifyCode({
+      email: formData.email,
+      turnstile_token:
+        turnstileEnabled.value || aliyunCaptchaEnabled.value ? turnstileToken.value : undefined,
+      tencent_captcha_ticket: tencentCaptchaEnabled.value ? turnstileToken.value : undefined,
+      tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined
+    })
+    startCountdown(result.countdown || 60)
+    appStore.showSuccess(t('auth.codeSentSuccess'))
+  } catch (error: unknown) {
+    errorMessage.value = buildRegistrationErrorMessage(error, t('auth.sendCodeFailed'))
+    appStore.showError(errorMessage.value)
+  } finally {
+    if (captchaEnabled.value) {
+      resetCaptchaProof()
+    }
+    isSendingCode.value = false
   }
 }
 

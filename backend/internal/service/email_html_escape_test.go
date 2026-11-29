@@ -33,35 +33,36 @@ func TestBuildVerifyCodeEmailBody_EscapesSiteName(t *testing.T) {
 	})
 }
 
-func TestBuildPasswordResetEmailBody_EscapesSiteName(t *testing.T) {
+func TestBuildPasswordResetCodeEmail_EscapesSiteName(t *testing.T) {
 	svc := &EmailService{}
 
 	t.Run("escapes_html_tags_in_site_name", func(t *testing.T) {
-		body := svc.buildPasswordResetEmailBody("https://example.com/reset?token=abc", `</h1><img src=x onerror=alert(1)>`)
+		_, body := svc.buildPasswordResetCodeEmail("123456", `</h1><img src=x onerror=alert(1)>`, "en")
 
 		assert.NotContains(t, body, "<img src=x")
 		assert.True(t, strings.Contains(body, "&lt;img"))
+		assert.Contains(t, body, "123456")
+		assert.NotContains(t, body, "href=")
 	})
 
 	t.Run("escapes_html_entities", func(t *testing.T) {
-		body := svc.buildPasswordResetEmailBody("https://example.com/reset", `A&B<C>`)
+		_, body := svc.buildPasswordResetCodeEmail("123456", `A&B<C>`, "zh")
 
 		assert.Contains(t, body, "A&amp;B&lt;C&gt;")
+		assert.Contains(t, body, "验证码")
 	})
 
-	t.Run("normal_site_name_and_url_unchanged", func(t *testing.T) {
-		resetURL := "https://example.com/reset?token=xyz"
-		body := svc.buildPasswordResetEmailBody(resetURL, "Sub2API")
+	t.Run("languages_use_a_code_not_a_link", func(t *testing.T) {
+		enSubject, enBody := svc.buildPasswordResetCodeEmail("654321", "Sub2API", "en")
+		zhSubject, zhBody := svc.buildPasswordResetCodeEmail("654321", "Sub2API", "zh-CN")
+		hantSubject, hantBody := svc.buildPasswordResetCodeEmail("654321", "Sub2API", "zh-HK")
 
-		assert.Contains(t, body, "<h1>Sub2API</h1>")
-		assert.Contains(t, body, resetURL)
-	})
-
-	t.Run("escapes_ampersand_in_reset_url", func(t *testing.T) {
-		resetURL := "https://example.com/reset?a=1&b=2"
-		body := svc.buildPasswordResetEmailBody(resetURL, "Site")
-
-		assert.NotContains(t, body, `href="https://example.com/reset?a=1&b=2"`)
-		assert.Contains(t, body, `href="https://example.com/reset?a=1&amp;b=2"`)
+		assert.Contains(t, enSubject, "Password reset code")
+		assert.Contains(t, enBody, "654321")
+		assert.Contains(t, zhSubject, "密码重置验证码")
+		assert.Contains(t, zhBody, "验证码")
+		assert.Contains(t, hantSubject, "密碼重置驗證碼")
+		assert.Contains(t, hantBody, "驗證碼")
+		assert.NotContains(t, enBody+zhBody+hantBody, "http")
 	})
 }

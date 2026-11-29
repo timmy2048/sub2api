@@ -5,6 +5,7 @@ import RegisterView from '@/views/auth/RegisterView.vue'
 const {
   getPublicSettingsMock,
   registerMock,
+  sendVerifyCodeMock,
   showErrorMock,
   pushMock,
   verifyActionMock,
@@ -12,6 +13,7 @@ const {
 } = vi.hoisted(() => ({
   getPublicSettingsMock: vi.fn(),
   registerMock: vi.fn(),
+  sendVerifyCodeMock: vi.fn(),
   showErrorMock: vi.fn(),
   pushMock: vi.fn(),
   verifyActionMock: vi.fn(),
@@ -69,7 +71,8 @@ vi.mock('@/api/auth', async () => {
   const actual = await vi.importActual<typeof import('@/api/auth')>('@/api/auth')
   return {
     ...actual,
-    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args)
+    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
+    sendVerifyCode: (...args: unknown[]) => sendVerifyCodeMock(...args)
   }
 })
 
@@ -99,6 +102,7 @@ describe('RegisterView', () => {
   beforeEach(() => {
     getPublicSettingsMock.mockReset()
     registerMock.mockReset()
+    sendVerifyCodeMock.mockReset()
     showErrorMock.mockReset()
     pushMock.mockReset()
     verifyActionMock.mockReset()
@@ -107,6 +111,7 @@ describe('RegisterView', () => {
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
     getPublicSettingsMock.mockResolvedValue(publicSettings)
     registerMock.mockResolvedValue({})
+    sendVerifyCodeMock.mockResolvedValue({ countdown: 60, message: 'sent' })
   })
 
   it('does not flash the promo-code field before disabled settings finish loading', async () => {
@@ -165,21 +170,34 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(wrapper.get('#confirmPassword').classes()).not.toContain('input-error')
     expect(verifyActionMock).toHaveBeenCalledOnce()
+    expect(sendVerifyCodeMock).toHaveBeenCalledWith({
+      email: 'user@example.com',
+      turnstile_token: undefined,
+      tencent_captcha_ticket: 'ticket',
+      tencent_captcha_randstr: 'randstr'
+    })
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(pushMock).not.toHaveBeenCalled()
+
+    await wrapper.get('#code').setValue('135790')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
     expect(registerMock).toHaveBeenCalledWith({
       email: 'user@example.com',
       password: 'secret-123',
+      verify_code: '135790',
       turnstile_token: undefined,
-      tencent_captcha_ticket: 'ticket',
-      tencent_captcha_randstr: 'randstr',
+      tencent_captcha_ticket: '',
+      tencent_captcha_randstr: '',
       promo_code: undefined,
       invitation_code: undefined
     })
     expect(pushMock).toHaveBeenCalledWith('/dashboard')
   })
 
-  it('requires matching confirmation before storing only the registration fields for email verification', async () => {
+  it('stays on the register page and creates the account only after the code', async () => {
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
       turnstile_enabled: false,
@@ -195,17 +213,29 @@ describe('RegisterView', () => {
 
     expect(sessionStorage.getItem('register_data')).toBeNull()
     expect(pushMock).not.toHaveBeenCalled()
+    expect(sendVerifyCodeMock).not.toHaveBeenCalled()
 
     await wrapper.get('#confirmPassword').setValue('secret-123')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(JSON.parse(sessionStorage.getItem('register_data')!)).toEqual({
-      email: 'user@example.com',
-      password: 'secret-123'
-    })
-    expect(pushMock).toHaveBeenCalledWith('/email-verify')
-    expect(registerMock).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('register_data')).toBeNull()
+    expect(pushMock).not.toHaveBeenCalled()
+    expect(sendVerifyCodeMock).toHaveBeenCalledOnce()
+    expect(wrapper.get('#code').exists()).toBe(true)
+
+    await wrapper.get('#code').setValue('246810')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(registerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'user@example.com',
+        password: 'secret-123',
+        verify_code: '246810'
+      })
+    )
+    expect(pushMock).toHaveBeenCalledWith('/dashboard')
   })
 
   it('keeps the optional affiliate invitation field before Turnstile', async () => {
@@ -252,9 +282,10 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(registerMock).toHaveBeenCalledWith(
+    expect(sendVerifyCodeMock).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'first@custom.example' })
     )
+    expect(registerMock).not.toHaveBeenCalled()
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 
@@ -265,7 +296,7 @@ describe('RegisterView', () => {
       registration_email_suffix_whitelist: ['allowed.com'],
       registration_email_domain_quota_enabled: true
     })
-    registerMock.mockRejectedValueOnce({
+    sendVerifyCodeMock.mockRejectedValueOnce({
       reason: 'EMAIL_DOMAIN_REGISTRATION_LIMIT',
       message: 'raw backend message'
     })
@@ -320,9 +351,10 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(registerMock).toHaveBeenCalledWith(
+    expect(sendVerifyCodeMock).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'user@allowed.com' })
     )
+    expect(registerMock).not.toHaveBeenCalled()
     expect(showErrorMock).not.toHaveBeenCalled()
   })
 })

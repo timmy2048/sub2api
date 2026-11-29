@@ -418,18 +418,17 @@ export default {
     // 忘記密碼
     forgotPassword: '忘記密碼？',
     forgotPasswordTitle: '重置密碼',
-    forgotPasswordHint: '輸入您的信箱地址，我們將向您傳送密碼重置連結。',
-    sendResetLink: '傳送重置連結',
+    forgotPasswordHint: '輸入您的信箱地址，我們將向您傳送驗證碼。',
+    sendResetLink: '傳送驗證碼',
     sendingResetLink: '傳送中...',
-    sendResetLinkFailed: '傳送重置連結失敗，請重試。',
-    resetEmailSent: '重置連結已傳送',
-    resetEmailSentHint:
-      '如果該信箱已註冊，您將很快收到密碼重置連結。請檢查您的收件箱和垃圾郵件資料夾。',
+    sendResetLinkFailed: '傳送驗證碼失敗，請重試。',
+    resetEmailSent: '驗證碼已傳送',
+    resetEmailSentHint: '如果該信箱已註冊，我們已傳送驗證碼。請在此頁面輸入驗證碼和新密碼。',
     backToLogin: '返回登入',
     rememberedPassword: '想起密碼了？',
     // 重置密碼
     resetPasswordTitle: '設定新密碼',
-    resetPasswordHint: '請在下方輸入您的新密碼。',
+    resetPasswordHint: '請輸入郵件中的驗證碼，並設定新密碼。',
     newPassword: '新密碼',
     newPasswordPlaceholder: '輸入新密碼',
     confirmPassword: '確認密碼',
@@ -441,10 +440,10 @@ export default {
     resetPasswordFailed: '重置密碼失敗，請重試。',
     passwordResetSuccess: '密碼重置成功',
     passwordResetSuccessHint: '您的密碼已重置。現在可以使用新密碼登入。',
-    invalidResetLink: '無效的重置連結',
-    invalidResetLinkHint: '此密碼重置連結無效或已過期。請重新請求一個新連結。',
-    requestNewResetLink: '請求新的重置連結',
-    invalidOrExpiredToken: '密碼重置連結無效或已過期。請重新請求一個新連結。'
+    invalidResetLink: '請使用驗證碼',
+    invalidResetLinkHint: '密碼重置已改為驗證碼。請取得驗證碼，並在同一頁面輸入驗證碼和新密碼。',
+    requestNewResetLink: '取得重置驗證碼',
+    invalidOrExpiredToken: '驗證碼無效或已過期。請重新取得。'
   },
 
   // Step-up（敏感操作二次驗證）

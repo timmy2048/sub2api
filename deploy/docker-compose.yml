@@ -97,6 +97,8 @@ services:
       # will be generated on each startup.
       # Generate a secure secret: openssl rand -hex 32
       - JWT_SECRET=${JWT_SECRET:-}
+      # Registration and password-reset mail. Empty until the key is set.
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
       - JWT_EXPIRE_HOUR=${JWT_EXPIRE_HOUR:-24}
 
       # =======================================================================

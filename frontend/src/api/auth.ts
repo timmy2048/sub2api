@@ -557,7 +557,7 @@ export async function forgotPassword(request: ForgotPasswordRequest): Promise<Fo
  */
 export interface ResetPasswordRequest {
   email: string
-  token: string
+  code: string
   new_password: string
 }
 
@@ -569,8 +569,8 @@ export interface ResetPasswordResponse {
 }
 
 /**
- * Reset password with token
- * @param request - Email, token, and new password
+ * Reset password with the emailed verification code
+ * @param request - Email, code, and new password
  * @returns Response with message
  */
 export async function resetPassword(request: ResetPasswordRequest): Promise<ResetPasswordResponse> {
