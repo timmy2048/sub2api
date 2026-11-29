@@ -1,32 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">Sub2API</title>
-  <desc id="desc">An interlocking S symbol representing subscription routing into APIs.</desc>
-  <defs>
-    <linearGradient id="s2a-bg" x1="72" y1="44" x2="442" y2="478" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#142B56"/>
-      <stop offset=".52" stop-color="#0A1A39"/>
-      <stop offset="1" stop-color="#061127"/>
-    </linearGradient>
-    <radialGradient id="s2a-ambient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(168 92) rotate(51) scale(342 382)">
-      <stop stop-color="#3E68B0" stop-opacity=".28"/>
-      <stop offset="1" stop-color="#3E68B0" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="s2a-brand" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#79F4BD"/>
-      <stop offset=".48" stop-color="#39D9E7"/>
-      <stop offset="1" stop-color="#3875F6"/>
-    </linearGradient>
-    <filter id="s2a-shadow" x="-25%" y="-25%" width="150%" height="165%" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy=".55" stdDeviation=".65" flood-color="#020817" flood-opacity=".34"/>
-    </filter>
-  </defs>
-
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#s2a-bg)"/>
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#s2a-ambient)"/>
-  <rect x="16.75" y="16.75" width="478.5" height="478.5" rx="119.25" fill="none" stroke="#A5BFFF" stroke-opacity=".16" stroke-width="1.5"/>
-
-  <g transform="translate(52 52) scale(17)" fill="none" stroke="url(#s2a-brand)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" filter="url(#s2a-shadow)">
-    <path d="m19.25 7.65-2.55-3.2a1.33 1.33 0 0 0-1.03-.5H8.58c-.34 0-.67.13-.91.37L4.15 7.65c-.93.88-.6 1.52.65 2.3l9.55 5.97"/>
-    <path d="m4.75 16.35 2.55 3.2c.25.31.63.5 1.03.5h7.09c.34 0 .67-.13.91-.37l3.52-3.33c.93-.88.6-1.52-.65-2.3L9.65 8.08"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32.0" height="32.0" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">SuJin AI</title>
+  <desc id="desc">SuJin AI mark: a white five-petal hibiscus on a teal rounded square.</desc>
+  <rect width="32" height="32" rx="8" fill="#0b756e"/>
+  <path fill="#ffffff" fill-rule="evenodd" d="M13.8252 13.0066 C12.4568 7.0509 13.7896 6.9186 16.0000 5.9500 C18.2104 6.9186 19.5432 7.0509 18.1748 13.0066 C23.4162 9.8648 23.9538 11.0915 25.5581 12.8944 C25.3199 15.2960 25.6060 16.6044 19.5189 17.1434 C24.1267 21.1573 23.1262 22.0477 21.9072 24.1306 C19.5496 24.6462 18.3936 25.3226 16.0000 19.7000 C13.6064 25.3226 12.4504 24.6462 10.0928 24.1306 C8.8738 22.0477 7.8733 21.1573 12.4811 17.1434 C6.3940 16.6044 6.6801 15.2960 6.4419 12.8944 C8.0462 11.0915 8.5838 9.8648 13.8252 13.0066 Z M19.2000 16.0000 A3.2000 3.2000 0 1 1 12.8000 16.0000 A3.2000 3.2000 0 1 1 19.2000 16.0000 Z M17.5500 16.0000 A1.5500 1.5500 0 1 1 14.4500 16.0000 A1.5500 1.5500 0 1 1 17.5500 16.0000 Z"/>
 </svg>
