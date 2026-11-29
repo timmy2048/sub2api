@@ -471,6 +471,54 @@ func TestNotificationEmailPreferenceKeyUsesShortStableHashAndReadsLegacyKey(t *t
 	require.True(t, unsubscribed)
 }
 
+func TestNotificationEmailSendBalanceLowUsesAuthTransport(t *testing.T) {
+	ctx := context.Background()
+	repo := newNotificationEmailMemorySettingRepo()
+	emailSvc := NewEmailService(repo, nil)
+	var gotTo, gotSubject string
+	emailSvc.authSender = func(_ context.Context, to, subject, htmlBody string) error {
+		gotTo = to
+		gotSubject = subject
+		require.NotEmpty(t, htmlBody)
+		require.Contains(t, htmlBody, "12.34")
+		return nil
+	}
+	svc := NewNotificationEmailService(repo, emailSvc)
+
+	require.NoError(t, svc.Send(ctx, NotificationEmailSendInput{
+		Event:          NotificationEmailEventBalanceLow,
+		RecipientEmail: "owner@example.com",
+		RecipientName:  "Ada",
+		UserID:         7,
+		SourceType:     "balance_low",
+		SourceID:       "7",
+		ReminderKey:    "2026-11-29",
+		Variables: map[string]string{
+			"current_balance": "12.34",
+			"threshold":       "1.00",
+			"recharge_url":    "https://example.com/pay",
+		},
+	}))
+	require.Equal(t, "owner@example.com", gotTo)
+	require.NotEmpty(t, gotSubject)
+}
+
+func TestBalanceTopUpStatusCountsOnlyCreditedOrders(t *testing.T) {
+	require.True(t, balanceTopUpStatusCountsAsCredited(OrderStatusCompleted))
+	require.True(t, balanceTopUpStatusCountsAsCredited(OrderStatusRefunded))
+	require.True(t, balanceTopUpStatusCountsAsCredited(OrderStatusPartiallyRefunded))
+	for _, status := range []string{
+		OrderStatusPending,
+		OrderStatusPaid,
+		OrderStatusRecharging,
+		OrderStatusExpired,
+		OrderStatusCancelled,
+		OrderStatusFailed,
+	} {
+		require.False(t, balanceTopUpStatusCountsAsCredited(status), status)
+	}
+}
+
 func TestNotificationEmailSendDeduplicatesSubscriptionExpiryReminder(t *testing.T) {
 	ctx := context.Background()
 	repo := newNotificationEmailMemorySettingRepo()

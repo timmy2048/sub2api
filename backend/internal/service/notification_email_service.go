@@ -375,6 +375,17 @@ func (s *NotificationEmailService) PreviewTemplate(ctx context.Context, input No
 	return renderNotificationEmail(normalizedEvent, subject, htmlBody, variables, nil)
 }
 
+// notificationEmailUsesAuthTransport selects the Resend sender used for
+// registration mail. Balance-low reminders use that same path.
+func notificationEmailUsesAuthTransport(event string) bool {
+	switch event {
+	case NotificationEmailEventAuthVerifyCode, NotificationEmailEventAuthPasswordReset, NotificationEmailEventBalanceLow:
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *NotificationEmailService) Send(ctx context.Context, input NotificationEmailSendInput) error {
 	info, normalizedEvent, err := s.eventInfo(input.Event)
 	if err != nil {
@@ -423,7 +434,7 @@ func (s *NotificationEmailService) Send(ctx context.Context, input NotificationE
 	if s.emailService == nil {
 		return notificationEmailConfigErr(errors.New("email service is not configured"))
 	}
-	if normalizedEvent == NotificationEmailEventAuthVerifyCode || normalizedEvent == NotificationEmailEventAuthPasswordReset {
+	if notificationEmailUsesAuthTransport(normalizedEvent) {
 		err = s.emailService.SendAuthEmail(ctx, recipient, rendered.Subject, rendered.HTML)
 	} else {
 		err = s.emailService.SendEmail(ctx, recipient, rendered.Subject, rendered.HTML)

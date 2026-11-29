@@ -109,8 +109,8 @@ type EmailService struct {
 	settingRepo              SettingRepository
 	cache                    EmailCache
 	notificationEmailService *NotificationEmailService
-	// authSender overrides Resend/SMTP for registration and password-reset mail.
-	// Tests set it so they can inspect the rendered body without a network call.
+	// authSender overrides Resend/SMTP for registration, password-reset, and
+	// balance-low mail. Tests set it so they can inspect the body without a network call.
 	authSender func(ctx context.Context, to, subject, htmlBody string) error
 }
 

@@ -101,9 +101,9 @@ func (User) Fields() []ent.Field {
 		field.Bool("restrict_public_groups").
 			Default(false),
 
-		// 余额不足通知
+		// 余额不足通知。默认关闭：用户必须自己打开，管理员打开全局开关时不能把存量用户一起打开。
 		field.Bool("balance_notify_enabled").
-			Default(true),
+			Default(false),
 		field.String("balance_notify_threshold_type").
 			Default("fixed"), // "fixed" | "percentage"
 		field.Float("balance_notify_threshold").

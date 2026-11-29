@@ -37,12 +37,19 @@ type AccountQuotaReader interface {
 	GetByID(ctx context.Context, id int64) (*Account, error)
 }
 
+// CreditedBalanceTopUpReader reports whether a user has at least one paid
+// balance top-up that was credited. Admin gifts and unfinished checkouts do not count.
+type CreditedBalanceTopUpReader interface {
+	HasCreditedBalanceTopUp(ctx context.Context, userID int64) (bool, error)
+}
+
 // BalanceNotifyService handles balance and quota threshold notifications.
 type BalanceNotifyService struct {
 	emailService             *EmailService
 	settingRepo              SettingRepository
 	accountRepo              AccountQuotaReader
 	notificationEmailService *NotificationEmailService
+	creditedTopUps           CreditedBalanceTopUpReader
 	usageNotifications       *usageNotificationWorker
 }
 
@@ -58,6 +65,10 @@ func NewBalanceNotifyService(emailService *EmailService, settingRepo SettingRepo
 
 func (s *BalanceNotifyService) SetNotificationEmailService(notificationEmailService *NotificationEmailService) {
 	s.notificationEmailService = notificationEmailService
+}
+
+func (s *BalanceNotifyService) SetCreditedTopUpReader(reader CreditedBalanceTopUpReader) {
+	s.creditedTopUps = reader
 }
 
 // resolveBalanceThreshold returns the effective balance threshold.
@@ -83,7 +94,29 @@ func (s *BalanceNotifyService) CheckBalanceAfterDeduction(ctx context.Context, u
 	if !crossedDownward(oldBalance, newBalance, effectiveThreshold) {
 		return
 	}
+	if !s.userHasCreditedBalanceTopUp(ctx, user.ID) {
+		return
+	}
 	s.dispatchBalanceLowEmail(ctx, user, newBalance, effectiveThreshold, rechargeURL)
+}
+
+// userHasCreditedBalanceTopUp requires a real paid top-up that was credited.
+// Missing reader or a lookup error fails closed so a gift balance or an
+// unfinished checkout cannot send the reminder.
+func (s *BalanceNotifyService) userHasCreditedBalanceTopUp(ctx context.Context, userID int64) bool {
+	if s == nil || s.creditedTopUps == nil || userID <= 0 {
+		slog.Info("balance low notify skipped: credited top-up cannot be confirmed", "user_id", userID)
+		return false
+	}
+	ok, err := s.creditedTopUps.HasCreditedBalanceTopUp(ctx, userID)
+	if err != nil {
+		slog.Warn("balance low notify skipped: credited top-up lookup failed", "user_id", userID, "error", err)
+		return false
+	}
+	if !ok {
+		slog.Info("balance low notify skipped: no credited top-up", "user_id", userID)
+	}
+	return ok
 }
 
 // canNotifyBalance checks nil guards and user-level toggle.
@@ -94,25 +127,22 @@ func (s *BalanceNotifyService) canNotifyBalance(user *User) bool {
 	return user.BalanceNotifyEnabled
 }
 
-// resolveUserEffectiveThreshold reads global + user config, returns the effective threshold.
+// resolveUserEffectiveThreshold reads the admin gate and the user's own USD threshold.
+// The admin threshold is not a fallback: an empty or $0 admin value, or any other
+// admin amount, must not stand in for a threshold the user did not enter.
 // Returns ok=false when notifications should be skipped.
 func (s *BalanceNotifyService) resolveUserEffectiveThreshold(ctx context.Context, user *User) (effectiveThreshold float64, rechargeURL string, ok bool) {
-	globalEnabled, globalThreshold, rechargeURL := s.getBalanceNotifyConfig(ctx)
-	if !globalEnabled {
+	globalEnabled, _, rechargeURL := s.getBalanceNotifyConfig(ctx)
+	if !globalEnabled || user == nil {
 		return 0, "", false
 	}
-	threshold := globalThreshold
-	if user.BalanceNotifyThreshold != nil {
-		threshold = *user.BalanceNotifyThreshold
-	}
-	if threshold <= 0 {
+	if user.BalanceNotifyThresholdType == thresholdTypePercentage {
 		return 0, "", false
 	}
-	effectiveThreshold = resolveBalanceThreshold(threshold, user.BalanceNotifyThresholdType, user.TotalRecharged)
-	if effectiveThreshold <= 0 {
+	if user.BalanceNotifyThreshold == nil || *user.BalanceNotifyThreshold <= 0 {
 		return 0, "", false
 	}
-	return effectiveThreshold, rechargeURL, true
+	return *user.BalanceNotifyThreshold, rechargeURL, true
 }
 
 // crossedDownward returns true when oldV was at-or-above threshold but newV dropped below it.
@@ -305,10 +335,45 @@ func filterVerifiedEmails(entries []NotifyEmailEntry) []string {
 	return recipients
 }
 
-// collectBalanceNotifyRecipients returns verified, non-disabled email recipients.
-// Only emails with verified=true and disabled=false are included.
+// collectBalanceNotifyRecipients returns the account email plus any extra
+// addresses the user verified separately. The account email does not need
+// that extra verification step. Synthetic sign-in addresses are skipped.
 func (s *BalanceNotifyService) collectBalanceNotifyRecipients(user *User) []string {
-	return filterVerifiedEmails(user.BalanceNotifyExtraEmails)
+	if user == nil {
+		return nil
+	}
+	var recipients []string
+	seen := make(map[string]bool)
+	add := func(email string) {
+		email = strings.TrimSpace(email)
+		if email == "" {
+			return
+		}
+		lower := strings.ToLower(email)
+		if seen[lower] {
+			return
+		}
+		seen[lower] = true
+		recipients = append(recipients, email)
+	}
+	add(accountBalanceNotifyEmail(user))
+	for _, email := range filterVerifiedEmails(user.BalanceNotifyExtraEmails) {
+		add(email)
+	}
+	return recipients
+}
+
+// accountBalanceNotifyEmail is the user's real account inbox. Reserved
+// synthetic addresses from OAuth sign-in are not deliverable mailboxes.
+func accountBalanceNotifyEmail(user *User) string {
+	if user == nil {
+		return ""
+	}
+	email := strings.TrimSpace(user.Email)
+	if email == "" || !strings.Contains(email, "@") || isReservedEmail(email) {
+		return ""
+	}
+	return email
 }
 
 // sendEmails sends an email to all recipients with shared timeout and error logging.
@@ -376,7 +441,31 @@ func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, reci
 	}
 	subject := fmt.Sprintf("[%s] 余额不足提醒 / Balance Low Alert", sanitizeEmailHeader(siteName))
 	body := s.buildBalanceLowEmailBody(html.EscapeString(displayName), balance, threshold, html.EscapeString(siteName), rechargeURL)
-	s.sendEmails(parent, recipients, subject, body, "user_email", userEmail, "balance", balance)
+	s.sendAuthEmails(parent, recipients, subject, body, "user_email", userEmail, "balance", balance)
+}
+
+// sendAuthEmails delivers through the same Resend path as registration mail.
+func (s *BalanceNotifyService) sendAuthEmails(parent context.Context, recipients []string, subject, body string, logAttrs ...any) {
+	if s == nil || s.emailService == nil {
+		return
+	}
+	if len(recipients) == 0 {
+		slog.Warn("sendAuthEmails: no recipients", "subject", subject)
+		return
+	}
+	for _, to := range recipients {
+		if parent.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(parent, emailSendTimeout)
+		if err := s.emailService.SendAuthEmail(ctx, to, subject, body); err != nil {
+			attrs := append([]any{"to", to, "error", err}, logAttrs...)
+			slog.Error("failed to send notification", attrs...)
+		} else {
+			slog.Info("notification email sent successfully", "to", to, "subject", subject)
+		}
+		cancel()
+	}
 }
 
 // sendQuotaAlertEmails sends quota alert notification to admin emails.

@@ -2,18 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ProfileBalanceNotifyCard from '../ProfileBalanceNotifyCard.vue'
 
-const { sendNotifyEmailCode, verifyNotifyEmail, getProfile } = vi.hoisted(() => ({
+const { sendNotifyEmailCode, verifyNotifyEmail, getProfile, updateProfile, showError } = vi.hoisted(() => ({
   sendNotifyEmailCode: vi.fn(),
   verifyNotifyEmail: vi.fn(),
-  getProfile: vi.fn()
+  getProfile: vi.fn(),
+  updateProfile: vi.fn(),
+  showError: vi.fn()
 }))
 
 vi.mock('@/api', () => ({
-  userAPI: { sendNotifyEmailCode, verifyNotifyEmail, getProfile }
+  userAPI: { sendNotifyEmailCode, verifyNotifyEmail, getProfile, updateProfile }
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: null }) }))
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() })
+  useAppStore: () => ({ showSuccess: vi.fn(), showError })
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
@@ -37,6 +39,8 @@ describe('ProfileBalanceNotifyCard', () => {
     vi.resetAllMocks()
     sendNotifyEmailCode.mockResolvedValue({})
     getProfile.mockResolvedValue({ balance_notify_extra_emails: [] })
+    updateProfile.mockResolvedValue({ balance_notify_extra_emails: [] })
+    showError.mockReset()
   })
 
   afterEach(() => {
@@ -48,7 +52,7 @@ describe('ProfileBalanceNotifyCard', () => {
     const request = deferred()
     sendNotifyEmailCode.mockReturnValueOnce(request.promise)
     const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: true, threshold: null, extraEmails: [], systemDefaultThreshold: 5, userEmail: '' }
+      props: { enabled: true, threshold: null, extraEmails: [], userEmail: '' }
     })
     await wrapper.get('input[type="email"]').setValue('new@example.com')
     await button(wrapper, 'common.add').trigger('click')
@@ -66,7 +70,7 @@ describe('ProfileBalanceNotifyCard', () => {
     sendNotifyEmailCode.mockReturnValueOnce(request.promise)
     const wrapper = mount(ProfileBalanceNotifyCard, {
       props: {
-        enabled: true, threshold: null, systemDefaultThreshold: 5, userEmail: '',
+        enabled: true, threshold: null, userEmail: '',
         extraEmails: [{ email: 'saved@example.com', disabled: false, verified: false }]
       }
     })
@@ -82,7 +86,7 @@ describe('ProfileBalanceNotifyCard', () => {
     const requests = [deferred(), deferred()]
     verifyNotifyEmail.mockImplementation((email: string) => requests[emails.indexOf(email)]!.promise)
     const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: true, threshold: null, extraEmails: [], systemDefaultThreshold: 5, userEmail: '' }
+      props: { enabled: true, threshold: null, extraEmails: [], userEmail: '' }
     })
 
     for (const email of emails) {
@@ -110,5 +114,28 @@ describe('ProfileBalanceNotifyCard', () => {
     expect(pendingEmails(wrapper)).toEqual([emails[2]])
     expect((pendingRows(wrapper)[0]!.get('input').element as HTMLInputElement).value).toBe('123456')
     expect(getProfile).toHaveBeenCalledTimes(2)
+  })
+
+  it('suggests $1 and saves that threshold when enabling with an empty amount', async () => {
+    const wrapper = mount(ProfileBalanceNotifyCard, {
+      props: { enabled: false, threshold: null, extraEmails: [], userEmail: 'owner@example.com' }
+    })
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(updateProfile).toHaveBeenCalledWith({
+      balance_notify_enabled: true,
+      balance_notify_threshold: 1
+    })
+    expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('does not save a zero threshold', async () => {
+    const wrapper = mount(ProfileBalanceNotifyCard, {
+      props: { enabled: true, threshold: 0, extraEmails: [], userEmail: 'owner@example.com' }
+    })
+    await button(wrapper, 'common.save').trigger('click')
+    await flushPromises()
+    expect(updateProfile).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('profile.balanceNotify.thresholdRequired')
   })
 })
