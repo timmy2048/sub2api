@@ -427,60 +427,73 @@ function isProviderEnabledForBinding(provider: BindableProvider): boolean {
   return resolvedWeChatBinding.value.mode !== null
 }
 
-const providerItems = computed(() => [
-  {
-    provider: 'email' as const,
-    label: t('profile.authBindings.providers.email'),
-    bound: getBindingStatus('email'),
-    canBind: false,
-    canUnbind: false,
-    details: getBindingDetails('email'),
-  },
-  {
-    provider: 'linuxdo' as const,
-    label: t('profile.authBindings.providers.linuxdo'),
-    bound: getBindingStatus('linuxdo'),
-    canBind:
-      !getBindingStatus('linuxdo') &&
-      isProviderEnabledForBinding('linuxdo') &&
-      (getBindingDetails('linuxdo')?.can_bind ?? true),
-    canUnbind: Boolean(getBindingStatus('linuxdo') && getBindingDetails('linuxdo')?.can_unbind),
-    details: getBindingDetails('linuxdo'),
-  },
-  {
-    provider: 'dingtalk' as const,
-    label: t('profile.authBindings.providers.dingtalk'),
-    bound: getBindingStatus('dingtalk'),
-    canBind:
-      !getBindingStatus('dingtalk') &&
-      isProviderEnabledForBinding('dingtalk') &&
-      (getBindingDetails('dingtalk')?.can_bind ?? true),
-    canUnbind: Boolean(getBindingStatus('dingtalk') && getBindingDetails('dingtalk')?.can_unbind),
-    details: getBindingDetails('dingtalk'),
-  },
-  {
-    provider: 'oidc' as const,
-    label: t('profile.authBindings.providers.oidc', { providerName: props.oidcProviderName }),
-    bound: getBindingStatus('oidc'),
-    canBind:
-      !getBindingStatus('oidc') &&
-      isProviderEnabledForBinding('oidc') &&
-      (getBindingDetails('oidc')?.can_bind ?? true),
-    canUnbind: Boolean(getBindingStatus('oidc') && getBindingDetails('oidc')?.can_unbind),
-    details: getBindingDetails('oidc'),
-  },
-  {
-    provider: 'wechat' as const,
-    label: t('profile.authBindings.providers.wechat'),
-    bound: getBindingStatus('wechat'),
-    canBind:
-      !getBindingStatus('wechat') &&
-      isProviderEnabledForBinding('wechat') &&
-      (getBindingDetails('wechat')?.can_bind ?? true),
-    canUnbind: Boolean(getBindingStatus('wechat') && getBindingDetails('wechat')?.can_unbind),
-    details: getBindingDetails('wechat'),
-  },
+// SuJin profile: LinuxDo, DingTalk, OIDC, and WeChat stay on the backend, but
+// the login-method list only shows a row that is already bound so it can be unbound.
+const providersShownOnlyWhenBound = new Set<UserAuthProvider>([
+  'linuxdo',
+  'dingtalk',
+  'oidc',
+  'wechat',
 ])
+
+const providerItems = computed(() => {
+  const items = [
+    {
+      provider: 'email' as const,
+      label: t('profile.authBindings.providers.email'),
+      bound: getBindingStatus('email'),
+      canBind: false,
+      canUnbind: false,
+      details: getBindingDetails('email'),
+    },
+    {
+      provider: 'linuxdo' as const,
+      label: t('profile.authBindings.providers.linuxdo'),
+      bound: getBindingStatus('linuxdo'),
+      canBind:
+        !getBindingStatus('linuxdo') &&
+        isProviderEnabledForBinding('linuxdo') &&
+        (getBindingDetails('linuxdo')?.can_bind ?? true),
+      canUnbind: Boolean(getBindingStatus('linuxdo') && getBindingDetails('linuxdo')?.can_unbind),
+      details: getBindingDetails('linuxdo'),
+    },
+    {
+      provider: 'dingtalk' as const,
+      label: t('profile.authBindings.providers.dingtalk'),
+      bound: getBindingStatus('dingtalk'),
+      canBind:
+        !getBindingStatus('dingtalk') &&
+        isProviderEnabledForBinding('dingtalk') &&
+        (getBindingDetails('dingtalk')?.can_bind ?? true),
+      canUnbind: Boolean(getBindingStatus('dingtalk') && getBindingDetails('dingtalk')?.can_unbind),
+      details: getBindingDetails('dingtalk'),
+    },
+    {
+      provider: 'oidc' as const,
+      label: t('profile.authBindings.providers.oidc', { providerName: props.oidcProviderName }),
+      bound: getBindingStatus('oidc'),
+      canBind:
+        !getBindingStatus('oidc') &&
+        isProviderEnabledForBinding('oidc') &&
+        (getBindingDetails('oidc')?.can_bind ?? true),
+      canUnbind: Boolean(getBindingStatus('oidc') && getBindingDetails('oidc')?.can_unbind),
+      details: getBindingDetails('oidc'),
+    },
+    {
+      provider: 'wechat' as const,
+      label: t('profile.authBindings.providers.wechat'),
+      bound: getBindingStatus('wechat'),
+      canBind:
+        !getBindingStatus('wechat') &&
+        isProviderEnabledForBinding('wechat') &&
+        (getBindingDetails('wechat')?.can_bind ?? true),
+      canUnbind: Boolean(getBindingStatus('wechat') && getBindingDetails('wechat')?.can_unbind),
+      details: getBindingDetails('wechat'),
+    },
+  ]
+
+  return items.filter((item) => !providersShownOnlyWhenBound.has(item.provider) || item.bound)
+})
 
 function providerInitial(provider: UserAuthProvider): string {
   if (provider === 'linuxdo') {
