@@ -560,6 +560,15 @@ const canPreview = computed(
 
 function formatLocale(locale: string): string {
   const lower = locale.toLowerCase();
+  if (
+    lower === "zh-hant" ||
+    lower.includes("hant") ||
+    lower === "zh-tw" ||
+    lower === "zh-hk" ||
+    lower === "zh-mo"
+  ) {
+    return t("admin.settings.emailTemplates.localeZhHant");
+  }
   if (lower === "zh" || lower.startsWith("zh-")) {
     return t("admin.settings.emailTemplates.localeZh");
   }

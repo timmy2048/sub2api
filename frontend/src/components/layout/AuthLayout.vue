@@ -1,5 +1,8 @@
 <template>
   <div class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+    <div class="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+      <LocaleSwitcher />
+    </div>
     <!-- Background -->
     <div
       class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
@@ -66,6 +69,7 @@
 import { computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
+import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 
 const appStore = useAppStore()
 

@@ -365,6 +365,50 @@ func TestNotificationEmailLocaleMemoryNormalizesAcceptLanguage(t *testing.T) {
 	svc.RememberRecipientLocale(ctx, 42, "User@Example.com", "zh-CN,zh;q=0.9,en;q=0.8")
 	require.Equal(t, "zh", svc.ResolveRecipientLocale(ctx, 42, "user@example.com"))
 	require.Equal(t, "zh", svc.ResolveRecipientLocale(ctx, 0, "user@example.com"))
+
+	svc.RememberRecipientLocale(ctx, 7, "tw@example.com", "zh-TW,zh;q=0.9,en;q=0.8")
+	require.Equal(t, "zh-Hant", svc.ResolveRecipientLocale(ctx, 7, "tw@example.com"))
+	require.Equal(t, "zh-Hant", normalizeNotificationLocale("zh-HK"))
+	require.Equal(t, "zh-Hant", normalizeNotificationLocale("zh-MO"))
+	require.Equal(t, "zh-Hant", normalizeNotificationLocale("zh-Hant"))
+	require.Equal(t, "zh", normalizeNotificationLocale("zh-Hans"))
+	require.Equal(t, "zh", normalizeNotificationLocale("zh-SG"))
+	require.Equal(t, "en", normalizeNotificationLocale("ja"))
+	require.Equal(t, "zh-Hant", normalizeNotificationLocale("en;q=0.2,zh-HK;q=0.9"))
+}
+
+func TestTraditionalAuthEmailsFollowThePublicLanguage(t *testing.T) {
+	ctx := context.Background()
+	svc := NewNotificationEmailService(newNotificationEmailMemorySettingRepo(), nil)
+
+	verify, err := svc.GetTemplate(ctx, NotificationEmailEventAuthVerifyCode, "zh-TW,zh;q=0.9")
+	require.NoError(t, err)
+	require.Equal(t, "zh-Hant", verify.Locale)
+	require.Contains(t, verify.Subject, "驗證碼")
+	require.Contains(t, verify.HTML, "{{verification_code}}")
+	require.NotContains(t, verify.HTML, "验证码")
+
+	reset, err := svc.GetTemplate(ctx, NotificationEmailEventAuthPasswordReset, "zh-HK")
+	require.NoError(t, err)
+	require.Equal(t, "zh-Hant", reset.Locale)
+	require.Contains(t, reset.Subject, "密碼")
+	require.Contains(t, reset.HTML, "{{reset_url}}")
+	require.NotContains(t, reset.HTML, "密码")
+
+	preview, err := svc.PreviewTemplate(ctx, NotificationEmailPreviewInput{
+		Event:  NotificationEmailEventAuthPasswordReset,
+		Locale: "zh-Hant",
+	})
+	require.NoError(t, err)
+	require.Contains(t, preview.HTML, "密碼重置")
+	require.Contains(t, preview.HTML, "https://example.com/reset-password?token=preview")
+	require.NotContains(t, preview.HTML, "密码")
+
+	for _, event := range notificationEmailEventOrder {
+		tmpl, err := svc.GetTemplate(ctx, event, "zh-Hant")
+		require.NoError(t, err, event)
+		require.Equal(t, "zh-Hant", tmpl.Locale)
+	}
 }
 
 func TestNotificationEmailDeliveryKeyUsesShortStableHash(t *testing.T) {

@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it } from 'vitest'
+
+import {
+  LOCALE_COOKIE_NAME,
+  LOCALE_STORAGE_KEY,
+  detectLocale,
+  localeSwitchHref,
+  persistLocalePreference,
+  resolveNavigationLocale,
+  type LanguageEnvironment
+} from '../preference'
+
+const browser = (overrides: Partial<LanguageEnvironment> = {}): LanguageEnvironment => ({
+  cookie: null,
+  storage: null,
+  languages: ['en-US'],
+  userAgent: 'Mozilla/5.0',
+  ...overrides
+})
+
+describe('detectLocale', () => {
+  it('keeps simplified Chinese on the listed simplified tags', () => {
+    expect(detectLocale(['zh-CN'])).toBe('zh')
+    expect(detectLocale(['zh-Hans'])).toBe('zh')
+    expect(detectLocale(['zh-SG'])).toBe('zh')
+    expect(detectLocale(['zh'])).toBe('zh')
+    expect(detectLocale(['zh-CN', 'zh-TW'])).toBe('zh')
+  })
+
+  it('sends traditional Chinese tags to zh-Hant instead of simplified', () => {
+    expect(detectLocale(['zh-TW'])).toBe('zh-Hant')
+    expect(detectLocale(['zh-HK', 'zh', 'en'])).toBe('zh-Hant')
+    expect(detectLocale(['zh-MO'])).toBe('zh-Hant')
+    expect(detectLocale(['zh-Hant'])).toBe('zh-Hant')
+    expect(detectLocale(['zh-Hant-TW'])).toBe('zh-Hant')
+  })
+
+  it('uses English for English and for unrecognized languages', () => {
+    expect(detectLocale(['en-US', 'en'])).toBe('en')
+    expect(detectLocale(['ja-JP'])).toBe('en')
+    expect(detectLocale(['fr', 'de'])).toBe('en')
+    expect(detectLocale([])).toBe('en')
+  })
+})
+
+describe('resolveNavigationLocale', () => {
+  it('redirects a first visit to / from the browser language', () => {
+    expect(resolveNavigationLocale('/', browser({ languages: ['zh-TW', 'zh'] }))).toMatchObject({
+      locale: 'zh-Hant',
+      redirectTo: '/zh-hant/',
+      persist: true
+    })
+    expect(resolveNavigationLocale('/', browser({ languages: ['zh-CN'] }))).toMatchObject({
+      locale: 'zh',
+      redirectTo: null,
+      persist: true
+    })
+    expect(resolveNavigationLocale('/', browser({ languages: ['en-GB'] }))).toMatchObject({
+      locale: 'en',
+      redirectTo: '/en/'
+    })
+    expect(resolveNavigationLocale('/', browser({ languages: ['ja'] }))).toMatchObject({
+      locale: 'en',
+      redirectTo: '/en/'
+    })
+  })
+
+  it('does not language-redirect a search crawler on /', () => {
+    const decision = resolveNavigationLocale(
+      '/',
+      browser({
+        languages: ['en-US'],
+        userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+      })
+    )
+    expect(decision).toMatchObject({ locale: 'zh', redirectTo: null, persist: false })
+  })
+
+  it('keeps a direct first visit to a language path and remembers it', () => {
+    expect(
+      resolveNavigationLocale('/en/', browser({ languages: ['zh-CN'] }))
+    ).toMatchObject({ locale: 'en', redirectTo: null, persist: true })
+    expect(
+      resolveNavigationLocale('/zh-hant', browser({ languages: ['en-US'] }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: null, persist: true })
+    expect(resolveNavigationLocale('/zh/', browser({ languages: ['en-US'] }))).toMatchObject({
+      locale: 'zh',
+      redirectTo: null,
+      persist: true
+    })
+  })
+
+  it('uses the saved preference instead of the browser after it exists', () => {
+    expect(
+      resolveNavigationLocale('/', browser({ cookie: 'en', storage: 'en', languages: ['zh-CN'] }))
+    ).toMatchObject({ locale: 'en', redirectTo: '/en/', persist: false })
+    expect(
+      resolveNavigationLocale('/login', browser({ storage: 'zh-Hant', languages: ['en-US'] }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: null, persist: true })
+  })
+
+  it('prefers the cookie over localStorage and migrates storage into the cookie', () => {
+    expect(
+      resolveNavigationLocale('/dashboard', browser({ cookie: 'zh', storage: 'en' }))
+    ).toMatchObject({ locale: 'zh', redirectTo: null, persist: true })
+  })
+
+  it('lets an explicit public path replace the saved preference without prefixing app urls', () => {
+    expect(
+      resolveNavigationLocale('/zh-hant/', browser({ cookie: 'en' }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: null, persist: true })
+    expect(
+      resolveNavigationLocale('/register', browser({ cookie: 'zh-Hant', storage: 'zh-Hant' }))
+    ).toMatchObject({ locale: 'zh-Hant', redirectTo: null, persist: false })
+  })
+})
+
+describe('localeSwitchHref', () => {
+  it('navigates marketing pages to the canonical language path', () => {
+    expect(localeSwitchHref('/zh-hant/', 'en')).toBe('/en/')
+    expect(localeSwitchHref('/en', 'zh')).toBe('/')
+    expect(localeSwitchHref('/', 'zh-Hant')).toBe('/zh-hant/')
+    expect(localeSwitchHref('/', 'zh')).toBeNull()
+  })
+
+  it('leaves app urls unprefixed', () => {
+    expect(localeSwitchHref('/login', 'en')).toBeNull()
+    expect(localeSwitchHref('/dashboard', 'zh-Hant')).toBeNull()
+  })
+})
+
+describe('persistLocalePreference', () => {
+  afterEach(() => {
+    localStorage.removeItem(LOCALE_STORAGE_KEY)
+    document.cookie = `${LOCALE_COOKIE_NAME}=; Path=/; Max-Age=0`
+  })
+
+  it('mirrors the preference into the cookie and localStorage', () => {
+    persistLocalePreference('zh-Hant')
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-Hant')
+    expect(document.cookie).toContain(`${LOCALE_COOKIE_NAME}=zh-Hant`)
+  })
+})

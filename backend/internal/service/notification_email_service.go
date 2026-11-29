@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/locale"
 )
 
 const (
@@ -40,8 +42,9 @@ const (
 	notificationEmailLocaleUserKeyPrefix  = "notification_email_locale:user:"
 	notificationEmailLocaleEmailKeyPrefix = "notification_email_locale:email:"
 	notificationEmailUnsubscribeSecretKey = "notification_email_unsubscribe_secret"
-	notificationEmailDefaultLocale        = "en"
-	notificationEmailLocaleChinese        = "zh"
+	notificationEmailDefaultLocale        = locale.English
+	notificationEmailLocaleChinese        = locale.Simplified
+	notificationEmailLocaleTraditional    = locale.Traditional
 	notificationEmailMaxSubjectLength     = 200
 	notificationEmailMaxHTMLLength        = 30000
 	notificationEmailUnsubscribeTTL       = 365 * 24 * time.Hour
@@ -49,7 +52,7 @@ const (
 
 var (
 	notificationEmailPlaceholderPattern = regexp.MustCompile(`{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}`)
-	notificationEmailLocales            = []string{notificationEmailDefaultLocale, notificationEmailLocaleChinese}
+	notificationEmailLocales            = []string{notificationEmailDefaultLocale, notificationEmailLocaleChinese, notificationEmailLocaleTraditional}
 	notificationEmailCommonPlaceholders = []string{"site_name", "recipient_name", "recipient_email"}
 	// Keep summary values separate so admins can rearrange or omit individual metrics in the template.
 	notificationEmailOpsSummaryPlaceholders = []string{
@@ -794,20 +797,7 @@ func notificationEmailPlaceholdersIn(raw string) []string {
 }
 
 func normalizeNotificationLocale(raw string) string {
-	trimmed := strings.ToLower(strings.TrimSpace(raw))
-	if trimmed == "" {
-		return notificationEmailDefaultLocale
-	}
-	for _, part := range strings.Split(trimmed, ",") {
-		tag := strings.TrimSpace(strings.Split(part, ";")[0])
-		if strings.HasPrefix(tag, "zh") || tag == "cn" {
-			return notificationEmailLocaleChinese
-		}
-		if strings.HasPrefix(tag, "en") {
-			return notificationEmailDefaultLocale
-		}
-	}
-	return notificationEmailDefaultLocale
+	return locale.Normalize(raw)
 }
 
 func notificationEmailTemplateKey(event, locale string) string {
@@ -895,8 +885,11 @@ func isSafeNotificationEmailURL(raw string) bool {
 	return strings.HasPrefix(trimmed, "/")
 }
 
-func notificationEmailSampleVariables(locale string) map[string]string {
-	if normalizeNotificationLocale(locale) == notificationEmailLocaleChinese {
+func notificationEmailSampleVariables(localeName string) map[string]string {
+	if normalizeNotificationLocale(localeName) == notificationEmailLocaleTraditional {
+		return notificationEmailTraditionalSampleVariables()
+	}
+	if normalizeNotificationLocale(localeName) == notificationEmailLocaleChinese {
 		variables := map[string]string{
 			"site_name":           defaultSiteName,
 			"recipient_name":      "张三",

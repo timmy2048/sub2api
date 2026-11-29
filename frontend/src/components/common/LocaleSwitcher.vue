@@ -1,13 +1,16 @@
 <template>
   <div class="relative" ref="dropdownRef">
     <button
+      type="button"
       @click="toggleDropdown"
       :disabled="switching"
       class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+      :aria-expanded="isOpen"
+      aria-haspopup="listbox"
       :title="currentLocale?.name"
     >
-      <span class="text-base">{{ currentLocale?.flag }}</span>
-      <span class="hidden sm:inline">{{ currentLocale?.code.toUpperCase() }}</span>
+      <Icon name="globe" size="sm" />
+      <span class="whitespace-nowrap">{{ currentLocale?.name }}</span>
       <Icon
         name="chevronDown"
         size="xs"
@@ -19,22 +22,30 @@
     <transition name="dropdown">
       <div
         v-if="isOpen"
-        class="absolute right-0 z-50 mt-1 w-32 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
+        role="listbox"
+        class="absolute right-0 z-50 mt-1 min-w-[9.5rem] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
       >
         <button
-          v-for="locale in availableLocales"
-          :key="locale.code"
+          v-for="item in availableLocales"
+          :key="item.code"
+          type="button"
+          role="option"
+          :aria-selected="item.code === currentLocaleCode"
           :disabled="switching"
-          @click="selectLocale(locale.code)"
-          class="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+          @click="selectLocale(item.code)"
+          class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
           :class="{
             'bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400':
-              locale.code === currentLocaleCode
+              item.code === currentLocaleCode
           }"
         >
-          <span class="text-base">{{ locale.flag }}</span>
-          <span>{{ locale.name }}</span>
-          <Icon v-if="locale.code === currentLocaleCode" name="check" size="sm" class="ml-auto text-primary-500" />
+          <span class="whitespace-nowrap">{{ item.name }}</span>
+          <Icon
+            v-if="item.code === currentLocaleCode"
+            name="check"
+            size="sm"
+            class="ml-auto text-primary-500"
+          />
         </button>
       </div>
     </transition>
@@ -43,10 +54,13 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { setLocale, availableLocales } from '@/i18n'
+import { setLocale, availableLocales, isLocaleCode } from '@/i18n'
+import { localeSwitchHref } from '@/i18n/preference'
 
+const route = useRoute()
 const { locale } = useI18n()
 
 const isOpen = ref(false)
@@ -54,7 +68,7 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const switching = ref(false)
 
 const currentLocaleCode = computed(() => locale.value)
-const currentLocale = computed(() => availableLocales.find((l) => l.code === locale.value))
+const currentLocale = computed(() => availableLocales.find((item) => item.code === locale.value))
 
 function toggleDropdown() {
   isOpen.value = !isOpen.value
@@ -67,9 +81,22 @@ async function selectLocale(code: string) {
   }
   switching.value = true
   try {
+    if (!isLocaleCode(code)) {
+      isOpen.value = false
+      return
+    }
     await setLocale(code)
     isOpen.value = false
-    // 分组名称等内容由后端按请求语言返回，整页刷新让已加载的数据换成新语言
+    const nextPath = localeSwitchHref(route.path, code)
+    if (nextPath) {
+      const target = new URL(nextPath, window.location.origin)
+      target.search = window.location.search
+      target.hash = window.location.hash
+      window.location.assign(target.toString())
+      return
+    }
+    // 分组名称等内容由后端按请求语言返回，整页刷新让已加载的数据换成新语言。
+    // 应用页的地址保持无语言前缀。
     window.location.reload()
   } finally {
     switching.value = false

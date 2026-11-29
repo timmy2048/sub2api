@@ -13,6 +13,8 @@ import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import { applyLocale, getLocale } from '@/i18n'
+import { readLanguageEnvironment, resolveNavigationLocale } from '@/i18n/preference'
 
 /**
  * Route definitions with lazy loading
@@ -186,11 +188,50 @@ const routes: RouteRecordRaw[] = [
     }
   },
 
-  // ==================== User Routes ====================
+  // ==================== Public language homepages ====================
+  // "/" is canonical Simplified. "/zh/" repeats it. "/zh-hant/" and "/en/" are
+  // the other public versions. Login, register, and the console stay unprefixed.
   {
     path: '/',
-    redirect: '/home'
+    name: 'HomeCanonical',
+    component: () => import('@/views/HomeView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Home'
+    }
   },
+  {
+    path: '/zh',
+    alias: '/zh/',
+    name: 'HomeZh',
+    component: () => import('@/views/HomeView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Home'
+    }
+  },
+  {
+    path: '/zh-hant',
+    alias: '/zh-hant/',
+    name: 'HomeZhHant',
+    component: () => import('@/views/HomeView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Home'
+    }
+  },
+  {
+    path: '/en',
+    alias: '/en/',
+    name: 'HomeEn',
+    component: () => import('@/views/HomeView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Home'
+    }
+  },
+
+  // ==================== User Routes ====================
   {
     path: '/dashboard',
     name: 'Dashboard',
@@ -808,6 +849,20 @@ router.beforeEach(async (to, _from, next) => {
 
   const authStore = useAuthStore()
 
+  const languageDecision = resolveNavigationLocale(to.path, readLanguageEnvironment())
+  if (languageDecision.redirectTo) {
+    next({
+      path: languageDecision.redirectTo,
+      query: to.query,
+      hash: to.hash,
+      replace: true
+    })
+    return
+  }
+  if (languageDecision.locale !== getLocale() || languageDecision.persist) {
+    await applyLocale(languageDecision.locale, { persist: languageDecision.persist })
+  }
+
   // Restore auth state from localStorage on first navigation (page refresh)
   if (!authInitialized) {
     authStore.checkAuth()
@@ -870,7 +925,7 @@ router.beforeEach(async (to, _from, next) => {
             ? authStore.isAdmin
               ? '/admin/dashboard'
               : '/dashboard'
-            : '/home'
+            : '/'
         )
         return
       }
