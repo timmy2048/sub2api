@@ -12,7 +12,7 @@ A bot-created account does not have a website password and cannot sign in on the
 
 A signed-in website user and a Telegram user can share one `users` row, including balance, orders, and API keys.
 
-`POST /api/v1/user/telegram/bind-code` requires the website session. It returns a one-time code, an expiry, and `https://t.me/<bot>?start=<code>`. The code is 32 hex characters, expires after 10 minutes, and is stored only as a SHA-256 hash. Issuing another code invalidates the previous unused code. `GET /api/v1/user/telegram/binding` reports whether this website user is already linked.
+The signed-in profile page is where a website user starts this. It calls `GET /api/v1/user/telegram/binding` and, when Telegram is not linked, `POST /api/v1/user/telegram/bind-code`. That request returns a one-time code, an expiry, and `https://t.me/<bot>?start=<code>`. The code is 32 hex characters, expires after 10 minutes, and is stored only as a SHA-256 hash. Issuing another code invalidates the previous unused code. The profile page does not offer an unlink action. Opening `https://t.me/sujinai_bot` without the code still creates a separate bot account.
 
 The user opens that link or sends `/bind <code>` to the bot. The bot attaches that Telegram user to the website user and does not create a second `users` row. If the Telegram user already had a bot-created account, that account's balance, payment orders, and API keys move onto the website user, and the bot-created `users` row is deleted. The website user also receives the bot's exclusive group so keys created in the bot keep working.
 

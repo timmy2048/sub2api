@@ -1003,6 +1003,23 @@ export default {
         avatar: '頭像當前來自 {providerName}',
         username: '暱稱當前來自 {providerName}',
       },
+    },
+    telegram: {
+      title: 'Telegram',
+      description: '把 Telegram 綁到這個帳戶，餘額、訂單和 API 金鑰留在同一個帳戶上。',
+      linked: '已綁定',
+      notLinked: '未綁定',
+      linkedAs: '已綁定 @{username}',
+      linkedId: '已綁定 Telegram 使用者 {id}',
+      hint: '產生一次性綁定碼，然後用應該使用這個網站帳戶的 Telegram 開啟。綁定碼 10 分鐘後失效。不帶這個碼直接開啟機器人會建立另一個帳戶。',
+      createCode: '產生綁定碼',
+      creating: '正在產生...',
+      codeLabel: '一次性綁定碼',
+      expires: '失效時間 {time}',
+      openLink: '在 Telegram 中開啟這個連結',
+      unavailable: '目前無法綁定 Telegram。',
+      loadFailed: '無法讀取 Telegram 綁定狀態。',
+      createFailed: '無法產生綁定碼。',
     }
   },
 
