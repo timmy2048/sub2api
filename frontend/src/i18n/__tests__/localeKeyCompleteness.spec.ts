@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import en from '../locales/en'
 import zh from '../locales/zh'
+import zhHant from '../locales/zh-Hant'
 
 type LocaleValue = Record<string, unknown>
 
@@ -63,15 +64,18 @@ function missingKeys(usedKeys: string[], availableKeys: Set<string>): string[] {
 describe('locale key completeness', () => {
   const enKeys = new Set(flattenLeafKeys(en))
   const zhKeys = new Set(flattenLeafKeys(zh))
+  const zhHantKeys = new Set(flattenLeafKeys(zhHant))
   const usedKeys = [...new Set(sourceKeys())].sort()
 
   it('keeps English and Chinese locale schemas identical', () => {
     expect([...enKeys].filter((key) => !zhKeys.has(key)).sort()).toEqual([])
     expect([...zhKeys].filter((key) => !enKeys.has(key)).sort()).toEqual([])
+    expect([...zhKeys].filter((key) => !zhHantKeys.has(key)).sort()).toEqual([])
+    expect([...zhHantKeys].filter((key) => !zhKeys.has(key)).sort()).toEqual([])
   })
 
   it('contains a non-empty message for every locale leaf', () => {
-    for (const [locale, messages] of Object.entries({ en, zh })) {
+    for (const [locale, messages] of Object.entries({ en, zh, 'zh-Hant': zhHant })) {
       const emptyKeys = flattenLeafKeys(messages).filter((key) => {
         let current: unknown = messages
         for (const segment of key.split('.')) {
@@ -86,5 +90,6 @@ describe('locale key completeness', () => {
   it('contains every statically referenced production key', () => {
     expect(missingKeys(usedKeys, enKeys), 'English locale is missing referenced keys').toEqual([])
     expect(missingKeys(usedKeys, zhKeys), 'Chinese locale is missing referenced keys').toEqual([])
+    expect(missingKeys(usedKeys, zhHantKeys), 'Traditional Chinese locale is missing referenced keys').toEqual([])
   })
 })

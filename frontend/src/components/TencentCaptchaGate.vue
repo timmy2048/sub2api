@@ -67,7 +67,13 @@ function createVerificationPromise(revealInternational: boolean = true): Promise
       .then((TencentCaptcha) => {
         if (cancelPending !== cancel) return
 
-        const userLanguage = locale.value.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en'
+        const languageTag = locale.value.toLowerCase()
+        const userLanguage =
+          languageTag === 'zh-hant' || languageTag.includes('hant')
+            ? 'zh-tw'
+            : languageTag.startsWith('zh')
+              ? 'zh-cn'
+              : 'en'
         const handleResult = (result: TencentCaptchaResult): void => {
           if (result.ret === 2) {
             finish(() => resolve(null))

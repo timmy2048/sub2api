@@ -124,6 +124,7 @@ CLAUDE.md
 scripts
 !backend/scripts/
 !backend/scripts/resolve-version.sh
+!backend/scripts/generate-zh-hant.mjs
 .code-review-state
 #openspec/
 code-reviews/
@@ -147,6 +148,7 @@ docs/*
 !docs/PLUGIN_DEVELOPMENT.md
 !docs/channel-monitor-v2-safe-defaults.md
 !docs/codex-credits.md
+!docs/language-preference.md
 !docs/legal/
 !docs/legal/*.md
 !docs/screenshots/

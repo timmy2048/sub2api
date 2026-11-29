@@ -130,6 +130,16 @@ func firstEmailLocale(locales []string) string {
 	return strings.TrimSpace(locales[0])
 }
 
+// rememberRecipientLocale stores the language used for this address so a later
+// verification or password-reset mail still follows the public-page preference
+// when the request does not repeat Accept-Language.
+func (s *EmailService) rememberRecipientLocale(ctx context.Context, email, locale string) {
+	if s == nil || s.notificationEmailService == nil || strings.TrimSpace(locale) == "" {
+		return
+	}
+	s.notificationEmailService.RememberRecipientLocale(ctx, 0, email, locale)
+}
+
 func emailRecipientName(email string) string {
 	trimmed := strings.TrimSpace(email)
 	if trimmed == "" {
@@ -351,6 +361,8 @@ func (s *EmailService) SendVerifyCode(ctx context.Context, email, siteName strin
 		return fmt.Errorf("save verify code: %w", err)
 	}
 
+	s.rememberRecipientLocale(ctx, email, firstEmailLocale(locale))
+
 	if s.notificationEmailService != nil {
 		err := s.notificationEmailService.Send(ctx, NotificationEmailSendInput{
 			Event:          NotificationEmailEventAuthVerifyCode,
@@ -519,6 +531,8 @@ func (s *EmailService) SendPasswordResetEmail(ctx context.Context, email, siteNa
 
 	// Build full reset URL with URL-encoded token and email
 	fullResetURL := fmt.Sprintf("%s?email=%s&token=%s", resetURL, url.QueryEscape(email), url.QueryEscape(token))
+
+	s.rememberRecipientLocale(ctx, email, firstEmailLocale(locale))
 
 	if s.notificationEmailService != nil {
 		err := s.notificationEmailService.Send(ctx, NotificationEmailSendInput{

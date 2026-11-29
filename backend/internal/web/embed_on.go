@@ -99,8 +99,13 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			cleanPath = "index.html"
 		}
 
-		// For index.html or SPA routes, serve with injected settings
+		// For index.html or SPA routes, serve with injected settings.
+		// Language negotiation runs first so a saved preference can redirect "/"
+		// before the document is written.
 		if cleanPath == "index.html" || !s.fileExists(cleanPath) {
+			if negotiatePublicLanguage(c) {
+				return
+			}
 			s.serveIndexHTML(c)
 			return
 		}
@@ -152,8 +157,13 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 		// A matching ETag is only enough for 304 when the response has no
 		// per-request nonce. Otherwise the browser would reuse HTML carrying a
 		// stale nonce that no longer matches the CSP header of this request.
+		// The document language is also part of the validator.
+		lang := requestHTMLLang(c)
+		etag := etagForLang(cached.ETag, lang)
 		if nonce == "" {
-			if match := c.GetHeader("If-None-Match"); match == cached.ETag {
+			if match := c.GetHeader("If-None-Match"); match == etag {
+				c.Header("ETag", etag)
+				c.Header("Vary", "Cookie, Accept-Language")
 				applyHTMLNoCacheHeaders(c.Writer.Header())
 				c.Status(http.StatusNotModified)
 				c.Abort()
@@ -163,11 +173,7 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 
 		// Replace nonce placeholder with actual nonce before serving
 		content := replaceNoncePlaceholder(cached.Content, nonce)
-
-		c.Header("ETag", cached.ETag)
-		applyHTMLNoCacheHeaders(c.Writer.Header())
-		c.Data(http.StatusOK, "text/html; charset=utf-8", content)
-		c.Abort()
+		writeIndexHTML(c, content, cached.ETag)
 		return
 	}
 
@@ -178,18 +184,14 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	settings, err := s.settings.GetPublicSettingsForInjection(ctx)
 	if err != nil {
 		// Fallback: serve without injection
-		applyHTMLNoCacheHeaders(c.Writer.Header())
-		c.Data(http.StatusOK, "text/html; charset=utf-8", s.baseHTML)
-		c.Abort()
+		writeIndexHTML(c, s.baseHTML, "")
 		return
 	}
 
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		// Fallback: serve without injection
-		applyHTMLNoCacheHeaders(c.Writer.Header())
-		c.Data(http.StatusOK, "text/html; charset=utf-8", s.baseHTML)
-		c.Abort()
+		writeIndexHTML(c, s.baseHTML, "")
 		return
 	}
 
@@ -200,12 +202,11 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	content := replaceNoncePlaceholder(rendered, nonce)
 
 	cached = s.cache.Get()
+	etag := ""
 	if cached != nil {
-		c.Header("ETag", cached.ETag)
+		etag = cached.ETag
 	}
-	applyHTMLNoCacheHeaders(c.Writer.Header())
-	c.Data(http.StatusOK, "text/html; charset=utf-8", content)
-	c.Abort()
+	writeIndexHTML(c, content, etag)
 }
 
 func (s *FrontendServer) injectSettings(settingsJSON []byte) []byte {
@@ -340,6 +341,9 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 			return
 		}
 
+		if negotiatePublicLanguage(c) {
+			return
+		}
 		serveIndexHTML(c, distFS)
 	}
 }
@@ -411,8 +415,7 @@ func serveIndexHTML(c *gin.Context, fsys fs.FS) {
 		return
 	}
 
-	c.Data(http.StatusOK, "text/html; charset=utf-8", content)
-	c.Abort()
+	writeIndexHTML(c, content, "")
 }
 
 func HasEmbeddedFrontend() bool {

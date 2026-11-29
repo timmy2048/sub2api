@@ -79,6 +79,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { intlDateLocale } from '@/i18n/preference'
 
 interface DatePreset {
   labelKey: string
@@ -229,7 +230,7 @@ const displayValue = computed(() => {
 
 const formatDate = (dateStr: string): string => {
   const date = new Date(dateStr + 'T00:00:00')
-  const dateLocale = locale.value === 'zh' ? 'zh-CN' : 'en-US'
+  const dateLocale = intlDateLocale(locale.value)
   return date.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' })
 }
 
