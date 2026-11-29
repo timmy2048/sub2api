@@ -7,16 +7,13 @@
       class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
+      :aria-label="currentLocale?.name"
       :title="currentLocale?.name"
     >
       <Icon name="globe" size="sm" />
-      <span class="whitespace-nowrap">{{ currentLocale?.name }}</span>
-      <Icon
-        name="chevronDown"
-        size="xs"
-        class="text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': isOpen }"
-      />
+      <span data-testid="locale-short-label" class="hidden whitespace-nowrap sm:inline">{{
+        shortLabel
+      }}</span>
     </button>
 
     <transition name="dropdown">
@@ -67,11 +64,22 @@ const isOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
 const switching = ref(false)
 
+const shortLabels: Record<string, string> = {
+  zh: '简',
+  'zh-Hant': '繁',
+  en: 'EN'
+}
+
 const currentLocaleCode = computed(() => locale.value)
 const currentLocale = computed(() => availableLocales.find((item) => item.code === locale.value))
+const shortLabel = computed(() => shortLabels[currentLocaleCode.value] ?? 'EN')
 
 function toggleDropdown() {
   isOpen.value = !isOpen.value
+}
+
+function closeDropdown() {
+  isOpen.value = false
 }
 
 async function selectLocale(code: string) {
@@ -105,16 +113,24 @@ async function selectLocale(code: string) {
 
 function handleClickOutside(event: MouseEvent) {
   if (dropdownRef.value && !dropdownRef.value.contains(event.target as Node)) {
-    isOpen.value = false
+    closeDropdown()
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    closeDropdown()
   }
 }
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
+  window.addEventListener('keydown', handleKeydown)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('keydown', handleKeydown)
 })
 </script>
 

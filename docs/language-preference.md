@@ -81,7 +81,7 @@ Walk the language list from highest quality to lowest (the browser's `navigator.
 
 ## App UI
 
-Login, register (the shared auth layout), and the logged-in console show one switcher at the top right: a globe icon and the labels 简体中文, 繁體中文, and English. No flags. Choosing a language reloads the app data and does not add a prefix to the URL. On a public language URL, the same control moves to that language's canonical path, because the path is the public language.
+Login, register (the shared auth layout), and the logged-in console show one switcher at the top right. The button is a globe. On wider screens it also shows the short label for the current language (`简`, `繁`, or `EN`); on small screens it is the icon only. The menu lists 简体中文, 繁體中文, and English, with a check on the current language. No flags. Choosing a language reloads the app data and does not add a prefix to the URL. On a public language URL, the same control moves to that language's canonical path, because the path is the public language.
 
 The Vue locale codes are `zh`, `zh-Hant`, and `en`. API requests send that code in `Accept-Language`.
 
