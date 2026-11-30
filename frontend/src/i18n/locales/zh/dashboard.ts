@@ -1003,23 +1003,6 @@ export default {
         avatar: '头像当前来自 {providerName}',
         username: '昵称当前来自 {providerName}',
       },
-    },
-    telegram: {
-      title: 'Telegram',
-      description: '把 Telegram 绑到这个账户，余额、订单和 API 密钥留在同一个账户上。',
-      linked: '已绑定',
-      notLinked: '未绑定',
-      linkedAs: '已绑定 @{username}',
-      linkedId: '已绑定 Telegram 用户 {id}',
-      hint: '生成一次性绑定码，然后用应该使用这个网站账户的 Telegram 打开。绑定码 10 分钟后失效。不带这个码直接打开机器人会创建另一个账户。',
-      createCode: '生成绑定码',
-      creating: '正在生成...',
-      codeLabel: '一次性绑定码',
-      expires: '失效时间 {time}',
-      openLink: '在 Telegram 中打开这个链接',
-      unavailable: '当前无法绑定 Telegram。',
-      loadFailed: '无法读取 Telegram 绑定状态。',
-      createFailed: '无法生成绑定码。',
     }
   },
 

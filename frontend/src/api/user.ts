@@ -194,29 +194,6 @@ export async function getMyPlatformQuotas(): Promise<PlatformQuotasResponse> {
   return data
 }
 
-export interface TelegramBindingStatus {
-  bound: boolean
-  telegram_user_id: number
-  telegram_username: string
-}
-
-export interface TelegramBindCode {
-  code: string
-  expires_at: string
-  deep_link: string
-  bot_username: string
-}
-
-export async function getTelegramBinding(): Promise<TelegramBindingStatus> {
-  const { data } = await apiClient.get<TelegramBindingStatus>('/user/telegram/binding')
-  return data
-}
-
-export async function createTelegramBindCode(): Promise<TelegramBindCode> {
-  const { data } = await apiClient.post<TelegramBindCode>('/user/telegram/bind-code')
-  return data
-}
-
 export const userAPI = {
   getProfile,
   updateProfile,
@@ -233,8 +210,6 @@ export const userAPI = {
   getAffiliateDetail,
   transferAffiliateQuota,
   getMyPlatformQuotas,
-  getTelegramBinding,
-  createTelegramBindCode,
 }
 
 export default userAPI
