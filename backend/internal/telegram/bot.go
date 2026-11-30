@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -44,7 +42,8 @@ func NewRunner(
 	payments *service.PaymentService,
 	settings *service.SettingService,
 	engine *gin.Engine,
-	jwtAuth middleware.JWTAuthMiddleware,
+	// Retained so the wire constructor stays stable. Bind routes are not mounted.
+	_ middleware.JWTAuthMiddleware,
 ) (*Runner, error) {
 	cfg, err := LoadFromEnv()
 	if err != nil {
@@ -56,14 +55,10 @@ func NewRunner(
 	}
 	store := newSQLStore(db)
 	svc := newService(users, keys, usage, payments, store, store, cfg, settingDefaults{settings: settings})
-	svc.binder = newSQLBinder(db)
 	runner.service = svc
 	runner.client = newAPIClient(cfg.Token)
 	if engine != nil {
 		runner.mount(engine)
-		if jwtAuth != nil {
-			runner.mountBind(engine, gin.HandlerFunc(jwtAuth))
-		}
 	}
 	return runner, nil
 }
@@ -117,15 +112,6 @@ func (r *Runner) Stop() {
 func (r *Runner) mount(engine *gin.Engine) {
 	engine.POST("/api/v1/telegram/webhook", r.webhook)
 	engine.POST("/api/v1/telegram/crypto/confirm", r.confirm)
-}
-
-func (r *Runner) mountBind(engine *gin.Engine, auth gin.HandlerFunc) {
-	if engine == nil || auth == nil || r == nil || r.service == nil {
-		return
-	}
-	group := engine.Group("/api/v1/user/telegram", auth)
-	group.POST("/bind-code", r.issueBindCode)
-	group.GET("/binding", r.bindingStatus)
 }
 
 func (r *Runner) poll(ctx context.Context) {
@@ -223,58 +209,6 @@ func (r *Runner) confirm(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
-}
-
-func (r *Runner) issueBindCode(c *gin.Context) {
-	subject, ok := middleware.GetAuthSubjectFromContext(c)
-	if !ok || r == nil || r.service == nil {
-		response.Unauthorized(c, "User not authenticated")
-		return
-	}
-	ticket, err := r.service.IssueBindCode(c.Request.Context(), subject.UserID)
-	if err != nil {
-		writeBindError(c, err)
-		return
-	}
-	response.Success(c, gin.H{
-		"code":         ticket.Code,
-		"expires_at":   ticket.ExpiresAt.UTC().Format(time.RFC3339),
-		"deep_link":    ticket.DeepLink,
-		"bot_username": ticket.BotUsername,
-	})
-}
-
-func (r *Runner) bindingStatus(c *gin.Context) {
-	subject, ok := middleware.GetAuthSubjectFromContext(c)
-	if !ok || r == nil || r.service == nil {
-		response.Unauthorized(c, "User not authenticated")
-		return
-	}
-	status, err := r.service.BindStatus(c.Request.Context(), subject.UserID)
-	if err != nil {
-		writeBindError(c, err)
-		return
-	}
-	response.Success(c, gin.H{
-		"bound":             status.Bound,
-		"telegram_user_id":  status.TelegramUserID,
-		"telegram_username": status.TelegramUsername,
-	})
-}
-
-func writeBindError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, errBindUserNotFound):
-		response.NotFound(c, "User not found")
-	case errors.Is(err, errBindInactive), errors.Is(err, errBindNotWebsite):
-		response.Forbidden(c, "This account cannot link Telegram")
-	case errors.Is(err, errBindTaken):
-		response.Error(c, http.StatusConflict, "This account is already linked to Telegram")
-	case errors.Is(err, errBindUnavailable):
-		response.Error(c, http.StatusServiceUnavailable, "Telegram linking is unavailable")
-	default:
-		response.InternalError(c, "Could not create a Telegram link code")
-	}
 }
 
 func secretMatch(got, want string) bool {

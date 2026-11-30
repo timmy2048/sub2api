@@ -20,9 +20,11 @@ func TestMenuCommandsCoverChatActions(t *testing.T) {
 		for _, command := range commands {
 			names[command.Command] = command.Description
 		}
-		for _, name := range []string{"balance", "usage", "keys", "newkey", "topup", "language", "start", "menu", "bind"} {
+		for _, name := range []string{"balance", "usage", "keys", "newkey", "topup", "language", "start", "menu"} {
 			require.NotEmpty(t, names[name], languageCode+" "+name)
 		}
+		require.NotContains(t, names, "bind")
+		require.NotContains(t, text(commandMenuLanguage(languageCode), "help"), "/bind")
 	}
 	require.Contains(t, menuCommands("ru")[0].Description, "меню")
 	require.Contains(t, menuCommands("en")[2].Description, "balance")
@@ -70,6 +72,7 @@ func TestSetMyCommandsRegistersPrivateMenuWithoutReplyKeyboard(t *testing.T) {
 	for _, name := range []string{"start", "menu", "balance", "usage", "keys", "newkey", "topup", "language"} {
 		require.True(t, names[name], name)
 	}
+	require.False(t, names["bind"])
 }
 
 func TestMenuReplyStaysOnInlineKeyboard(t *testing.T) {
@@ -82,4 +85,14 @@ func TestMenuReplyStaysOnInlineKeyboard(t *testing.T) {
 			require.NotContains(t, button.Data, "http")
 		}
 	}
+}
+
+func buttonData(reply Reply) []string {
+	var data []string
+	for _, row := range reply.Buttons {
+		for _, button := range row {
+			data = append(data, button.Data)
+		}
+	}
+	return data
 }

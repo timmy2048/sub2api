@@ -27,7 +27,6 @@ var menuCommandNames = []string{
 	"newkey",
 	"topup",
 	"language",
-	"bind",
 	"cancel",
 	"help",
 }

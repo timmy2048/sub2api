@@ -22,10 +22,6 @@ const (
 	envCryptoAssets   = "TELEGRAM_CRYPTO_ASSETS"
 	envConfirmSecret  = "TELEGRAM_CRYPTO_CONFIRM_SECRET"
 	envOrderTTLMinute = "TELEGRAM_CRYPTO_ORDER_TTL_MINUTES"
-	envBotUsername    = "TELEGRAM_BOT_USERNAME"
-
-	// defaultBotUsername is @sujinai_bot without the @. It is not a secret.
-	defaultBotUsername = "sujinai_bot"
 
 	// DefaultGroupName is the production name of the Russian exclusive group.
 	DefaultGroupName = "俄罗斯组"
@@ -57,7 +53,6 @@ type Config struct {
 	Assets        []CryptoAsset
 	ConfirmSecret string
 	OrderTTL      time.Duration
-	BotUsername   string
 }
 
 // GroupConfig selects the exclusive group for new bot accounts.
@@ -87,11 +82,7 @@ func LoadFromEnv() (Config, error) {
 	if strings.ContainsAny(token, " \t\r\n") {
 		return Config{}, errors.New(envBotToken + " is invalid")
 	}
-	username, err := normalizeBotUsername(os.Getenv(envBotUsername))
-	if err != nil {
-		return Config{}, err
-	}
-	cfg := Config{Enabled: true, Token: token, OrderTTL: defaultOrderTTL, BotUsername: username}
+	cfg := Config{Enabled: true, Token: token, OrderTTL: defaultOrderTTL}
 
 	group, err := loadGroupConfig()
 	if err != nil {
@@ -219,22 +210,6 @@ func validAssetID(id string) bool {
 		}
 	}
 	return true
-}
-
-func normalizeBotUsername(raw string) (string, error) {
-	raw = strings.TrimPrefix(strings.TrimSpace(raw), "@")
-	if raw == "" {
-		return defaultBotUsername, nil
-	}
-	if len(raw) < 5 || len(raw) > 32 {
-		return "", errors.New(envBotUsername + " is invalid")
-	}
-	for _, r := range raw {
-		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' {
-			return "", errors.New(envBotUsername + " is invalid")
-		}
-	}
-	return raw, nil
 }
 
 func validateWebhookURL(raw string) error {

@@ -91,39 +91,6 @@ func (s *memoryStore) UpdateLanguage(_ context.Context, telegramUserID int64, la
 	return nil
 }
 
-func (s *memoryStore) FindByUserID(_ context.Context, userID int64) (*Account, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, account := range s.accounts {
-		if account.UserID == userID {
-			copy := account
-			return &copy, nil
-		}
-	}
-	return nil, errAccountNotFound
-}
-
-func (s *memoryStore) ReassignUser(_ context.Context, telegramUserID, userID int64, username, displayName string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	account, ok := s.accounts[telegramUserID]
-	if !ok {
-		return errAccountNotFound
-	}
-	for id, other := range s.accounts {
-		if id != telegramUserID && other.UserID == userID {
-			return errAccountExists
-		}
-	}
-	account.UserID = userID
-	account.Username = username
-	account.DisplayName = displayName
-	account.PendingAction = ""
-	account.PendingAssetID = ""
-	s.accounts[telegramUserID] = account
-	return nil
-}
-
 func (s *memoryStore) UpdatePending(_ context.Context, telegramUserID int64, action, assetID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

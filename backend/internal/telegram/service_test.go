@@ -3,7 +3,6 @@ package telegram
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
@@ -98,6 +97,22 @@ func TestTopUpDoesNotCreateKeyOrCreditBeforeConfirmation(t *testing.T) {
 	require.Equal(t, "5", h.topups.invoices[0].CryptoAmount)
 }
 
+func TestStartPayloadAndBindCommandStayOnSeparateAccounts(t *testing.T) {
+	h := newHarness(t)
+	code := "0123456789abcdef0123456789abcdef"
+	started := h.svc.Handle(context.Background(), messageUpdate(42, "en", "/start "+code))
+	require.Len(t, h.users.created, 1)
+	require.Equal(t, service.SignupSourceTelegram, h.users.created[0].SignupSource)
+	require.Equal(t, "tg-42"+service.TelegramSyntheticEmailDomain, h.users.created[0].Email)
+	require.Contains(t, started[0].Text, "素槿 (SuJin AI)")
+	require.NotContains(t, started[0].Text, "/bind")
+
+	bound := h.svc.Handle(context.Background(), messageUpdate(42, "en", "/bind "+code))
+	require.Len(t, h.users.created, 1)
+	require.NotContains(t, bound[0].Text, "/bind")
+	require.Contains(t, bound[0].Text, "/balance")
+}
+
 func TestConfirmOrderDoesNotCreateKey(t *testing.T) {
 	h := newHarness(t)
 	err := h.svc.ConfirmOrder(context.Background(), 4, "tx-1")
@@ -112,7 +127,6 @@ type harness struct {
 	users  *fakeUsers
 	keys   *fakeKeys
 	topups *fakeTopups
-	assets *memoryAssets
 	store  *memoryStore
 }
 
@@ -122,7 +136,6 @@ func newHarness(t *testing.T) *harness {
 	keys := &fakeKeys{}
 	topups := &fakeTopups{}
 	store := newMemoryStore()
-	assets := newMemoryAssets()
 	groups := &fakeGroups{byID: map[int64]Group{
 		5: {ID: 5, Name: DefaultGroupName, Exclusive: true, Active: true},
 	}, byName: map[string]Group{
@@ -142,13 +155,11 @@ func newHarness(t *testing.T) *harness {
 		}},
 	}
 	svc := newService(users, keys, &fakeUsage{}, topups, store, groups, cfg, fixedDefaults{concurrency: 5})
-	svc.binder = newMemoryBinder(users, store, assets, time.Now)
 	return &harness{
 		svc:    svc,
 		users:  users,
 		keys:   keys,
 		topups: topups,
-		assets: assets,
 		store:  store,
 	}
 }
@@ -182,74 +193,6 @@ func (f *fakeUsers) GetByID(_ context.Context, id int64) (*service.User, error) 
 		return nil, service.ErrUserNotFound
 	}
 	return user, nil
-}
-
-func (f *fakeUsers) AddBalanceFrom(_ context.Context, sourceID, targetID int64) error {
-	source := f.byID[sourceID]
-	target := f.byID[targetID]
-	if source == nil || target == nil {
-		return service.ErrUserNotFound
-	}
-	target.Balance += source.Balance
-	target.FrozenBalance += source.FrozenBalance
-	source.Balance = 0
-	source.FrozenBalance = 0
-	return nil
-}
-
-func (f *fakeUsers) DeleteUser(_ context.Context, id int64) error {
-	if _, ok := f.byID[id]; !ok {
-		return service.ErrUserNotFound
-	}
-	delete(f.byID, id)
-	return nil
-}
-
-func (f *fakeUsers) CopyGroups(_ context.Context, sourceID, targetID, extraGroupID int64) error {
-	target := f.byID[targetID]
-	if target == nil {
-		return service.ErrUserNotFound
-	}
-	merged := append([]int64{}, target.AllowedGroups...)
-	seen := map[int64]struct{}{}
-	for _, id := range merged {
-		seen[id] = struct{}{}
-	}
-	add := func(id int64) {
-		if id <= 0 {
-			return
-		}
-		if _, ok := seen[id]; ok {
-			return
-		}
-		seen[id] = struct{}{}
-		merged = append(merged, id)
-	}
-	if source := f.byID[sourceID]; source != nil {
-		for _, id := range source.AllowedGroups {
-			add(id)
-		}
-	}
-	add(extraGroupID)
-	target.AllowedGroups = merged
-	return nil
-}
-
-func (f *fakeUsers) GrantGroup(_ context.Context, userID, groupID int64) error {
-	if groupID <= 0 {
-		return nil
-	}
-	user := f.byID[userID]
-	if user == nil {
-		return service.ErrUserNotFound
-	}
-	for _, id := range user.AllowedGroups {
-		if id == groupID {
-			return nil
-		}
-	}
-	user.AllowedGroups = append(user.AllowedGroups, groupID)
-	return nil
 }
 
 func (f *fakeUsers) GetByEmail(_ context.Context, email string) (*service.User, error) {
