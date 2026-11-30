@@ -193,7 +193,7 @@ func (s *PaymentService) ConfirmTelegramCryptoInvoice(ctx context.Context, order
 		if !order.ExpiresAt.IsZero() && time.Now().After(order.ExpiresAt) {
 			return infraerrors.BadRequest("ORDER_EXPIRED", "top-up invoice has expired")
 		}
-		return s.toPaid(ctx, order, transactionRef, order.PayAmount, TelegramCryptoPaymentType)
+		return s.toPaid(ctx, order, transactionRef, order.PayAmount, TelegramCryptoPaymentType, nil)
 	case OrderStatusPaid, OrderStatusFailed, OrderStatusRecharging:
 		return s.executeFulfillment(ctx, order.ID)
 	default:
