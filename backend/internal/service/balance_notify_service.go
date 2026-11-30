@@ -335,32 +335,15 @@ func filterVerifiedEmails(entries []NotifyEmailEntry) []string {
 	return recipients
 }
 
-// collectBalanceNotifyRecipients returns the account email plus any extra
-// addresses the user verified separately. The account email does not need
-// that extra verification step. Synthetic sign-in addresses are skipped.
+// collectBalanceNotifyRecipients returns only the user's registered account
+// email. Extra notification addresses are not recipients. Synthetic sign-in
+// addresses are skipped.
 func (s *BalanceNotifyService) collectBalanceNotifyRecipients(user *User) []string {
-	if user == nil {
+	email := accountBalanceNotifyEmail(user)
+	if email == "" {
 		return nil
 	}
-	var recipients []string
-	seen := make(map[string]bool)
-	add := func(email string) {
-		email = strings.TrimSpace(email)
-		if email == "" {
-			return
-		}
-		lower := strings.ToLower(email)
-		if seen[lower] {
-			return
-		}
-		seen[lower] = true
-		recipients = append(recipients, email)
-	}
-	add(accountBalanceNotifyEmail(user))
-	for _, email := range filterVerifiedEmails(user.BalanceNotifyExtraEmails) {
-		add(email)
-	}
-	return recipients
+	return []string{email}
 }
 
 // accountBalanceNotifyEmail is the user's real account inbox. Reserved

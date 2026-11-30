@@ -1,124 +1,72 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import ProfileBalanceNotifyCard from '../ProfileBalanceNotifyCard.vue'
 
-const { sendNotifyEmailCode, verifyNotifyEmail, getProfile, updateProfile, showError } = vi.hoisted(() => ({
-  sendNotifyEmailCode: vi.fn(),
-  verifyNotifyEmail: vi.fn(),
-  getProfile: vi.fn(),
+const { updateProfile, showError } = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   showError: vi.fn()
 }))
 
 vi.mock('@/api', () => ({
-  userAPI: { sendNotifyEmailCode, verifyNotifyEmail, getProfile, updateProfile }
+  userAPI: { updateProfile }
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: null }) }))
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showSuccess: vi.fn(), showError })
 }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, unknown>) => (
+      params?.email ? `${key}:${String(params.email)}` : key
+    )
+  })
+}))
 
 enableAutoUnmount(afterEach)
 
-const deferred = () => {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => { resolve = done })
-  return { promise, resolve }
-}
-
-const pendingRows = (wrapper: VueWrapper) => wrapper.findAll('.bg-yellow-50')
-const pendingEmails = (wrapper: VueWrapper) => pendingRows(wrapper).map(row => row.get('span').text())
-
-const button = (wrapper: VueWrapper, text: string) =>
+const button = (wrapper: ReturnType<typeof mount>, text: string) =>
   wrapper.findAll('button').find(item => item.text() === text)!
 
 describe('ProfileBalanceNotifyCard', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
     vi.resetAllMocks()
-    sendNotifyEmailCode.mockResolvedValue({})
-    getProfile.mockResolvedValue({ balance_notify_extra_emails: [] })
-    updateProfile.mockResolvedValue({ balance_notify_extra_emails: [] })
+    updateProfile.mockResolvedValue({})
     showError.mockReset()
   })
 
-  afterEach(() => {
-    vi.clearAllTimers()
-    vi.useRealTimers()
-  })
-
-  it.each(['remove', 'unmount'])('does not start a pending email timer after %s', async (action) => {
-    const request = deferred()
-    sendNotifyEmailCode.mockReturnValueOnce(request.promise)
+  it('shows only the registered account email and does not offer extra addresses', () => {
     const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: true, threshold: null, extraEmails: [], userEmail: '' }
-    })
-    await wrapper.get('input[type="email"]').setValue('new@example.com')
-    await button(wrapper, 'common.add').trigger('click')
-    await button(wrapper, 'profile.balanceNotify.sendCode').trigger('click')
-    if (action === 'remove') await button(wrapper, 'profile.balanceNotify.removeEmail').trigger('click')
-    else wrapper.unmount()
-
-    request.resolve()
-    await flushPromises()
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('does not start a saved email timer after unmount', async () => {
-    const request = deferred()
-    sendNotifyEmailCode.mockReturnValueOnce(request.promise)
-    const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: {
-        enabled: true, threshold: null, userEmail: '',
-        extraEmails: [{ email: 'saved@example.com', disabled: false, verified: false }]
-      }
-    })
-    await button(wrapper, 'profile.balanceNotify.verify').trigger('click')
-    wrapper.unmount()
-    request.resolve()
-    await flushPromises()
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it.each([0, 1])('removes only verified emails when request %i finishes first', async (first) => {
-    const emails = ['first@example.com', 'second@example.com', 'third@example.com']
-    const requests = [deferred(), deferred()]
-    verifyNotifyEmail.mockImplementation((email: string) => requests[emails.indexOf(email)]!.promise)
-    const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: true, threshold: null, extraEmails: [], userEmail: '' }
+      props: { enabled: true, threshold: 5, userEmail: 'owner@example.com' }
     })
 
-    for (const email of emails) {
-      await wrapper.get('input[type="email"]').setValue(email)
-      await button(wrapper, 'common.add').trigger('click')
-    }
-    for (const row of pendingRows(wrapper)) {
-      await row.findAll('button').find(item => item.text() === 'profile.balanceNotify.sendCode')!.trigger('click')
-    }
-    await flushPromises()
-    for (const row of pendingRows(wrapper)) {
-      await row.get('input').setValue('123456')
-    }
-    for (const row of pendingRows(wrapper).slice(0, 2)) {
-      await row.findAll('button').find(item => item.text() === 'profile.balanceNotify.verify')!.trigger('click')
-    }
-    expect(verifyNotifyEmail.mock.calls).toEqual(emails.slice(0, 2).map(email => [email, '123456']))
+    expect(wrapper.find('input[type="email"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('profile.balanceNotify.accountEmail:owner@example.com')
+    expect(wrapper.text()).not.toContain('profile.balanceNotify.extraEmails')
+    expect(wrapper.text()).not.toContain('common.add')
+    expect(wrapper.text()).not.toContain('profile.balanceNotify.verify')
+    expect(wrapper.text()).not.toContain('profile.balanceNotify.removeEmail')
+  })
 
-    requests[first]!.resolve()
-    await flushPromises()
-    expect(pendingEmails(wrapper)).toEqual(emails.filter((_, index) => index !== first))
+  it('keeps reminders off until the user turns them on', async () => {
+    const wrapper = mount(ProfileBalanceNotifyCard, {
+      props: { enabled: false, threshold: null, userEmail: 'owner@example.com' }
+    })
 
-    requests[1 - first]!.resolve()
+    expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+    expect(updateProfile).not.toHaveBeenCalled()
+
+    await wrapper.get('input[type="checkbox"]').setValue(true)
     await flushPromises()
-    expect(pendingEmails(wrapper)).toEqual([emails[2]])
-    expect((pendingRows(wrapper)[0]!.get('input').element as HTMLInputElement).value).toBe('123456')
-    expect(getProfile).toHaveBeenCalledTimes(2)
+    expect(updateProfile).toHaveBeenCalledWith({
+      balance_notify_enabled: true,
+      balance_notify_threshold: 1
+    })
+    expect(showError).not.toHaveBeenCalled()
   })
 
   it('suggests $1 and saves that threshold when enabling with an empty amount', async () => {
     const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: false, threshold: null, extraEmails: [], userEmail: 'owner@example.com' }
+      props: { enabled: false, threshold: null, userEmail: 'owner@example.com' }
     })
     await wrapper.get('input[type="checkbox"]').setValue(true)
     await flushPromises()
@@ -131,7 +79,7 @@ describe('ProfileBalanceNotifyCard', () => {
 
   it('does not save a zero threshold', async () => {
     const wrapper = mount(ProfileBalanceNotifyCard, {
-      props: { enabled: true, threshold: 0, extraEmails: [], userEmail: 'owner@example.com' }
+      props: { enabled: true, threshold: 0, userEmail: 'owner@example.com' }
     })
     await button(wrapper, 'common.save').trigger('click')
     await flushPromises()

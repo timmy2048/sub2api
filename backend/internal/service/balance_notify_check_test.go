@@ -125,7 +125,7 @@ func TestCheckBalanceAfterDeduction_SendsAccountEmailAfterCreditedTopUp(t *testi
 		},
 	}
 	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
-	require.Equal(t, []string{"Owner@Example.com", "extra@example.com"}, got)
+	require.Equal(t, []string{"Owner@Example.com"}, got)
 }
 
 func TestCheckBalanceAfterDeduction_SkipsWithoutCreditedTopUp(t *testing.T) {
@@ -168,7 +168,7 @@ func TestCheckBalanceAfterDeduction_SkipsReservedAccountEmail(t *testing.T) {
 		},
 	}
 	s.CheckBalanceAfterDeduction(context.Background(), u, 12, 3)
-	require.Equal(t, []string{"extra@example.com"}, got)
+	require.Empty(t, got)
 }
 
 func TestCheckBalanceAfterDeduction_NoCrossingNotFired(t *testing.T) {
