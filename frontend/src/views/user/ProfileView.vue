@@ -38,7 +38,6 @@
         v-if="user && balanceLowNotifyEnabled"
         :enabled="user.balance_notify_enabled ?? false"
         :threshold="user.balance_notify_threshold"
-        :extra-emails="user.balance_notify_extra_emails ?? []"
         :user-email="user.email"
       />
 
