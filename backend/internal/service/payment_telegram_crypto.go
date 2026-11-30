@@ -2,14 +2,12 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
-	"github.com/Wei-Shaw/sub2api/internal/payment"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	sujinpay "github.com/timmy2048/sujinai-site/payment"
 )
 
 // TelegramCryptoPaymentType marks a balance top-up created by the 素槿 (SuJin AI) bot.
@@ -19,6 +17,8 @@ const TelegramCryptoPaymentType = "telegram_crypto"
 const telegramCryptoMaxPending = 3
 
 // TelegramCryptoInvoice is a pending crypto top-up for one backend account.
+// BalanceCredit is the USD amount the user asked for. The stored credit is the
+// reserved payable amount, which may be up to five cents lower.
 type TelegramCryptoInvoice struct {
 	UserID        int64
 	UserEmail     string
@@ -35,6 +35,7 @@ type TelegramCryptoInvoice struct {
 }
 
 // TelegramCryptoInvoiceResult is what the bot shows to the user and what admin stores.
+// BalanceCredit and CryptoAmount are the reserved payable amount, credited 1:1.
 type TelegramCryptoInvoiceResult struct {
 	OrderID       int64
 	OutTradeNo    string
@@ -74,90 +75,52 @@ func roundBalanceCredit(amount float64) float64 {
 	return math.Round(amount*100) / 100
 }
 
-// CreateTelegramCryptoInvoice records a pending top-up. It does not credit balance
-// and it does not create an API key.
+// CreateTelegramCryptoInvoice reserves a unique USDT payable amount and records
+// a pending top-up. It does not credit balance and it does not create an API key.
+// The reserved amount is what the user must send and what is credited 1:1.
+// The payable slot stays open for the website USDT window.
 func (s *PaymentService) CreateTelegramCryptoInvoice(ctx context.Context, in TelegramCryptoInvoice) (*TelegramCryptoInvoiceResult, error) {
 	if s == nil || s.entClient == nil {
 		return nil, infraerrors.ServiceUnavailable("PAYMENT_UNAVAILABLE", "payment service is unavailable")
 	}
+	in.ExpiresAt = time.Now().Add(sujinpay.USDTPayWindow)
 	if err := validateTelegramCryptoInvoice(in); err != nil {
 		return nil, err
 	}
-	credit := roundBalanceCredit(in.BalanceCredit)
-	tx, err := s.entClient.Tx(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin telegram crypto invoice: %w", err)
+	requested := sujinpay.USDToCents(in.BalanceCredit)
+	if requested < sujinpay.USDTMinPayableCents {
+		return nil, infraerrors.BadRequest("AMOUNT_TOO_SMALL", "amount is below the 1.00 USD minimum")
 	}
-	defer func() { _ = tx.Rollback() }()
+	chain, ok := sujinpay.ChainFromInvoice(in.Chain, in.Network, in.AssetID, in.AssetLabel)
+	if !ok {
+		return nil, infraerrors.BadRequest("UNSUPPORTED_NETWORK", "choose Ethereum, BNB Chain, or Polygon")
+	}
+	s.releaseExpiredUSDTPayableHolds(ctx)
 
-	pending, err := tx.PaymentOrder.Query().Where(
-		paymentorder.UserIDEQ(in.UserID),
-		paymentorder.PaymentTypeEQ(TelegramCryptoPaymentType),
-		paymentorder.StatusEQ(OrderStatusPending),
-	).Count(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("count pending telegram invoices: %w", err)
+	blocked := make([]int64, 0, int(sujinpay.USDTSlotSpanCents)+1)
+	var lastErr error
+	for attempt := 0; attempt <= int(sujinpay.USDTSlotSpanCents); attempt++ {
+		taken, err := s.openUSDTPayableCentsForChain(ctx, chain)
+		if err != nil {
+			return nil, err
+		}
+		taken = append(taken, blocked...)
+		payable, reserved := sujinpay.ReserveUSDTAmount(requested, taken)
+		if !reserved {
+			return nil, telegramUSDTAmountBusy()
+		}
+		result, err := s.insertTelegramUSDTInvoice(ctx, in, chain, requested, payable)
+		if err == nil {
+			return result, nil
+		}
+		lastErr = err
+		if !telegramUSDTPayableConflict(err) {
+			return nil, err
+		}
+		blocked = append(blocked, payable)
 	}
-	if pending >= telegramCryptoMaxPending {
-		return nil, infraerrors.TooManyRequests("TOO_MANY_PENDING", "too many pending top-ups")
+	if lastErr != nil && !telegramUSDTPayableConflict(lastErr) {
+		return nil, lastErr
 	}
-
-	outTradeNo, err := s.allocateOutTradeNo(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	snapshot := map[string]any{
-		"channel":       "telegram",
-		"asset_id":      strings.TrimSpace(in.AssetID),
-		"asset_label":   strings.TrimSpace(in.AssetLabel),
-		"network":       strings.TrimSpace(in.Network),
-		"crypto_amount": strings.TrimSpace(in.CryptoAmount),
-		"address":       strings.TrimSpace(in.Address),
-	}
-	if chain := strings.TrimSpace(in.Chain); chain != "" {
-		snapshot["chain"] = chain
-	}
-	order, err := tx.PaymentOrder.Create().
-		SetUserID(in.UserID).
-		SetUserEmail(strings.TrimSpace(in.UserEmail)).
-		SetUserName(strings.TrimSpace(in.UserName)).
-		SetAmount(credit).
-		SetPayAmount(credit).
-		SetFeeRate(0).
-		SetBonusAmount(0).
-		SetRechargeCode("").
-		SetOutTradeNo(outTradeNo).
-		SetPaymentType(TelegramCryptoPaymentType).
-		SetPaymentTradeNo("").
-		SetProviderKey(TelegramCryptoPaymentType).
-		SetOrderType(payment.OrderTypeBalance).
-		SetStatus(OrderStatusPending).
-		SetExpiresAt(in.ExpiresAt).
-		SetClientIP("").
-		SetSrcHost("telegram").
-		SetProviderSnapshot(snapshot).
-		SetCreatedAt(now).
-		SetUpdatedAt(now).
-		Save(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("create telegram crypto invoice: %w", err)
-	}
-	code := fmt.Sprintf("PAY-%d-%d", order.ID, now.UnixNano()%100000)
-	if _, err := tx.PaymentOrder.UpdateOneID(order.ID).SetRechargeCode(code).Save(ctx); err != nil {
-		return nil, fmt.Errorf("set telegram crypto recharge code: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit telegram crypto invoice: %w", err)
-	}
-	return &TelegramCryptoInvoiceResult{
-		OrderID:       order.ID,
-		OutTradeNo:    outTradeNo,
-		BalanceCredit: credit,
-		CryptoAmount:  strings.TrimSpace(in.CryptoAmount),
-		AssetLabel:    strings.TrimSpace(in.AssetLabel),
-		Network:       strings.TrimSpace(in.Network),
-		Address:       strings.TrimSpace(in.Address),
-		ExpiresAt:     in.ExpiresAt,
-	}, nil
+	return nil, telegramUSDTAmountBusy()
 }

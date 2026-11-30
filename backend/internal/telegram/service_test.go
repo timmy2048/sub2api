@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -191,9 +192,12 @@ func TestTopUpDoesNotCreateKeyOrCreditBeforeConfirmation(t *testing.T) {
 	require.Contains(t, replies[0].Text, testUSDTAddress)
 	require.Contains(t, replies[0].Text, "Ethereum")
 	require.Contains(t, replies[0].Text, "ref-1")
+	require.Contains(t, replies[0].Text, "10.00")
+	require.Contains(t, replies[0].Text, "within 30 minutes")
 	require.Contains(t, replies[0].Text, "not created automatically")
 	require.Len(t, replies, 1)
-	requireCopy(t, replies[0], "Copy", testUSDTAddress)
+	requireCopyAt(t, replies[0], 0, "Copy amount", "10.00")
+	requireCopyAt(t, replies[0], 1, "Copy address", testUSDTAddress)
 	require.NotEqual(t, replies[0].Text, replies[0].Buttons[0][0].CopyText)
 	require.Empty(t, h.keys.created)
 	require.Zero(t, h.topups.confirms)
@@ -201,7 +205,7 @@ func TestTopUpDoesNotCreateKeyOrCreditBeforeConfirmation(t *testing.T) {
 	invoice := h.topups.invoices[0]
 	require.Equal(t, h.users.created[0].ID, invoice.UserID)
 	require.InDelta(t, 10, invoice.BalanceCredit, 0.001)
-	require.Equal(t, "10", invoice.CryptoAmount)
+	require.Equal(t, "10.00", invoice.CryptoAmount)
 	require.Equal(t, "usdt-ethereum", invoice.AssetID)
 	require.Equal(t, "USDT", invoice.AssetLabel)
 	require.Equal(t, "Ethereum", invoice.Network)
@@ -223,6 +227,54 @@ func TestStartPayloadAndBindCommandStayOnSeparateAccounts(t *testing.T) {
 	require.Len(t, h.users.created, 1)
 	require.NotContains(t, bound[0].Text, "/bind")
 	require.Contains(t, bound[0].Text, "/balance")
+}
+
+func TestTopUpShowsReservedPayableAmount(t *testing.T) {
+	cases := []struct {
+		language    string
+		amountCopy  string
+		addressCopy string
+		deadline    string
+	}{
+		{language: "en", amountCopy: "Copy amount", addressCopy: "Copy address", deadline: "within 30 minutes"},
+		{language: "ru", amountCopy: "Копировать сумму", addressCopy: "Копировать адрес", deadline: "в течение 30 минут"},
+		{language: "zh-Hant", amountCopy: "複製金額", addressCopy: "複製地址", deadline: "30 分鐘"},
+	}
+	for i, tc := range cases {
+		h := newHarness(t)
+		h.topups.reserved = "9.99"
+		t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
+		userID := int64(70 + i)
+		h.svc.Handle(context.Background(), messageUpdate(userID, tc.language, "/start"))
+		h.svc.Handle(context.Background(), callbackUpdate(userID, "a:usdt-ethereum"))
+		replies := h.svc.Handle(context.Background(), messageUpdate(userID, tc.language, "10"))
+		require.Len(t, replies, 1)
+		require.Contains(t, replies[0].Text, "9.99")
+		require.Contains(t, replies[0].Text, tc.deadline)
+		require.NotContains(t, replies[0].Text, "10.00")
+		requireCopyAt(t, replies[0], 0, tc.amountCopy, "9.99")
+		requireCopyAt(t, replies[0], 1, tc.addressCopy, testUSDTAddress)
+		require.InDelta(t, 10, h.topups.invoices[0].BalanceCredit, 0.001)
+	}
+}
+
+func TestTopUpBusySlotTellsUserToWait(t *testing.T) {
+	h := newHarness(t)
+	h.topups.err = infraerrors.Conflict(sujinpay.USDTAmountBusyReason, "usdt_amount_busy")
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
+	h.svc.Handle(context.Background(), messageUpdate(80, "en", "/start"))
+	h.svc.Handle(context.Background(), callbackUpdate(80, "a:usdt-polygon"))
+	replies := h.svc.Handle(context.Background(), messageUpdate(80, "en", "10"))
+	require.Contains(t, replies[0].Text, "Wait, or choose another amount")
+	require.Empty(t, replies[0].Buttons)
+
+	h = newHarness(t)
+	h.topups.err = infraerrors.BadRequest("AMOUNT_TOO_SMALL", "amount is below the 1.00 USD minimum")
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
+	h.svc.Handle(context.Background(), messageUpdate(81, "zh-Hant", "/start"))
+	h.svc.Handle(context.Background(), callbackUpdate(81, "a:usdt-bsc"))
+	replies = h.svc.Handle(context.Background(), messageUpdate(81, "zh-Hant", "0.50"))
+	require.Contains(t, replies[0].Text, "太小")
 }
 
 func TestConfirmOrderDoesNotCreateKey(t *testing.T) {
@@ -329,9 +381,15 @@ func (f *fakeKeys) List(context.Context, int64, pagination.PaginationParams, ser
 
 func requireCopy(t *testing.T, reply Reply, label, value string) {
 	t.Helper()
-	require.Len(t, reply.Buttons, 1)
+	requireCopyAt(t, reply, 0, label, value)
 	require.Len(t, reply.Buttons[0], 1)
-	button := reply.Buttons[0][0]
+}
+
+func requireCopyAt(t *testing.T, reply Reply, index int, label, value string) {
+	t.Helper()
+	require.Len(t, reply.Buttons, 1)
+	require.Greater(t, len(reply.Buttons[0]), index)
+	button := reply.Buttons[0][index]
 	require.Equal(t, label, button.Text)
 	require.Equal(t, value, button.CopyText)
 	require.Empty(t, button.Data)
@@ -347,15 +405,30 @@ func (f *fakeUsage) GetUserDashboardStats(context.Context, int64) (*usagestats.U
 type fakeTopups struct {
 	invoices []service.TelegramCryptoInvoice
 	confirms int
+	reserved string
+	err      error
 }
 
 func (f *fakeTopups) CreateTelegramCryptoInvoice(_ context.Context, in service.TelegramCryptoInvoice) (*service.TelegramCryptoInvoiceResult, error) {
 	f.invoices = append(f.invoices, in)
+	if f.err != nil {
+		return nil, f.err
+	}
+	amount := in.CryptoAmount
+	credit := in.BalanceCredit
+	if f.reserved != "" {
+		amount = f.reserved
+		parsed, err := decimal.NewFromString(f.reserved)
+		if err != nil {
+			return nil, err
+		}
+		credit, _ = parsed.Float64()
+	}
 	return &service.TelegramCryptoInvoiceResult{
 		OrderID:       4,
 		OutTradeNo:    "ref-1",
-		BalanceCredit: in.BalanceCredit,
-		CryptoAmount:  in.CryptoAmount,
+		BalanceCredit: credit,
+		CryptoAmount:  amount,
 		AssetLabel:    in.AssetLabel,
 		Network:       in.Network,
 		Address:       in.Address,

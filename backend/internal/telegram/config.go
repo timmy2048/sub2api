@@ -26,6 +26,8 @@ const (
 	// that row still has this name and the operator did not set an override.
 	DefaultGroupID int64 = 5
 
+	// defaultOrderTTL is kept so an existing TELEGRAM_CRYPTO_ORDER_TTL_MINUTES
+	// value still parses. USDT invoices use the website pay window instead.
 	defaultOrderTTL = 60 * time.Minute
 )
 
@@ -95,6 +97,9 @@ func LoadFromEnv() (Config, error) {
 
 	cfg.ConfirmSecret = strings.TrimSpace(os.Getenv(envConfirmSecret))
 
+	// USDT invoices expire after the website pay window (30 minutes). This
+	// setting is still validated so a bad value fails startup, and it does not
+	// lengthen or shorten that USDT deadline.
 	if raw := strings.TrimSpace(os.Getenv(envOrderTTLMinute)); raw != "" {
 		minutes, convErr := strconv.Atoi(raw)
 		if convErr != nil || minutes < 5 || minutes > 24*60 {

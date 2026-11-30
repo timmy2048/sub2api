@@ -89,7 +89,7 @@ func TestDispatchSendsCopyTextForNewKeyAndMonospaceFallback(t *testing.T) {
 	require.NotContains(t, mono.text, "請立即保存")
 }
 
-func TestDispatchCopiesOnlyTheDepositAddress(t *testing.T) {
+func TestDispatchCopiesPayableAmountAndAddress(t *testing.T) {
 	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
 	bodies := captureSendMessages(t)
 	h := newHarness(t)
@@ -100,12 +100,18 @@ func TestDispatchCopiesOnlyTheDepositAddress(t *testing.T) {
 	runner.dispatch(ctx, messageUpdate(11, "ru", "10"))
 
 	last := bodies.sent[len(bodies.sent)-1]
-	button := last.inlineButtons()[0]
-	require.Equal(t, "Копировать", button["text"])
-	require.Equal(t, testUSDTAddress, button["copy_text"].(map[string]any)["text"])
-	require.NotEqual(t, last.text, button["copy_text"].(map[string]any)["text"])
+	buttons := last.inlineButtons()
+	require.Len(t, buttons, 2)
+	require.Equal(t, "Копировать сумму", buttons[0]["text"])
+	require.Equal(t, "10.00", buttons[0]["copy_text"].(map[string]any)["text"])
+	require.Equal(t, "Копировать адрес", buttons[1]["text"])
+	require.Equal(t, testUSDTAddress, buttons[1]["copy_text"].(map[string]any)["text"])
+	require.NotEqual(t, last.text, buttons[0]["copy_text"].(map[string]any)["text"])
+	require.Contains(t, last.text, "10.00")
+	require.Contains(t, last.text, "30")
 	require.Contains(t, last.text, "ref-1")
-	require.NotContains(t, button["copy_text"].(map[string]any)["text"].(string), "ref-1")
+	require.NotContains(t, buttons[0]["copy_text"].(map[string]any)["text"].(string), "ref-1")
+	require.NotContains(t, buttons[1]["copy_text"].(map[string]any)["text"].(string), "ref-1")
 }
 
 type sentMessage struct {
