@@ -17,16 +17,28 @@ func newSQLStore(db *sql.DB) *sqlStore {
 }
 
 func (s *sqlStore) FindByTelegramUserID(ctx context.Context, telegramUserID int64) (*Account, error) {
+	return s.queryAccount(ctx, `
+		SELECT user_id, telegram_user_id, telegram_username, display_name, ui_language, pending_action, pending_payload
+		FROM telegram_accounts
+		WHERE telegram_user_id = $1
+	`, telegramUserID)
+}
+
+func (s *sqlStore) FindByUserID(ctx context.Context, userID int64) (*Account, error) {
+	return s.queryAccount(ctx, `
+		SELECT user_id, telegram_user_id, telegram_username, display_name, ui_language, pending_action, pending_payload
+		FROM telegram_accounts
+		WHERE user_id = $1
+	`, userID)
+}
+
+func (s *sqlStore) queryAccount(ctx context.Context, query string, arg any) (*Account, error) {
 	if s == nil || s.db == nil {
 		return nil, errAccountNotFound
 	}
 	var account Account
 	var payload []byte
-	err := s.db.QueryRowContext(ctx, `
-		SELECT user_id, telegram_user_id, telegram_username, display_name, ui_language, pending_action, pending_payload
-		FROM telegram_accounts
-		WHERE telegram_user_id = $1
-	`, telegramUserID).Scan(
+	err := s.db.QueryRowContext(ctx, query, arg).Scan(
 		&account.UserID,
 		&account.TelegramUserID,
 		&account.Username,

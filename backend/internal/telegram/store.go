@@ -25,6 +25,7 @@ type Account struct {
 // AccountStore persists Telegram accounts. Language is interface state only.
 type AccountStore interface {
 	FindByTelegramUserID(ctx context.Context, telegramUserID int64) (*Account, error)
+	FindByUserID(ctx context.Context, userID int64) (*Account, error)
 	Insert(ctx context.Context, account Account) error
 	UpdateProfile(ctx context.Context, telegramUserID int64, username, displayName string) error
 	UpdateLanguage(ctx context.Context, telegramUserID int64, language string) error
@@ -49,6 +50,18 @@ func (s *memoryStore) FindByTelegramUserID(_ context.Context, telegramUserID int
 	}
 	copy := account
 	return &copy, nil
+}
+
+func (s *memoryStore) FindByUserID(_ context.Context, userID int64) (*Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, account := range s.accounts {
+		if account.UserID == userID {
+			copy := account
+			return &copy, nil
+		}
+	}
+	return nil, errAccountNotFound
 }
 
 func (s *memoryStore) Insert(_ context.Context, account Account) error {

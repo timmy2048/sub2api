@@ -137,7 +137,6 @@ type Service struct {
 	store    AccountStore
 	groups   GroupDirectory
 	group    GroupConfig
-	assets   []CryptoAsset
 	orderTTL time.Duration
 	defaults signupDefaults
 }
@@ -167,7 +166,6 @@ func newService(
 		store:    store,
 		groups:   groups,
 		group:    cfg.Group,
-		assets:   cfg.Assets,
 		orderTTL: ttl,
 		defaults: defaults,
 	}
@@ -492,11 +490,12 @@ func (s *Service) createKeyReplies(ctx context.Context, identity Identity, accou
 func (s *Service) topUpMenu(ctx context.Context, identity Identity, account *Account, lang string) []Reply {
 	_ = s.store.UpdatePending(ctx, identity.UserID, "", "")
 	account.PendingAction = ""
-	if len(s.assets) == 0 || s.topups == nil {
+	assets := websiteUSDTAssets()
+	if len(assets) == 0 || s.topups == nil {
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "topup_unavailable")}}
 	}
-	rows := make([][]Button, 0, len(s.assets))
-	for _, asset := range s.assets {
+	rows := make([][]Button, 0, len(assets))
+	for _, asset := range assets {
 		rows = append(rows, []Button{{
 			Text: truncateRunes(asset.Label+" · "+asset.Network, 40),
 			Data: "a:" + asset.ID,
@@ -547,6 +546,7 @@ func (s *Service) createTopUpReplies(ctx context.Context, identity Identity, acc
 		AssetID:       asset.ID,
 		AssetLabel:    asset.Label,
 		Network:       asset.Network,
+		Chain:         asset.Chain,
 		Address:       asset.Address,
 		ExpiresAt:     time.Now().Add(s.orderTTL),
 	})
@@ -582,7 +582,7 @@ func (s *Service) setLanguage(ctx context.Context, identity Identity, account *A
 }
 
 func (s *Service) assetByID(id string) (CryptoAsset, bool) {
-	for _, asset := range s.assets {
+	for _, asset := range websiteUSDTAssets() {
 		if asset.ID == id {
 			return asset, true
 		}
