@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
+	sujinpay "github.com/timmy2048/sujinai-site/payment"
 )
 
 const (
@@ -27,6 +28,7 @@ type Runner struct {
 	cfg     Config
 	service *Service
 	client  *apiClient
+	notices topUpNotices
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -57,6 +59,7 @@ func NewRunner(
 	svc := newService(users, keys, usage, payments, store, store, cfg, settingDefaults{settings: settings})
 	runner.service = svc
 	runner.client = newAPIClient(cfg.Token)
+	sujinpay.SetTelegramTopUpHook(runner.notifyTopUp)
 	if engine != nil {
 		runner.mount(engine)
 	}
@@ -107,6 +110,22 @@ func (r *Runner) Stop() {
 			}
 		}
 	})
+}
+
+func (r *Runner) notifyTopUp(ctx context.Context, credit sujinpay.TelegramTopUpCredit) {
+	if r == nil || r.service == nil || r.client == nil {
+		return
+	}
+	err := deliverTopUpNotice(ctx, &r.notices, r.service.store, r.client, topUpCredit{
+		OrderID:    credit.OrderID,
+		UserID:     credit.UserID,
+		USDCents:   credit.USDCents,
+		Chain:      credit.Chain,
+		OutTradeNo: credit.OutTradeNo,
+	})
+	if err != nil {
+		slog.Error("telegram top-up notice failed", "order_id", credit.OrderID, "error", err)
+	}
 }
 
 func (r *Runner) mount(engine *gin.Engine) {

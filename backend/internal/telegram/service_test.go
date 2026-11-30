@@ -9,7 +9,11 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
+	sujinpay "github.com/timmy2048/sujinai-site/payment"
 )
+
+// testUSDTAddress is a synthetic 0x address. It is not a receive address.
+const testUSDTAddress = "0x0000000000000000000000000000000000000001"
 
 func TestBrandCodePoints(t *testing.T) {
 	runes := []rune("素槿")
@@ -81,20 +85,70 @@ func TestCreateKeyUsesExclusiveGroup(t *testing.T) {
 	require.Equal(t, "laptop", h.keys.created[0].Name)
 }
 
+func TestWebsiteUSDTAssetsUseOneToOneTerms(t *testing.T) {
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
+	assets := websiteUSDTAssets()
+	require.Len(t, assets, 3)
+	require.Equal(t, []string{"usdt-ethereum", "usdt-bsc", "usdt-polygon"}, []string{assets[0].ID, assets[1].ID, assets[2].ID})
+	require.Equal(t, []string{"Ethereum", "BNB Chain", "Polygon"}, []string{assets[0].Network, assets[1].Network, assets[2].Network})
+	require.Equal(t, []string{sujinpay.ChainEthereum, sujinpay.ChainBSC, sujinpay.ChainPolygon}, []string{assets[0].Chain, assets[1].Chain, assets[2].Chain})
+	require.Equal(t, []int32{6, 18, 6}, []int32{assets[0].Decimals, assets[1].Decimals, assets[2].Decimals})
+	for _, asset := range assets {
+		require.Equal(t, "USDT", asset.Label)
+		require.True(t, asset.BalancePerUnit.Equal(decimal.NewFromInt(1)))
+		require.Equal(t, testUSDTAddress, asset.Address)
+	}
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", "TNotAnEVMAddress")
+	require.Empty(t, websiteUSDTAssets())
+}
+
+func TestTopUpStaysClosedWithoutWebsiteAddress(t *testing.T) {
+	h := newHarness(t)
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", "")
+	t.Setenv("TELEGRAM_CRYPTO_ASSETS", `[{"id":"asset-a","label":"label-a","network":"net-a","address":"addr-a","balance_per_unit":"2","decimals":0}]`)
+	replies := h.svc.Handle(context.Background(), messageUpdate(11, "zh-Hant", "/topup"))
+	require.Contains(t, replies[0].Text, "儲值尚未開放")
+	require.Empty(t, h.topups.invoices)
+	require.Empty(t, replies[0].Buttons)
+}
+
+func TestTopUpOffersWebsiteUSDTChains(t *testing.T) {
+	h := newHarness(t)
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
+	h.svc.Handle(context.Background(), messageUpdate(11, "en", "/start"))
+	replies := h.svc.Handle(context.Background(), messageUpdate(11, "en", "/topup"))
+	require.Len(t, replies[0].Buttons, 3)
+	require.Equal(t, "USDT · Ethereum", replies[0].Buttons[0][0].Text)
+	require.Equal(t, "a:usdt-ethereum", replies[0].Buttons[0][0].Data)
+	require.Equal(t, "USDT · BNB Chain", replies[0].Buttons[1][0].Text)
+	require.Equal(t, "a:usdt-bsc", replies[0].Buttons[1][0].Data)
+	require.Equal(t, "USDT · Polygon", replies[0].Buttons[2][0].Text)
+	require.Equal(t, "a:usdt-polygon", replies[0].Buttons[2][0].Data)
+	require.NotContains(t, replies[0].Text, "label-a")
+}
+
 func TestTopUpDoesNotCreateKeyOrCreditBeforeConfirmation(t *testing.T) {
 	h := newHarness(t)
+	t.Setenv("SUJIN_USDT_RECEIVE_ADDRESS", testUSDTAddress)
 	h.svc.Handle(context.Background(), messageUpdate(11, "en", "/start"))
-	h.svc.Handle(context.Background(), callbackUpdate(11, "a:asset-a"))
+	h.svc.Handle(context.Background(), callbackUpdate(11, "a:usdt-ethereum"))
 	replies := h.svc.Handle(context.Background(), messageUpdate(11, "en", "10"))
-	require.Contains(t, replies[0].Text, "addr-a")
+	require.Contains(t, replies[0].Text, testUSDTAddress)
+	require.Contains(t, replies[0].Text, "Ethereum")
 	require.Contains(t, replies[0].Text, "ref-1")
 	require.Contains(t, replies[0].Text, "not created automatically")
 	require.Empty(t, h.keys.created)
 	require.Zero(t, h.topups.confirms)
 	require.Len(t, h.topups.invoices, 1)
-	require.Equal(t, h.users.created[0].ID, h.topups.invoices[0].UserID)
-	require.InDelta(t, 10, h.topups.invoices[0].BalanceCredit, 0.001)
-	require.Equal(t, "5", h.topups.invoices[0].CryptoAmount)
+	invoice := h.topups.invoices[0]
+	require.Equal(t, h.users.created[0].ID, invoice.UserID)
+	require.InDelta(t, 10, invoice.BalanceCredit, 0.001)
+	require.Equal(t, "10", invoice.CryptoAmount)
+	require.Equal(t, "usdt-ethereum", invoice.AssetID)
+	require.Equal(t, "USDT", invoice.AssetLabel)
+	require.Equal(t, "Ethereum", invoice.Network)
+	require.Equal(t, sujinpay.ChainEthereum, invoice.Chain)
+	require.Equal(t, testUSDTAddress, invoice.Address)
 }
 
 func TestStartPayloadAndBindCommandStayOnSeparateAccounts(t *testing.T) {
@@ -145,14 +199,6 @@ func newHarness(t *testing.T) *harness {
 		Enabled:  true,
 		Group:    GroupConfig{Name: DefaultGroupName},
 		OrderTTL: defaultOrderTTL,
-		Assets: []CryptoAsset{{
-			ID:             "asset-a",
-			Label:          "label-a",
-			Network:        "net-a",
-			Address:        "addr-a",
-			BalancePerUnit: decimal.RequireFromString("2"),
-			Decimals:       0,
-		}},
 	}
 	svc := newService(users, keys, &fakeUsage{}, topups, store, groups, cfg, fixedDefaults{concurrency: 5})
 	return &harness{

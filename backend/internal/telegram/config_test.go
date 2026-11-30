@@ -13,30 +13,33 @@ func TestLoadFromEnvDisabledWithoutToken(t *testing.T) {
 	require.False(t, cfg.Enabled)
 }
 
-func TestLoadFromEnvRejectsInvalidAssetsWithoutEchoingValues(t *testing.T) {
+func TestLoadFromEnvIgnoresCryptoAssetJSON(t *testing.T) {
 	t.Setenv(envBotToken, "test-token")
 	marker := "addr-do-not-leak"
-	t.Setenv(envCryptoAssets, "not-json "+marker)
-	_, err := LoadFromEnv()
-	require.Error(t, err)
-	require.NotContains(t, err.Error(), marker)
-	require.NotContains(t, err.Error(), "test-token")
+	t.Setenv("TELEGRAM_CRYPTO_ASSETS", "not-json "+marker)
+	t.Setenv(envConfirmSecret, "")
+	cfg, err := LoadFromEnv()
+	require.NoError(t, err)
+	require.True(t, cfg.Enabled)
+	require.Empty(t, cfg.ConfirmSecret)
+	require.NotContains(t, marker, cfg.Token)
 }
 
-func TestLoadFromEnvRequiresConfirmSecretWhenAssetsExist(t *testing.T) {
+func TestLoadFromEnvDoesNotRequireConfirmSecret(t *testing.T) {
 	t.Setenv(envBotToken, "test-token")
-	t.Setenv(envCryptoAssets, `[{"id":"asset-a","label":"label-a","network":"net-a","address":"addr-a","balance_per_unit":"2","decimals":0}]`)
+	t.Setenv("TELEGRAM_CRYPTO_ASSETS", `[{"id":"asset-a","label":"label-a","network":"net-a","address":"addr-a","balance_per_unit":"2","decimals":0}]`)
 	t.Setenv(envConfirmSecret, "")
-	_, err := LoadFromEnv()
-	require.Error(t, err)
-	require.NotContains(t, err.Error(), "addr-a")
+	cfg, err := LoadFromEnv()
+	require.NoError(t, err)
+	require.True(t, cfg.Enabled)
+	require.Empty(t, cfg.ConfirmSecret)
 }
 
 func TestLoadFromEnvGroupDefaults(t *testing.T) {
 	t.Setenv(envBotToken, "test-token")
 	t.Setenv(envGroupID, "")
 	t.Setenv(envGroupName, "")
-	t.Setenv(envCryptoAssets, "")
+	t.Setenv("TELEGRAM_CRYPTO_ASSETS", "")
 	t.Setenv(envConfirmSecret, "")
 	t.Setenv(envWebhookURL, "")
 	cfg, err := LoadFromEnv()
