@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -50,9 +51,12 @@ type IncomingCallback struct {
 }
 
 // Button is one inline keyboard button.
+// Data is callback_data. CopyText is copied by a CopyTextButton.
+// A button sends only one of those fields.
 type Button struct {
-	Text string
-	Data string
+	Text     string
+	Data     string
+	CopyText string
 }
 
 // Reply is one message to send back.
@@ -61,6 +65,7 @@ type Reply struct {
 	Text       string
 	Buttons    [][]Button
 	CallbackID string
+	ParseMode  string
 }
 
 type userDirectory interface {
@@ -484,7 +489,7 @@ func (s *Service) createKeyReplies(ctx context.Context, identity Identity, accou
 	if err != nil || created == nil {
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error")}}
 	}
-	return []Reply{{ChatID: identity.ChatID, Text: text(lang, "key_created", created.Key)}}
+	return copyReplies(identity.ChatID, lang, text(lang, "key_created", created.Key), created.Key)
 }
 
 func (s *Service) topUpMenu(ctx context.Context, identity Identity, account *Account, lang string) []Reply {
@@ -555,16 +560,13 @@ func (s *Service) createTopUpReplies(ctx context.Context, identity Identity, acc
 	if err != nil || invoice == nil {
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error")}}
 	}
-	return []Reply{{
-		ChatID: identity.ChatID,
-		Text: text(lang, "topup_invoice",
-			invoice.CryptoAmount,
-			invoice.AssetLabel,
-			invoice.Network,
-			invoice.Address,
-			invoice.OutTradeNo,
-		),
-	}}
+	return copyReplies(identity.ChatID, lang, text(lang, "topup_invoice",
+		invoice.CryptoAmount,
+		invoice.AssetLabel,
+		invoice.Network,
+		invoice.Address,
+		invoice.OutTradeNo,
+	), invoice.Address)
 }
 
 func (s *Service) setLanguage(ctx context.Context, identity Identity, account *Account, raw, callbackID string) []Reply {
@@ -596,9 +598,9 @@ func (s *Service) menuReply(chatID int64, lang, body, callbackID string) Reply {
 		Text:       body,
 		CallbackID: callbackID,
 		Buttons: [][]Button{
-			{{Text: text(lang, "btn_balance"), Data: "m:balance"}, {Text: text(lang, "btn_usage"), Data: "m:usage"}},
-			{{Text: text(lang, "btn_keys"), Data: "m:keys"}, {Text: text(lang, "btn_newkey"), Data: "m:newkey"}},
-			{{Text: text(lang, "btn_topup"), Data: "m:topup"}, {Text: text(lang, "btn_language"), Data: "m:lang"}},
+			{{Text: menuLabel("balance", text(lang, "btn_balance")), Data: "m:balance"}, {Text: menuLabel("usage", text(lang, "btn_usage")), Data: "m:usage"}},
+			{{Text: menuLabel("keys", text(lang, "btn_keys")), Data: "m:keys"}, {Text: menuLabel("newkey", text(lang, "btn_newkey")), Data: "m:newkey"}},
+			{{Text: menuLabel("topup", text(lang, "btn_topup")), Data: "m:topup"}, {Text: menuLabel("language", text(lang, "btn_language")), Data: "m:lang"}},
 		},
 	}
 }
@@ -632,6 +634,29 @@ func maskKey(key string) string {
 		return key
 	}
 	return key[:8] + "…"
+}
+
+// copyReplies attaches a button that copies value, and only that value.
+// When value is longer than the Bot API copy_text limit, the second message
+// is the value alone in monospace so it can still be copied.
+func copyReplies(chatID int64, lang, body, value string) []Reply {
+	reply := Reply{ChatID: chatID, Text: body}
+	if button, ok := copyTextButton(lang, value); ok {
+		reply.Buttons = [][]Button{{button}}
+		return []Reply{reply}
+	}
+	if strings.TrimSpace(value) == "" {
+		return []Reply{reply}
+	}
+	return []Reply{reply, {ChatID: chatID, Text: "<code>" + html.EscapeString(value) + "</code>", ParseMode: "HTML"}}
+}
+
+func copyTextButton(lang, value string) (Button, bool) {
+	value, ok := copyTextValue(value)
+	if !ok {
+		return Button{}, false
+	}
+	return Button{Text: text(lang, "btn_copy"), CopyText: value}, true
 }
 
 func formatMoney(amount float64) string {

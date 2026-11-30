@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
@@ -75,14 +76,68 @@ func TestSimplifiedChineseIsNotALanguage(t *testing.T) {
 
 func TestCreateKeyUsesExclusiveGroup(t *testing.T) {
 	h := newHarness(t)
+	h.keys.key = "sk-created-visible-once"
 	h.svc.Handle(context.Background(), messageUpdate(9, "en", "/start"))
 	h.svc.Handle(context.Background(), messageUpdate(9, "en", "/newkey"))
 	replies := h.svc.Handle(context.Background(), messageUpdate(9, "en", "laptop"))
-	require.Contains(t, replies[0].Text, "sk-created")
+	require.Contains(t, replies[0].Text, "sk-created-visible-once")
 	require.Len(t, h.keys.created, 1)
 	require.NotNil(t, h.keys.created[0].GroupID)
 	require.Equal(t, int64(5), *h.keys.created[0].GroupID)
 	require.Equal(t, "laptop", h.keys.created[0].Name)
+	require.Len(t, replies, 1)
+	requireCopy(t, replies[0], "Copy", "sk-created-visible-once")
+}
+
+func TestCreateKeyCopyButtonUsesFullKeyInEachLanguage(t *testing.T) {
+	const fullKey = "sk-created-visible-once"
+	cases := []struct {
+		language string
+		label    string
+	}{
+		{language: "ru", label: "Копировать"},
+		{language: "en", label: "Copy"},
+		{language: "zh-Hant", label: "複製"},
+	}
+	for i, tc := range cases {
+		h := newHarness(t)
+		h.keys.key = fullKey
+		userID := int64(30 + i)
+		h.svc.Handle(context.Background(), messageUpdate(userID, tc.language, "/start"))
+		h.svc.Handle(context.Background(), messageUpdate(userID, tc.language, "/newkey"))
+		replies := h.svc.Handle(context.Background(), messageUpdate(userID, tc.language, "phone"))
+		require.Len(t, replies, 1)
+		require.Contains(t, replies[0].Text, fullKey)
+		requireCopy(t, replies[0], tc.label, fullKey)
+		require.NotEqual(t, maskKey(fullKey), replies[0].Buttons[0][0].CopyText)
+	}
+}
+
+func TestCreateKeyLongerThanCopyLimitUsesMonospaceMessage(t *testing.T) {
+	h := newHarness(t)
+	fullKey := "sk-" + strings.Repeat("a", telegramCopyTextLimit)
+	h.keys.key = fullKey
+	h.svc.Handle(context.Background(), messageUpdate(41, "en", "/start"))
+	h.svc.Handle(context.Background(), messageUpdate(41, "en", "/newkey"))
+	replies := h.svc.Handle(context.Background(), messageUpdate(41, "en", "desktop"))
+	require.Len(t, replies, 2)
+	require.Contains(t, replies[0].Text, fullKey)
+	require.Empty(t, replies[0].Buttons)
+	require.Equal(t, "HTML", replies[1].ParseMode)
+	require.Equal(t, "<code>"+fullKey+"</code>", replies[1].Text)
+	require.NotContains(t, replies[1].Text, "Save it now")
+	require.Empty(t, replies[1].Buttons)
+}
+
+func TestKeyListStaysMaskedWithoutCopyButton(t *testing.T) {
+	h := newHarness(t)
+	const fullKey = "sk-created-visible-once"
+	h.svc.Handle(context.Background(), messageUpdate(42, "en", "/start"))
+	h.keys.listed = []service.APIKey{{Name: "laptop", Status: service.StatusActive, Key: fullKey}}
+	replies := h.svc.Handle(context.Background(), messageUpdate(42, "en", "/keys"))
+	require.Contains(t, replies[0].Text, maskKey(fullKey))
+	require.NotContains(t, replies[0].Text, fullKey)
+	require.Empty(t, replies[0].Buttons)
 }
 
 func TestWebsiteUSDTAssetsUseOneToOneTerms(t *testing.T) {
@@ -137,6 +192,9 @@ func TestTopUpDoesNotCreateKeyOrCreditBeforeConfirmation(t *testing.T) {
 	require.Contains(t, replies[0].Text, "Ethereum")
 	require.Contains(t, replies[0].Text, "ref-1")
 	require.Contains(t, replies[0].Text, "not created automatically")
+	require.Len(t, replies, 1)
+	requireCopy(t, replies[0], "Copy", testUSDTAddress)
+	require.NotEqual(t, replies[0].Text, replies[0].Buttons[0][0].CopyText)
 	require.Empty(t, h.keys.created)
 	require.Zero(t, h.topups.confirms)
 	require.Len(t, h.topups.invoices, 1)
@@ -252,15 +310,32 @@ func (f *fakeUsers) GetByEmail(_ context.Context, email string) (*service.User, 
 
 type fakeKeys struct {
 	created []service.CreateAPIKeyRequest
+	key     string
+	listed  []service.APIKey
 }
 
 func (f *fakeKeys) Create(_ context.Context, userID int64, req service.CreateAPIKeyRequest) (*service.APIKey, error) {
 	f.created = append(f.created, req)
-	return &service.APIKey{ID: int64(len(f.created)), UserID: userID, Name: req.Name, Key: "sk-created", GroupID: req.GroupID, Status: service.StatusActive}, nil
+	key := f.key
+	if key == "" {
+		key = "sk-created"
+	}
+	return &service.APIKey{ID: int64(len(f.created)), UserID: userID, Name: req.Name, Key: key, GroupID: req.GroupID, Status: service.StatusActive}, nil
 }
 
 func (f *fakeKeys) List(context.Context, int64, pagination.PaginationParams, service.APIKeyListFilters) ([]service.APIKey, *pagination.PaginationResult, error) {
-	return nil, &pagination.PaginationResult{}, nil
+	return f.listed, &pagination.PaginationResult{}, nil
+}
+
+func requireCopy(t *testing.T, reply Reply, label, value string) {
+	t.Helper()
+	require.Len(t, reply.Buttons, 1)
+	require.Len(t, reply.Buttons[0], 1)
+	button := reply.Buttons[0][0]
+	require.Equal(t, label, button.Text)
+	require.Equal(t, value, button.CopyText)
+	require.Empty(t, button.Data)
+	require.NotEqual(t, reply.Text, button.CopyText)
 }
 
 type fakeUsage struct{}

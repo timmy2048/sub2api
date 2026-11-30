@@ -9,7 +9,11 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// telegramCopyTextLimit is the Bot API maximum for CopyTextButton text.
+const telegramCopyTextLimit = 256
 
 type apiClient struct {
 	baseURL    string
@@ -28,9 +32,16 @@ func newAPIClient(token string) *apiClient {
 }
 
 func (c *apiClient) SendMessage(ctx context.Context, chatID int64, text string, buttons [][]Button) error {
+	return c.sendMessage(ctx, chatID, text, "", buttons)
+}
+
+func (c *apiClient) sendMessage(ctx context.Context, chatID int64, text, parseMode string, buttons [][]Button) error {
 	body := map[string]any{
 		"chat_id": chatID,
 		"text":    text,
+	}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
 	}
 	if markup := inlineKeyboard(buttons); markup != nil {
 		body["reply_markup"] = markup
@@ -140,18 +151,26 @@ func (c *apiClient) redact(err error) error {
 	return fmt.Errorf("%s", strings.ReplaceAll(err.Error(), c.token, "[redacted]"))
 }
 
+func copyTextValue(value string) (string, bool) {
+	if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > telegramCopyTextLimit {
+		return "", false
+	}
+	return value, true
+}
+
 func inlineKeyboard(buttons [][]Button) map[string]any {
 	if len(buttons) == 0 {
 		return nil
 	}
-	rows := make([][]map[string]string, 0, len(buttons))
+	rows := make([][]map[string]any, 0, len(buttons))
 	for _, row := range buttons {
-		items := make([]map[string]string, 0, len(row))
+		items := make([]map[string]any, 0, len(row))
 		for _, button := range row {
-			if button.Text == "" || button.Data == "" {
+			item, ok := inlineButton(button)
+			if !ok {
 				continue
 			}
-			items = append(items, map[string]string{"text": button.Text, "callback_data": button.Data})
+			items = append(items, item)
 		}
 		if len(items) > 0 {
 			rows = append(rows, items)
@@ -161,4 +180,20 @@ func inlineKeyboard(buttons [][]Button) map[string]any {
 		return nil
 	}
 	return map[string]any{"inline_keyboard": rows}
+}
+
+func inlineButton(button Button) (map[string]any, bool) {
+	if button.Text == "" {
+		return nil, false
+	}
+	if value, ok := copyTextValue(button.CopyText); ok {
+		return map[string]any{
+			"text":      button.Text,
+			"copy_text": map[string]string{"text": value},
+		}, true
+	}
+	if button.Data == "" {
+		return nil, false
+	}
+	return map[string]any{"text": button.Text, "callback_data": button.Data}, true
 }
