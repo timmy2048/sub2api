@@ -52,11 +52,33 @@ func commandMenuLanguage(code string) string {
 	}
 }
 
+// menuIcons are shared by the in-chat menu and the private-chat command descriptions.
+var menuIcons = map[string]string{
+	"balance":  "💰",
+	"usage":    "📊",
+	"keys":     "🔑",
+	"newkey":   "✨",
+	"topup":    "💳",
+	"language": "🌐",
+}
+
+func menuLabel(action, label string) string {
+	icon := menuIcons[action]
+	if icon == "" || label == "" {
+		return label
+	}
+	decorated := icon + " " + label
+	if utf8.RuneCountInString(decorated) > 256 {
+		return label
+	}
+	return decorated
+}
+
 func menuCommands(languageCode string) []botCommand {
 	lang := commandMenuLanguage(languageCode)
 	commands := make([]botCommand, 0, len(menuCommandNames))
 	for _, name := range menuCommandNames {
-		description := text(lang, "cmd_"+name)
+		description := menuLabel(name, text(lang, "cmd_"+name))
 		commands = append(commands, botCommand{Command: name, Description: description})
 	}
 	return commands

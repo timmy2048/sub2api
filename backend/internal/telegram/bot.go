@@ -176,7 +176,7 @@ func (r *Runner) dispatch(ctx context.Context, update Update) {
 		if reply.Text == "" || reply.ChatID == 0 {
 			continue
 		}
-		if err := r.client.SendMessage(ctx, reply.ChatID, reply.Text, reply.Buttons); err != nil {
+		if err := r.client.sendMessage(ctx, reply.ChatID, reply.Text, reply.ParseMode, reply.Buttons); err != nil {
 			slog.Error("telegram send failed", "chat_id", reply.ChatID, "error", err)
 		}
 	}
