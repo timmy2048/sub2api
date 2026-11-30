@@ -9,10 +9,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/shopspring/decimal"
+	sujinpay "github.com/timmy2048/sujinai-site/payment"
 )
 
 const (
@@ -142,7 +144,6 @@ type Service struct {
 	store    AccountStore
 	groups   GroupDirectory
 	group    GroupConfig
-	orderTTL time.Duration
 	defaults signupDefaults
 }
 
@@ -159,10 +160,6 @@ func newService(
 	if defaults == nil {
 		defaults = fixedDefaults{concurrency: 5}
 	}
-	ttl := cfg.OrderTTL
-	if ttl <= 0 {
-		ttl = defaultOrderTTL
-	}
 	return &Service{
 		users:    users,
 		keys:     keys,
@@ -171,7 +168,6 @@ func newService(
 		store:    store,
 		groups:   groups,
 		group:    cfg.Group,
-		orderTTL: ttl,
 		defaults: defaults,
 	}
 }
@@ -537,36 +533,50 @@ func (s *Service) createTopUpReplies(ctx context.Context, identity Identity, acc
 	if err != nil {
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "amount_invalid")}}
 	}
-	cryptoAmount, err := QuoteCrypto(credit, asset.BalancePerUnit, asset.Decimals)
-	if err != nil {
-		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "topup_too_small")}}
-	}
 	amount, _ := credit.Float64()
 	invoice, err := s.topups.CreateTelegramCryptoInvoice(ctx, service.TelegramCryptoInvoice{
 		UserID:        user.ID,
 		UserEmail:     user.Email,
 		UserName:      truncateRunes(user.Username, 100),
 		BalanceCredit: amount,
-		CryptoAmount:  cryptoAmount,
+		CryptoAmount:  credit.StringFixed(2),
 		AssetID:       asset.ID,
 		AssetLabel:    asset.Label,
 		Network:       asset.Network,
 		Chain:         asset.Chain,
 		Address:       asset.Address,
-		ExpiresAt:     time.Now().Add(s.orderTTL),
+		ExpiresAt:     time.Now().Add(sujinpay.USDTPayWindow),
 	})
 	_ = s.store.UpdatePending(ctx, identity.UserID, "", "")
 	account.PendingAction = ""
 	if err != nil || invoice == nil {
+		if telegramAmountBusy(err) {
+			return []Reply{{ChatID: identity.ChatID, Text: text(lang, "topup_amount_busy")}}
+		}
+		if telegramAmountTooSmall(err) {
+			return []Reply{{ChatID: identity.ChatID, Text: text(lang, "topup_too_small")}}
+		}
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error")}}
 	}
-	return copyReplies(identity.ChatID, lang, text(lang, "topup_invoice",
+	minutes := int(sujinpay.USDTPayWindow / time.Minute)
+	return topUpInvoiceReplies(identity.ChatID, lang, text(lang, "topup_invoice",
 		invoice.CryptoAmount,
 		invoice.AssetLabel,
 		invoice.Network,
 		invoice.Address,
 		invoice.OutTradeNo,
-	), invoice.Address)
+		minutes,
+	), invoice.CryptoAmount, invoice.Address)
+}
+
+func telegramAmountBusy(err error) bool {
+	var app *infraerrors.ApplicationError
+	return errors.As(err, &app) && app.Reason == sujinpay.USDTAmountBusyReason
+}
+
+func telegramAmountTooSmall(err error) bool {
+	var app *infraerrors.ApplicationError
+	return errors.As(err, &app) && app.Reason == "AMOUNT_TOO_SMALL"
 }
 
 func (s *Service) setLanguage(ctx context.Context, identity Identity, account *Account, raw, callbackID string) []Reply {
@@ -652,11 +662,36 @@ func copyReplies(chatID int64, lang, body, value string) []Reply {
 }
 
 func copyTextButton(lang, value string) (Button, bool) {
+	return copyTextButtonLabel(lang, "btn_copy", value)
+}
+
+func copyTextButtonLabel(lang, labelKey, value string) (Button, bool) {
 	value, ok := copyTextValue(value)
 	if !ok {
 		return Button{}, false
 	}
-	return Button{Text: text(lang, "btn_copy"), CopyText: value}, true
+	return Button{Text: text(lang, labelKey), CopyText: value}, true
+}
+
+// topUpInvoiceReplies shows the reserved payable amount and copies that amount
+// as well as the receive address.
+func topUpInvoiceReplies(chatID int64, lang, body, amount, address string) []Reply {
+	reply := Reply{ChatID: chatID, Text: body}
+	row := make([]Button, 0, 2)
+	if button, ok := copyTextButtonLabel(lang, "btn_copy_amount", amount); ok {
+		row = append(row, button)
+	}
+	if button, ok := copyTextButtonLabel(lang, "btn_copy_address", address); ok {
+		row = append(row, button)
+	}
+	if len(row) > 0 {
+		reply.Buttons = [][]Button{row}
+		return []Reply{reply}
+	}
+	if strings.TrimSpace(amount) == "" {
+		return []Reply{reply}
+	}
+	return []Reply{reply, {ChatID: chatID, Text: "<code>" + html.EscapeString(amount) + "</code>", ParseMode: "HTML"}}
 }
 
 func formatMoney(amount float64) string {
