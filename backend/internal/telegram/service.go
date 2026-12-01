@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,6 +80,9 @@ type userDirectory interface {
 type keyDirectory interface {
 	Create(ctx context.Context, userID int64, req service.CreateAPIKeyRequest) (*service.APIKey, error)
 	List(ctx context.Context, userID int64, params pagination.PaginationParams, filters service.APIKeyListFilters) ([]service.APIKey, *pagination.PaginationResult, error)
+	// Delete revokes a key through APIKeyService.Delete.
+	// userID is the Sub2API account id, not the Telegram user id.
+	Delete(ctx context.Context, id int64, userID int64) error
 }
 
 type usageDirectory interface {
@@ -392,10 +396,16 @@ func (s *Service) handleData(ctx context.Context, identity Identity, account *Ac
 	case data == "x":
 		_ = s.store.UpdatePending(ctx, identity.UserID, "", "")
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "cancelled"), CallbackID: callbackID}}
+	case data == "kx":
+		return withCallback(s.keyRepliesWithNotice(ctx, identity.ChatID, lang, user, text(lang, "cancelled")), callbackID)
 	case strings.HasPrefix(data, "l:"):
 		return s.setLanguage(ctx, identity, account, strings.TrimPrefix(data, "l:"), callbackID)
 	case strings.HasPrefix(data, "a:"):
 		return s.askTopUpAmount(ctx, identity, account, lang, strings.TrimPrefix(data, "a:"), callbackID)
+	case strings.HasPrefix(data, "ky:"):
+		return s.deleteKey(ctx, identity, lang, user, strings.TrimPrefix(data, "ky:"), callbackID)
+	case strings.HasPrefix(data, "k:"):
+		return s.askDeleteKey(ctx, identity, lang, user, strings.TrimPrefix(data, "k:"), callbackID)
 	default:
 		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "menu"), CallbackID: callbackID}}
 	}
@@ -435,11 +445,15 @@ func (s *Service) usageReplies(ctx context.Context, chatID int64, lang string, u
 	return []Reply{{ChatID: chatID, Text: text(lang, "usage", stats.TotalRequests, stats.TotalTokens, formatMoney(stats.TotalActualCost), formatMoney(stats.TodayActualCost))}}
 }
 
+func telegramKeyPage() pagination.PaginationParams {
+	return pagination.PaginationParams{Page: 1, PageSize: 10}
+}
+
 func (s *Service) keyReplies(ctx context.Context, chatID int64, lang string, user *service.User) []Reply {
-	if s.keys == nil {
+	if s.keys == nil || user == nil {
 		return []Reply{{ChatID: chatID, Text: text(lang, "error")}}
 	}
-	keys, _, err := s.keys.List(ctx, user.ID, pagination.PaginationParams{Page: 1, PageSize: 10}, service.APIKeyListFilters{})
+	keys, _, err := s.keys.List(ctx, user.ID, telegramKeyPage(), service.APIKeyListFilters{})
 	if err != nil {
 		return []Reply{{ChatID: chatID, Text: text(lang, "error")}}
 	}
@@ -447,10 +461,123 @@ func (s *Service) keyReplies(ctx context.Context, chatID int64, lang string, use
 		return []Reply{{ChatID: chatID, Text: text(lang, "keys_empty")}}
 	}
 	lines := []string{text(lang, "keys_header")}
+	rows := make([][]Button, 0, len(keys))
 	for i := range keys {
 		lines = append(lines, text(lang, "key_line", keys[i].Name, statusLabel(lang, keys[i].Status), maskKey(keys[i].Key)))
+		if button, ok := deleteKeyButton(lang, keys[i], user.ID); ok {
+			rows = append(rows, []Button{button})
+		}
 	}
-	return []Reply{{ChatID: chatID, Text: strings.Join(lines, "\n")}}
+	return []Reply{{ChatID: chatID, Text: strings.Join(lines, "\n"), Buttons: rows}}
+}
+
+func (s *Service) keyRepliesWithNotice(ctx context.Context, chatID int64, lang string, user *service.User, notice string) []Reply {
+	replies := s.keyReplies(ctx, chatID, lang, user)
+	notice = strings.TrimSpace(notice)
+	if notice == "" || len(replies) == 0 {
+		return replies
+	}
+	replies[0].Text = notice + "\n\n" + replies[0].Text
+	return replies
+}
+
+func (s *Service) askDeleteKey(ctx context.Context, identity Identity, lang string, user *service.User, rawID, callbackID string) []Reply {
+	id, ok := parseKeyID(rawID)
+	if !ok {
+		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error"), CallbackID: callbackID}}
+	}
+	key, found, err := s.listedOwnKey(ctx, user, id)
+	if err != nil {
+		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error"), CallbackID: callbackID}}
+	}
+	if !found {
+		return withCallback(s.keyRepliesWithNotice(ctx, identity.ChatID, lang, user, text(lang, "key_delete_unavailable")), callbackID)
+	}
+	return []Reply{{
+		ChatID:     identity.ChatID,
+		Text:       text(lang, "key_delete_confirm", keyDisplayName(key)),
+		CallbackID: callbackID,
+		Buttons: [][]Button{{
+			{Text: text(lang, "btn_confirm"), Data: fmt.Sprintf("ky:%d", id)},
+			{Text: text(lang, "btn_cancel"), Data: "kx"},
+		}},
+	}}
+}
+
+// deleteKey revokes one key with APIKeyService.Delete. That method checks the
+// Sub2API owner, writes the deletion audit, and invalidates the key immediately.
+func (s *Service) deleteKey(ctx context.Context, identity Identity, lang string, user *service.User, rawID, callbackID string) []Reply {
+	id, ok := parseKeyID(rawID)
+	if !ok || s.keys == nil || user == nil {
+		return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error"), CallbackID: callbackID}}
+	}
+	err := s.keys.Delete(ctx, id, user.ID)
+	if err == nil {
+		return withCallback(s.keyRepliesWithNotice(ctx, identity.ChatID, lang, user, text(lang, "key_deleted")), callbackID)
+	}
+	if infraerrors.IsNotFound(err) {
+		return withCallback(s.keyRepliesWithNotice(ctx, identity.ChatID, lang, user, text(lang, "key_delete_missing")), callbackID)
+	}
+	if infraerrors.IsForbidden(err) {
+		return withCallback(s.keyRepliesWithNotice(ctx, identity.ChatID, lang, user, text(lang, "key_delete_forbidden")), callbackID)
+	}
+	return []Reply{{ChatID: identity.ChatID, Text: text(lang, "error"), CallbackID: callbackID}}
+}
+
+func (s *Service) listedOwnKey(ctx context.Context, user *service.User, id int64) (service.APIKey, bool, error) {
+	if s.keys == nil || user == nil || id <= 0 {
+		return service.APIKey{}, false, errors.New("keys unavailable")
+	}
+	keys, _, err := s.keys.List(ctx, user.ID, telegramKeyPage(), service.APIKeyListFilters{})
+	if err != nil {
+		return service.APIKey{}, false, err
+	}
+	for i := range keys {
+		if keys[i].ID != id || keys[i].UserID != user.ID {
+			continue
+		}
+		return keys[i], true, nil
+	}
+	return service.APIKey{}, false, nil
+}
+
+func deleteKeyButton(lang string, key service.APIKey, userID int64) (Button, bool) {
+	if key.ID <= 0 || key.UserID != userID {
+		return Button{}, false
+	}
+	data := fmt.Sprintf("k:%d", key.ID)
+	if len(data) == 0 || len(data) > 64 {
+		return Button{}, false
+	}
+	label := truncateRunes(text(lang, "btn_delete_key", keyDisplayName(key)), 64)
+	if strings.TrimSpace(label) == "" {
+		return Button{}, false
+	}
+	return Button{Text: label, Data: data}, true
+}
+
+func keyDisplayName(key service.APIKey) string {
+	name := strings.Join(strings.Fields(key.Name), " ")
+	if name == "" {
+		return "#" + strconv.FormatInt(key.ID, 10)
+	}
+	return name
+}
+
+func parseKeyID(raw string) (int64, bool) {
+	if raw == "" || len(raw) > 19 {
+		return 0, false
+	}
+	for _, r := range raw {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
 }
 
 func (s *Service) askKeyName(ctx context.Context, identity Identity, account *Account, lang string) []Reply {

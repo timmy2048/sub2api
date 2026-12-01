@@ -12,7 +12,7 @@ A bot-created account does not have a website password and cannot sign in on the
 
 A website user and a Telegram user are different `users` rows. The website profile does not link Telegram. The bot does not offer `/bind`, and `/start` does not redeem a website code. Opening `https://t.me/sujinai_bot` creates or reopens only the Telegram account. `POST /api/v1/user/telegram/bind-code` and `GET /api/v1/user/telegram/binding` are not served.
 
-In the bot a user can view balance and usage, and can view or create API keys. A key created here uses the account's exclusive group. The user does not choose a group. A confirmed top-up credits the same account and does not create an API key.
+In the bot a user can view balance and usage, and can view, create, or delete their own API keys. A key created here uses the account's exclusive group. The user does not choose a group. Deleting a key asks for confirmation. Confirming it calls the same API key deletion as the rest of the backend, so the key is revoked immediately. A user can delete only keys owned by their Telegram account. A confirmed top-up credits the same account and does not create an API key.
 
 Top-up is USDT on the same three networks as the website: Ethereum, BNB Chain, and Polygon. One USDT credits one USD. The bot creates a `payment_type=telegram_crypto` invoice whose receive address is `SUJIN_USDT_RECEIVE_ADDRESS` from the website USDT config, read at runtime. This repository does not contain that address. `TELEGRAM_CRYPTO_ASSETS` does not enable top-up. If the website address is not configured, the bot says that top-up is not available yet.
 
