@@ -51,7 +51,10 @@
       </div>
     </div>
 
-    <!-- 三级:倍率(当前组合下不存在的置灰) -->
+    <!--
+      三级倍率筛选已隐藏: 分组 rate_multiplier 为 1 时这里会突出显示 1x,
+      而实际折扣来自按模型自定义价。父级 selectedRate 保持 all,平台/分组置灰不再受倍率约束。
+      恢复时取消本注释,并恢复 script 中的 rateEnabled。
     <div class="flex items-start gap-2">
       <span class="w-10 shrink-0 pt-2 text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-dark-500">
         {{ t('modelPlaza.filters.rateLabel') }}
@@ -78,8 +81,9 @@
         </button>
       </div>
     </div>
+    -->
 
-    <!-- 四级:模型名搜索(纯前端过滤) -->
+    <!-- 模型名搜索(纯前端过滤) -->
     <div class="flex flex-wrap items-start gap-2">
       <span class="w-10 shrink-0 pt-2 text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-dark-500">
         {{ t('modelPlaza.filters.modelLabel') }}
@@ -160,14 +164,15 @@ function groupEnabled(g: { platform: string; rate: number }): boolean {
   )
 }
 
-function rateEnabled(r: number): boolean {
-  return props.groups.some(
-    (g) =>
-      g.rate === r &&
-      (props.platform === 'all' || g.platform === props.platform) &&
-      (props.groupId === 'all' || g.id === props.groupId)
-  )
-}
+// 仅倍率筛选行使用。该行已隐藏,避免 noUnusedLocals;恢复筛选时取消注释。
+// function rateEnabled(r: number): boolean {
+//   return props.groups.some(
+//     (g) =>
+//       g.rate === r &&
+//       (props.platform === 'all' || g.platform === props.platform) &&
+//       (props.groupId === 'all' || g.id === props.groupId)
+//   )
+// }
 
 function chipClass(active: boolean): string {
   return active

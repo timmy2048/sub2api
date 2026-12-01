@@ -33,7 +33,7 @@
       {{ t('modelPlaza.loadFailed') }}
     </div>
     <template v-else>
-      <!-- 筛选区:平台 → 分组 → 倍率 -->
+      <!-- 筛选区:平台 → 分组 → 模型搜索。倍率筛选已隐藏,selectedRate 固定为 all。 -->
       <PlazaFilterBar
         :platforms="platforms"
         :groups="groupOptions"

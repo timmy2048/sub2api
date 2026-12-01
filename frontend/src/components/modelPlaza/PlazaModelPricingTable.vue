@@ -2,14 +2,15 @@
   <div class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
     <table class="w-full min-w-[1000px] table-auto border-collapse text-sm tabular-nums">
       <colgroup>
-        <col class="w-[25%]" />
-        <col class="w-[11%]" />
+        <col class="w-[27%]" />
+        <col class="w-[12%]" />
+        <col class="w-[10%]" />
+        <col class="w-[15%]" />
+        <col class="w-[12%]" />
         <col class="w-[9%]" />
-        <col class="w-[14%]" />
-        <col class="w-[11%]" />
-        <col class="w-[8%]" />
-        <col class="w-[14%]" />
-        <col class="w-[8%]" />
+        <col class="w-[15%]" />
+        <!-- 折扣倍率列已隐藏(原 w-[8%]),宽度已分摊到其余列。恢复列时还原各列宽度。 -->
+        <!-- <col class="w-[8%]" /> -->
       </colgroup>
       <thead>
         <tr
@@ -36,12 +37,17 @@
               <span class="ml-1 normal-case font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.unitPerMillion') }}</span>
             </div>
           </th>
+          <!--
+            折扣倍率列已隐藏: 分组 rate_multiplier 为 1 时这里会显示 1x,
+            而实际折扣来自按模型自定义价,并排展示会让用户误以为实付价等于官方价。
+            实付价仍按生效倍率计算。恢复时取消本注释。
           <th
             rowspan="2"
             class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle dark:border-dark-700/60"
           >
             {{ t('modelPlaza.table.rate') }}
           </th>
+          -->
         </tr>
         <tr
           class="border-b border-gray-200 text-left text-[11px] font-medium uppercase leading-4 tracking-wide text-gray-400 dark:border-dark-700 dark:text-dark-500"
@@ -53,7 +59,8 @@
             {{ t('modelPlaza.table.input') }}
           </th>
           <th class="px-3 py-2 font-medium">{{ t('modelPlaza.table.output') }}</th>
-          <th class="px-3 py-2 font-medium">{{ t('modelPlaza.table.cache') }}</th>
+          <!-- 末列承担右侧留白(原折扣倍率列的 pr-5) -->
+          <th class="py-2 pl-3 pr-5 font-medium">{{ t('modelPlaza.table.cache') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -254,7 +261,8 @@
             </template>
             <template v-else>{{ official(m.official_pricing?.output_price) }}</template>
           </td>
-          <td class="px-3 py-2.5 align-middle">
+          <!-- 末列承担右侧留白(原折扣倍率列的 pr-5) -->
+          <td class="py-2.5 pl-3 pr-5 align-middle">
             <template v-if="hasTierCachePricing(officialIntervals(m))">
               <div
                 v-for="(iv, idx) in officialIntervals(m)"
@@ -301,7 +309,9 @@
             <span v-else class="text-gray-400 dark:text-dark-500">-</span>
           </td>
 
-          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率) -->
+          <!--
+            折扣倍率单元格已隐藏。原逻辑: 分时时段行展示 生效倍率×时段倍率; 生图独立倍率行展示独立倍率; 专属倍率划线展示原倍率。
+            恢复时取消本注释,并恢复 script 中的 hasCustomRate 与 usesIndependentMediaRate。
           <td
             class="border-l border-gray-100 py-2.5 pl-3 pr-5 text-right align-middle font-mono text-xs dark:border-dark-700/60"
           >
@@ -322,6 +332,7 @@
             </template>
             <span v-else class="font-bold text-gray-700 dark:text-gray-300">{{ effectiveRate }}x</span>
           </td>
+          -->
         </tr>
       </tbody>
     </table>
@@ -407,9 +418,10 @@ const sortedModels = computed(() => {
 })
 
 const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
-const hasCustomRate = computed(
-  () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
-)
+// 仅折扣倍率列使用(划线展示原倍率)。该列已隐藏,避免 noUnusedLocals;恢复列时取消注释。
+// const hasCustomRate = computed(
+//   () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
+// )
 
 function billingMode(m: PlazaModel): BillingMode {
   return (m.pricing?.billing_mode || BILLING_MODE_TOKEN) as BillingMode
@@ -455,11 +467,11 @@ function paidPerMillion(value: number | null | undefined, period: PlazaTimePrici
   return formatScaled(value * rate, PER_MILLION, MIN_DECIMALS)
 }
 
-/** 图片和视频分别使用对应的独立倍率开关。 */
-function usesIndependentMediaRate(m: PlazaModel): boolean {
-  return (billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true) ||
-    (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true)
-}
+// 仅折扣倍率列用来区分独立生图/视频倍率展示。该列已隐藏;恢复列时取消注释。
+// function usesIndependentMediaRate(m: PlazaModel): boolean {
+//   return (billingMode(m) === BILLING_MODE_IMAGE && props.imageRateIndependent === true) ||
+//     (billingMode(m) === BILLING_MODE_VIDEO && props.videoRateIndependent === true)
+// }
 
 /** 非 token 行的生效倍率，图片和视频可分别覆盖通用倍率。 */
 function requestRate(m: PlazaModel): number {

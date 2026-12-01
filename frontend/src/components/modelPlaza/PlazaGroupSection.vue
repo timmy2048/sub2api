@@ -3,20 +3,27 @@
     class="overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-dark-800/50"
     :class="[platformBorderStrongClass(group.platform)]"
   >
-    <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述 -->
+    <!-- 分组头部:名称/平台/专属/订阅徽章 + 描述。倍率徽章已隐藏,见 GroupBadge 上方注释。 -->
     <header class="border-b border-gray-100 px-5 py-4 dark:border-dark-700/60">
       <div class="flex flex-wrap items-center gap-2">
+        <!--
+          分组头倍率徽章已隐藏: rate_multiplier 为 1 时会在组名旁显示 1x,
+          而实际折扣来自按模型自定义价。show-rate 关闭后不再渲染倍率,
+          订阅分组也不会在徽章内回退成第二个「订阅」标签。
+          高峰窗口仍由下方 peakNote 展示。恢复时去掉 show-rate 并取消下列注释:
+          :rate-multiplier="group.rate_multiplier"
+          :user-rate-multiplier="group.user_rate_multiplier ?? null"
+          always-show-rate
+        -->
         <GroupBadge
           :name="group.name"
           :platform="group.platform as GroupPlatform"
           :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
-          :rate-multiplier="group.rate_multiplier"
-          :user-rate-multiplier="group.user_rate_multiplier ?? null"
+          :show-rate="false"
           :peak-rate-enabled="group.peak_rate_enabled"
           :peak-start="group.peak_start"
           :peak-end="group.peak_end"
           :peak-rate-multiplier="group.peak_rate_multiplier"
-          always-show-rate
         />
         <span
           v-if="group.is_exclusive"
