@@ -219,7 +219,7 @@ export default {
         step1: {
           title: '建立 R2 儲存桶',
           line1: '登入 Cloudflare Dashboard (dash.cloudflare.com)，左側選單選擇「R2 物件儲存」',
-          line2: '點選「建立儲存桶」，輸入名稱（如 sub2api-backups），選擇區域',
+          line2: '點選「建立儲存桶」，輸入名稱（如 sujinai-backups），選擇區域',
           line3: '點選建立完成'
         },
         step2: {
@@ -1263,9 +1263,9 @@ export default {
       openaiLive: {
         title: 'OpenAI Live',
         allow: '允許訪問 Live',
-        hint: '啟用後，此 OpenAI 分組的 API Key 可以建立並控制 Live 語音會話。預設關閉。執行 Sub2API 的服務端必須是 Apple Silicon Mac，並安裝官方 ChatGPT App；客戶端平臺不受限制。',
+        hint: '啟用後，此 OpenAI 分組的 API Key 可以建立並控制 Live 語音會話。預設關閉。執行素槿的服務端必須是 Apple Silicon Mac，並安裝官方 ChatGPT App；客戶端平臺不受限制。',
         unsupportedTitle: '當前服務端不支援 Live',
-        unsupportedMessage: '當前 Sub2API 服務端無法生成 Live 所需的裝置證明，即使開啟也不能使用。是否仍然開啟？',
+        unsupportedMessage: '當前素槿服務端無法生成 Live 所需的裝置證明，即使開啟也不能使用。是否仍然開啟？',
         enableAnyway: '仍然開啟'
       },
       openaiFast: {
