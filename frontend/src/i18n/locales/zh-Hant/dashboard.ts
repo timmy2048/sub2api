@@ -207,13 +207,13 @@ export default {
       },
       grok: {
         description:
-          '配置 Grok CLI、Claude Code、Codex 或 OpenCode，讓請求透過當前 Sub2API Grok 分組傳送。文字模型走 Responses；圖片/影片使用 Imagine 模型 ID 與媒體端點。',
-        claudeDescription: '配置 Claude Code，讓 Messages API 請求透過當前 Sub2API Grok 分組傳送。',
-        codexDescription: '配置 Codex，讓 Responses API 請求透過當前 Sub2API Grok 分組傳送。',
+          '配置 Grok CLI、Claude Code、Codex 或 OpenCode，讓請求透過當前素槿 Grok 分組傳送。文字模型走 Responses；圖片/影片使用 Imagine 模型 ID 與媒體端點。',
+        claudeDescription: '配置 Claude Code，讓 Messages API 請求透過當前素槿 Grok 分組傳送。',
+        codexDescription: '配置 Codex，讓 Responses API 請求透過當前素槿 Grok 分組傳送。',
         configTomlHint:
           '官方路徑：~/.grok/config.toml（或 $GROK_HOME）。請填寫 [endpoints]（models_base_url / models_list_url / xai_api_base_url / cli_chat_proxy_base_url）、[auth] preferred_method=api_key、[models]、[session]、[features] 圖片/影片覆蓋。優先 env_key，勿硬編碼 api_key；文字模型必須 api_backend=responses。合併前備份，儲存後執行 grok inspect。',
         codexConfigTomlHint:
-          'Codex 官方：wire_api 僅支援 "responses"；優先 env_key，勿與 experimental_bearer_token 混用；非 OpenAI 閘道器預設 supports_websockets = false（Sub2API 仍可接客戶端 WS 並橋接到 HTTP/SSE）。合併前備份 ~/.codex/config.toml。',
+          'Codex 官方：wire_api 僅支援 "responses"；優先 env_key，勿與 experimental_bearer_token 混用；非 OpenAI 閘道器預設 supports_websockets = false（素槿仍可接客戶端 WS 並橋接到 HTTP/SSE）。合併前備份 ~/.codex/config.toml。',
         note:
           '匯出 GROK_MODELS_BASE_URL 與 XAI_API_KEY，將完整 config.toml（endpoints/auth/models/session/features）儲存為 ~/.grok/config.toml，執行 grok inspect，再用 /model 選擇 grok-4.5（程式設計場景可用 grok-build-0.1）。',
         noteWindows:
@@ -221,32 +221,32 @@ export default {
         claudeNote:
           '二選一：終端環境變數僅當前會話；~/.claude/settings.json 可持久化。請勿把含 API Key 的檔案提交到倉庫。',
         codexNote:
-          '匯出 SUB2API_API_KEY，將 config.toml 儲存到 ~/.codex（可用 mkdir -p ~/.codex）。優先 env_key，勿提交金鑰。',
+          '匯出 SUJIN_API_KEY，將 config.toml 儲存到 ~/.codex（可用 mkdir -p ~/.codex）。優先 env_key，勿提交金鑰。',
         codexNoteWindows:
-          '設定 $env:SUB2API_API_KEY，將 config.toml 儲存到 %USERPROFILE%\\.codex。優先 env_key，勿提交金鑰。'
+          '設定 $env:SUJIN_API_KEY，將 config.toml 儲存到 %USERPROFILE%\\.codex。優先 env_key，勿提交金鑰。'
       },
       deepseek: {
         description: '透過當前 DeepSeek 分組配置 Claude Code、Codex 或 OpenCode。',
         codexDescription: '使用 API Key 配置 Codex，並透過當前 DeepSeek 分組傳送請求。',
         codexConfigTomlHint: '儲存 config.toml 後重啟 Codex，客戶端會載入遠端目錄。使用本地檔案模式時，還需下載目錄並儲存到配置中的路徑。',
-        codexNote: '啟動 Codex 前先匯出 SUB2API_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
+        codexNote: '啟動 Codex 前先匯出 SUJIN_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
       },
       minimax: {
         description: '透過當前 MiniMax 分組配置 Claude Code、Codex 或 OpenCode。',
         codexDescription: '使用 API Key 配置 Codex，並透過當前 MiniMax 分組傳送請求。',
         codexConfigTomlHint: '儲存 config.toml 後重啟 Codex，客戶端會載入遠端目錄。使用本地檔案模式時，還需下載目錄並儲存到配置中的路徑。',
-        codexNote: '啟動 Codex 前先匯出 SUB2API_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
+        codexNote: '啟動 Codex 前先匯出 SUJIN_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
       },
       composite: {
         description: '透過當前 Composite 路由分組配置受支援的客戶端。',
         codexDescription: '使用 API Key 和當前 Composite 分組的完整模型目錄配置 Codex。',
         codexConfigTomlHint: '儲存 config.toml 後重啟 Codex，客戶端會載入遠端目錄。使用本地檔案模式時，還需下載目錄並儲存到配置中的路徑。',
-        codexNote: '啟動 Codex 前先匯出 SUB2API_API_KEY；分組會根據目錄中選中的模型路由請求。'
+        codexNote: '啟動 Codex 前先匯出 SUJIN_API_KEY；分組會根據目錄中選中的模型路由請求。'
       },
       routedCodex: {
         description: '使用當前路由分組的完整模型目錄配置 Codex。',
         configTomlHint: '儲存 config.toml 後重啟 Codex，客戶端會載入遠端目錄。使用本地檔案模式時，還需下載目錄並儲存到配置中的路徑。',
-        note: '啟動 Codex 前先匯出 SUB2API_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
+        note: '啟動 Codex 前先匯出 SUJIN_API_KEY。下載的目錄只包含模型後設資料，不包含 API Key。'
       },
       codexModelCatalog: {
         mode: '目錄來源',

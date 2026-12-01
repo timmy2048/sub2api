@@ -192,8 +192,8 @@ export default {
 
   // Setup Wizard
   setup: {
-    title: 'Sub2API 安裝嚮導',
-    description: '配置您的 Sub2API 例項',
+    title: '素槿安裝嚮導',
+    description: '配置您的素槿例項',
     database: {
       title: '資料庫配置',
       description: '連線到您的 PostgreSQL 資料庫',
