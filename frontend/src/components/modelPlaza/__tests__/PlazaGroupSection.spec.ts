@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PlazaGroupSection from '../PlazaGroupSection.vue'
 import PlazaModelPricingTable from '../PlazaModelPricingTable.vue'
+import GroupBadge from '@/components/common/GroupBadge.vue'
 import type { ModelPlazaGroup, PlazaModel } from '@/api/modelPlaza'
 
 vi.mock('vue-i18n', async () => {
@@ -90,6 +91,56 @@ function mountSection(g: ModelPlazaGroup) {
 }
 
 const NOTE = 'modelPlaza.detail.longContextDisabledNote'
+
+describe('PlazaGroupSection 分组头倍率', () => {
+  function mountBadge(g: ModelPlazaGroup) {
+    return mount(PlazaGroupSection, {
+      props: { group: g },
+      global: {
+        stubs: {
+          Icon: true,
+          PlatformIcon: true,
+          PlazaModelPricingTable: true
+        }
+      }
+    })
+  }
+
+  it('组名旁不展示倍率徽章,专属倍率也不划线显示', () => {
+    const wrapper = mountBadge(
+      group({ name: '全模型', rate_multiplier: 1, user_rate_multiplier: 0.5 })
+    )
+    const badge = wrapper.getComponent(GroupBadge)
+    expect(badge.props('showRate')).toBe(false)
+    expect(badge.props('rateMultiplier')).toBeUndefined()
+    expect(badge.props('alwaysShowRate')).toBe(false)
+    expect(badge.text()).toContain('全模型')
+    expect(badge.text()).not.toContain('1x')
+    expect(badge.text()).not.toContain('0.5x')
+    wrapper.unmount()
+  })
+
+  it('订阅分组只保留独立订阅徽章,徽章内不再回退成倍率或第二个订阅标签', () => {
+    const wrapper = mountBadge(
+      group({
+        name: '全模型',
+        subscription_type: 'subscription',
+        rate_multiplier: 1,
+        peak_rate_enabled: true,
+        peak_start: '14:00',
+        peak_end: '18:00',
+        peak_rate_multiplier: 1.5
+      })
+    )
+    const badge = wrapper.getComponent(GroupBadge)
+    expect(badge.text()).not.toContain('1x')
+    expect(badge.text()).not.toContain('groups.subscription')
+    expect(badge.text()).not.toContain('14:00-18:00')
+    expect(wrapper.text()).toContain('modelPlaza.badges.subscription')
+    expect(wrapper.text()).toContain('modelPlaza.detail.peakNote')
+    wrapper.unmount()
+  })
+})
 
 describe('PlazaGroupSection 长上下文说明', () => {
   it('passes video-specific rates to the pricing table', () => {
