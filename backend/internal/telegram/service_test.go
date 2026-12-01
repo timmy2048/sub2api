@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -134,11 +135,21 @@ func TestKeyListStaysMaskedWithoutCopyButton(t *testing.T) {
 	h := newHarness(t)
 	const fullKey = "sk-created-visible-once"
 	h.svc.Handle(context.Background(), messageUpdate(42, "en", "/start"))
-	h.keys.listed = []service.APIKey{{Name: "laptop", Status: service.StatusActive, Key: fullKey}}
+	h.keys.listed = []service.APIKey{{
+		ID:     7,
+		UserID: h.users.created[0].ID,
+		Name:   "laptop",
+		Status: service.StatusActive,
+		Key:    fullKey,
+	}}
 	replies := h.svc.Handle(context.Background(), messageUpdate(42, "en", "/keys"))
 	require.Contains(t, replies[0].Text, maskKey(fullKey))
 	require.NotContains(t, replies[0].Text, fullKey)
-	require.Empty(t, replies[0].Buttons)
+	require.Equal(t, []string{"k:7"}, buttonData(replies[0]))
+	require.Equal(t, text("en", "btn_delete_key", "laptop"), replies[0].Buttons[0][0].Text)
+	require.Empty(t, replies[0].Buttons[0][0].CopyText)
+	require.NotContains(t, replies[0].Buttons[0][0].Text, fullKey)
+	require.LessOrEqual(t, len(replies[0].Buttons[0][0].Data), 64)
 }
 
 func TestWebsiteUSDTAssetsUseOneToOneTerms(t *testing.T) {
@@ -277,6 +288,176 @@ func TestTopUpBusySlotTellsUserToWait(t *testing.T) {
 	require.Contains(t, replies[0].Text, "太小")
 }
 
+func TestDeleteKeyAsksForConfirmation(t *testing.T) {
+	h := newHarness(t)
+	ownerID := startWithKeys(t, h, 42, "en", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+	h.keys.listed = append(h.keys.listed, ownedKey(8, ownerID, "phone", "sk-phone-visible-once"))
+
+	replies := h.svc.Handle(context.Background(), callbackUpdate(42, "k:7"))
+	require.Equal(t, text("en", "key_delete_confirm", "laptop"), replies[0].Text)
+	require.Contains(t, replies[0].Text, "immediately")
+	require.Equal(t, []string{"ky:7", "kx"}, buttonData(replies[0]))
+	require.Equal(t, "Confirm", replies[0].Buttons[0][0].Text)
+	require.Equal(t, "Cancel", replies[0].Buttons[0][1].Text)
+	require.NotContains(t, replies[0].Text, "sk-created-visible-once")
+	require.Empty(t, replies[0].Buttons[0][0].CopyText)
+	require.Empty(t, h.keys.deleteCalls)
+	require.Len(t, h.keys.listed, 2)
+}
+
+func TestDeleteKeyCancelKeepsTheKey(t *testing.T) {
+	h := newHarness(t)
+	startWithKeys(t, h, 42, "en", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+
+	h.svc.Handle(context.Background(), callbackUpdate(42, "k:7"))
+	replies := h.svc.Handle(context.Background(), callbackUpdate(42, "kx"))
+	require.Contains(t, replies[0].Text, "Cancelled.")
+	require.Contains(t, replies[0].Text, "API keys:")
+	require.Contains(t, replies[0].Text, "laptop")
+	require.Equal(t, []string{"k:7"}, buttonData(replies[0]))
+	require.Empty(t, h.keys.deleteCalls)
+	require.Equal(t, int64(7), h.keys.listed[0].ID)
+}
+
+func TestDeleteKeyRemovesOwnedKey(t *testing.T) {
+	h := newHarness(t)
+	ownerID := startWithKeys(t, h, 42, "en", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+	h.keys.listed = append(h.keys.listed, ownedKey(8, ownerID, "phone", "sk-phone-visible-once"))
+
+	replies := h.svc.Handle(context.Background(), callbackUpdate(42, "ky:7"))
+	require.Contains(t, replies[0].Text, text("en", "key_deleted"))
+	require.Contains(t, replies[0].Text, "phone")
+	require.NotContains(t, replies[0].Text, "laptop")
+	require.NotContains(t, replies[0].Text, "sk-created-visible-once")
+	require.Equal(t, []string{"k:8"}, buttonData(replies[0]))
+	require.Equal(t, []keyDeleteCall{{ID: 7, UserID: ownerID}}, h.keys.deleteCalls)
+	require.NotEqual(t, int64(42), ownerID)
+	require.Equal(t, []int64{8}, []int64{h.keys.listed[0].ID})
+}
+
+func TestDeleteKeyFlowUsesSelectedLanguage(t *testing.T) {
+	for i, lang := range []string{"ru", "en", "zh-Hant"} {
+		h := newHarness(t)
+		userID := int64(50 + i)
+		ownerID := startWithKeys(t, h, userID, lang, ownedKey(3, 0, "laptop", "sk-created-visible-once"))
+
+		ask := h.svc.Handle(context.Background(), callbackUpdate(userID, "k:3"))
+		require.Equal(t, text(lang, "key_delete_confirm", "laptop"), ask[0].Text)
+		require.Equal(t, text(lang, "btn_confirm"), ask[0].Buttons[0][0].Text)
+		require.Equal(t, text(lang, "btn_cancel"), ask[0].Buttons[0][1].Text)
+
+		done := h.svc.Handle(context.Background(), callbackUpdate(userID, "ky:3"))
+		require.Contains(t, done[0].Text, text(lang, "key_deleted"))
+		require.Contains(t, done[0].Text, text(lang, "keys_empty"))
+		require.Empty(t, done[0].Buttons)
+		require.Equal(t, ownerID, h.keys.deleteCalls[0].UserID)
+	}
+}
+
+func TestDeleteKeyRefusesAnotherUsersKey(t *testing.T) {
+	h := newHarness(t)
+	ownerID := startWithKeys(t, h, 42, "en", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+	const foreignKey = "sk-foreign-secret-value"
+	h.keys.foreign = []service.APIKey{{
+		ID:     99,
+		UserID: ownerID + 50,
+		Name:   "secret-name",
+		Status: service.StatusActive,
+		Key:    foreignKey,
+	}}
+
+	ask := h.svc.Handle(context.Background(), callbackUpdate(42, "k:99"))
+	require.Contains(t, ask[0].Text, text("en", "key_delete_unavailable"))
+	require.Contains(t, ask[0].Text, "laptop")
+	require.NotContains(t, ask[0].Text, "secret-name")
+	require.NotContains(t, ask[0].Text, foreignKey)
+	require.Equal(t, []string{"k:7"}, buttonData(ask[0]))
+	require.NotContains(t, buttonData(ask[0]), "ky:99")
+	require.Empty(t, h.keys.deleteCalls)
+
+	denied := h.svc.Handle(context.Background(), callbackUpdate(42, "ky:99"))
+	require.Contains(t, denied[0].Text, text("en", "key_delete_forbidden"))
+	require.NotContains(t, denied[0].Text, text("en", "key_deleted"))
+	require.NotContains(t, denied[0].Text, "secret-name")
+	require.NotContains(t, denied[0].Text, foreignKey)
+	require.Contains(t, denied[0].Text, "laptop")
+	require.Equal(t, []keyDeleteCall{{ID: 99, UserID: ownerID}}, h.keys.deleteCalls)
+	require.Equal(t, int64(99), h.keys.foreign[0].ID)
+	require.Equal(t, int64(7), h.keys.listed[0].ID)
+}
+
+func TestDeleteKeyMissingIsGraceful(t *testing.T) {
+	h := newHarness(t)
+	ownerID := startWithKeys(t, h, 42, "ru", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+
+	replies := h.svc.Handle(context.Background(), callbackUpdate(42, "ky:404"))
+	require.Contains(t, replies[0].Text, text("ru", "key_delete_missing"))
+	require.Contains(t, replies[0].Text, "laptop")
+	require.NotContains(t, replies[0].Text, text("ru", "key_deleted"))
+	require.Equal(t, []keyDeleteCall{{ID: 404, UserID: ownerID}}, h.keys.deleteCalls)
+	require.Equal(t, int64(7), h.keys.listed[0].ID)
+
+	h.keys.deleteCalls = nil
+	for _, data := range []string{"k:", "k:0", "k:-1", "k:abc", "ky:", "ky:0", "ky:-2", "ky:999999999999999999999"} {
+		got := h.svc.Handle(context.Background(), callbackUpdate(42, data))
+		require.Contains(t, got[0].Text, text("ru", "error"), data)
+		require.Empty(t, got[0].Buttons, data)
+	}
+	require.Empty(t, h.keys.deleteCalls)
+	require.Equal(t, int64(7), h.keys.listed[0].ID)
+}
+
+func TestDeleteKeyUnexpectedErrorDoesNotClaimSuccess(t *testing.T) {
+	h := newHarness(t)
+	ownerID := startWithKeys(t, h, 42, "zh-Hant", ownedKey(7, 0, "laptop", "sk-created-visible-once"))
+	h.keys.deleteErr = infraerrors.InternalServer("DELETE_FAILED", "delete failed")
+
+	replies := h.svc.Handle(context.Background(), callbackUpdate(42, "ky:7"))
+	require.Contains(t, replies[0].Text, text("zh-Hant", "error"))
+	require.NotContains(t, replies[0].Text, text("zh-Hant", "key_deleted"))
+	require.Equal(t, int64(7), h.keys.listed[0].ID)
+	require.Equal(t, ownerID, h.keys.deleteCalls[0].UserID)
+}
+
+func TestDeleteKeyMessagesExistInBotLanguages(t *testing.T) {
+	keys := []string{
+		"btn_delete_key",
+		"btn_confirm",
+		"key_delete_confirm",
+		"key_deleted",
+		"key_delete_missing",
+		"key_delete_forbidden",
+		"key_delete_unavailable",
+	}
+	for _, lang := range []string{langRU, langEN, langZHHant} {
+		for _, key := range keys {
+			require.NotEmpty(t, messages[lang][key], lang+" "+key)
+		}
+		require.Contains(t, messages[lang]["key_delete_confirm"], "%s")
+	}
+	require.Equal(t, "Подтвердить", messages[langRU]["btn_confirm"])
+	require.Equal(t, "Confirm", messages[langEN]["btn_confirm"])
+	require.Equal(t, "確認", messages[langZHHant]["btn_confirm"])
+	require.Contains(t, messages[langZHHant]["key_delete_confirm"], "刪除")
+	require.Contains(t, messages[langZHHant]["key_delete_confirm"], "立即")
+	require.Contains(t, messages[langZHHant]["btn_delete_key"], "刪除")
+	for _, simplified := range []string{"删", "钥", "确", "认", "户", "这", "个"} {
+		for _, key := range keys {
+			require.NotContains(t, messages[langZHHant][key], simplified, key)
+		}
+	}
+	require.Equal(t, len(messages[langRU]), len(messages[langEN]))
+	require.Equal(t, len(messages[langRU]), len(messages[langZHHant]))
+	for key := range messages[langRU] {
+		require.NotEmpty(t, messages[langEN][key], "en "+key)
+		require.NotEmpty(t, messages[langZHHant][key], "zh-Hant "+key)
+	}
+	_, hasHans := messages["zh-Hans"]
+	require.False(t, hasHans)
+	_, hasCN := messages["zh-CN"]
+	require.False(t, hasCN)
+}
+
 func TestConfirmOrderDoesNotCreateKey(t *testing.T) {
 	h := newHarness(t)
 	err := h.svc.ConfirmOrder(context.Background(), 4, "tx-1")
@@ -360,10 +541,18 @@ func (f *fakeUsers) GetByEmail(_ context.Context, email string) (*service.User, 
 	return nil, service.ErrUserNotFound
 }
 
+type keyDeleteCall struct {
+	ID     int64
+	UserID int64
+}
+
 type fakeKeys struct {
-	created []service.CreateAPIKeyRequest
-	key     string
-	listed  []service.APIKey
+	created     []service.CreateAPIKeyRequest
+	key         string
+	listed      []service.APIKey
+	foreign     []service.APIKey
+	deleteCalls []keyDeleteCall
+	deleteErr   error
 }
 
 func (f *fakeKeys) Create(_ context.Context, userID int64, req service.CreateAPIKeyRequest) (*service.APIKey, error) {
@@ -377,6 +566,59 @@ func (f *fakeKeys) Create(_ context.Context, userID int64, req service.CreateAPI
 
 func (f *fakeKeys) List(context.Context, int64, pagination.PaginationParams, service.APIKeyListFilters) ([]service.APIKey, *pagination.PaginationResult, error) {
 	return f.listed, &pagination.PaginationResult{}, nil
+}
+
+func (f *fakeKeys) Delete(_ context.Context, id int64, userID int64) error {
+	f.deleteCalls = append(f.deleteCalls, keyDeleteCall{ID: id, UserID: userID})
+	if idx := keyIndex(f.listed, id); idx >= 0 {
+		owner := f.listed[idx].UserID
+		if owner != 0 && owner != userID {
+			return service.ErrInsufficientPerms
+		}
+		if f.deleteErr != nil {
+			return f.deleteErr
+		}
+		f.listed = append(f.listed[:idx], f.listed[idx+1:]...)
+		return nil
+	}
+	if idx := keyIndex(f.foreign, id); idx >= 0 {
+		if f.foreign[idx].UserID != userID {
+			return service.ErrInsufficientPerms
+		}
+		if f.deleteErr != nil {
+			return f.deleteErr
+		}
+		f.foreign = append(f.foreign[:idx], f.foreign[idx+1:]...)
+		return nil
+	}
+	return fmt.Errorf("get api key: %w", service.ErrAPIKeyNotFound)
+}
+
+func keyIndex(keys []service.APIKey, id int64) int {
+	for i := range keys {
+		if keys[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func ownedKey(id, userID int64, name, key string) service.APIKey {
+	return service.APIKey{ID: id, UserID: userID, Name: name, Status: service.StatusActive, Key: key}
+}
+
+func startWithKeys(t *testing.T, h *harness, telegramUserID int64, language string, keys ...service.APIKey) int64 {
+	t.Helper()
+	h.svc.Handle(context.Background(), messageUpdate(telegramUserID, language, "/start"))
+	require.NotEmpty(t, h.users.created)
+	ownerID := h.users.created[0].ID
+	h.keys.listed = append([]service.APIKey(nil), keys...)
+	for i := range h.keys.listed {
+		if h.keys.listed[i].UserID == 0 {
+			h.keys.listed[i].UserID = ownerID
+		}
+	}
+	return ownerID
 }
 
 func requireCopy(t *testing.T, reply Reply, label, value string) {
