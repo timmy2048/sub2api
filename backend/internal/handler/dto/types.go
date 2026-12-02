@@ -658,6 +658,9 @@ type UsageLog struct {
 
 	// 图片生成字段
 	ImageCount         int            `json:"image_count"`
+	VideoCount         int            `json:"video_count"`
+	VideoResolution    *string        `json:"video_resolution,omitempty"`
+	VideoDurationSeconds *int         `json:"video_duration_seconds,omitempty"`
 	ImageSize          *string        `json:"image_size"`
 	ImageInputSize     *string        `json:"image_input_size"`
 	ImageOutputSize    *string        `json:"image_output_size"`

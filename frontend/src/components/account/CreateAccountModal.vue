@@ -187,6 +187,20 @@
             <PlatformIcon platform="typesafe" size="sm" />
             TypeSafe / Jev
           </button>
+          <button
+            type="button"
+            data-testid="platform-button-meta"
+            @click="selectMetaPlatform()"
+            :class="[
+              'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-medium transition-all',
+              form.platform === 'meta'
+                ? 'bg-white text-blue-700 shadow-sm dark:bg-dark-600 dark:text-blue-300'
+                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+            ]"
+          >
+            <PlatformIcon platform="meta" size="sm" />
+            Meta
+          </button>
         </div>
         <!-- 国产厂商：Kimi / Zhipu GLM / DeepSeek / MiniMax -->
         <div class="mt-2 flex flex-wrap rounded-lg bg-gray-100 p-1 dark:bg-dark-700" data-testid="platform-row-cn">
@@ -277,6 +291,19 @@
             <PlatformIcon :platform="spec.id" size="sm" />
             {{ spec.display_name }}
           </button>
+        </div>
+      </div>
+
+      <div v-if="form.platform === 'meta'" class="space-y-4">
+        <label class="input-label">{{ t('admin.accounts.accountType') }}</label>
+        <div class="rounded-lg border-2 border-blue-500 bg-blue-50 p-3 dark:bg-blue-900/20">
+          <div class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.accounts.muse.accountType') }}</div>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.muse.accountTypeDesc') }}</p>
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.accounts.muse.session') }}</label>
+          <textarea v-model="museSessionInput" rows="5" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
+          <p class="input-hint">{{ t('admin.accounts.muse.sessionHint') }}</p>
         </div>
       </div>
 
@@ -4560,6 +4587,14 @@ function selectOpenCodeGoPlatform() {
   resetAdaptiveBaseUrls('opencode_go', openCodeAccountMode.value)
   openCodeGoProtocolRules.value = cloneOpenCodeGoProtocolRules(defaultOpenCodeProtocolRules(openCodeAccountMode.value))
 }
+const museSessionInput = ref('')
+
+function selectMetaPlatform() {
+  form.platform = 'meta'
+  form.type = 'muse'
+  accountCategory.value = 'apikey'
+}
+
 function selectTypeSafePlatform() {
   form.platform = 'typesafe'
   form.type = 'apikey'
@@ -5090,6 +5125,9 @@ const form = reactive({
 
 // Helper to check if current type needs OAuth flow
 const isOAuthFlow = computed(() => {
+  if (form.platform === 'meta') {
+    return false
+  }
   // Antigravity upstream 类型不需要 OAuth 流程
   if (form.platform === 'antigravity' && antigravityAccountType.value === 'upstream') {
     return false
@@ -6004,6 +6042,18 @@ const handleVertexServiceAccountDrop = async (event: DragEvent) => {
 }
 
 const handleSubmit = async () => {
+  if (form.platform === 'meta') {
+    if (!form.name.trim()) {
+      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
+      return
+    }
+    if (!museSessionInput.value.trim()) {
+      appStore.showError(t('admin.accounts.muse.sessionRequired'))
+      return
+    }
+    await createAccountAndFinish('meta', 'muse', { muse_session: museSessionInput.value.trim() })
+    return
+  }
   // For OAuth-based type, handle OAuth flow (goes to step 2)
   if (isOAuthFlow.value) {
     if (!isGrokSSOInputMethod.value && !form.name.trim()) {

@@ -528,3 +528,43 @@ func TestEvaluateAccountSchedulingThreshold_GrokUsesOnlyHeaderQuotaWindow(t *tes
 	require.NotNil(t, decision.Until)
 	require.True(t, headerUntil.Equal(*decision.Until))
 }
+
+func TestEvaluateAccountSchedulingThreshold_MetaWeeklyQuota(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 6, 3, 12, 0, 0, 0, time.UTC)
+	resetAt := now.Add(48 * time.Hour)
+	account := &Account{
+		Platform: PlatformMeta,
+		Type:     AccountTypeMuse,
+		Extra: map[string]any{
+			"muse_weekly_used_percent": 92.0,
+			"muse_weekly_reset_at":     resetAt.Format(time.RFC3339),
+		},
+	}
+
+	below := EvaluateAccountSchedulingThreshold(account, map[string]int{PlatformMeta: 95}, now)
+	require.False(t, below.ShouldPause)
+
+	paused := EvaluateAccountSchedulingThreshold(account, map[string]int{PlatformMeta: 90}, now)
+	require.True(t, paused.ShouldPause)
+	require.Equal(t, "weekly", paused.Window)
+	require.Equal(t, "muse", paused.Scope)
+	require.Equal(t, 92.0, paused.UsedPercent)
+	require.NotNil(t, paused.Until)
+	require.True(t, resetAt.Equal(*paused.Until))
+
+	disabled := EvaluateAccountSchedulingThreshold(account, map[string]int{PlatformMeta: 100}, now)
+	require.False(t, disabled.ShouldPause)
+
+	fromQuota := &Account{
+		Platform: PlatformMeta,
+		Extra: map[string]any{
+			"muse_quota":           map[string]any{"weekly_used_pct": 88.0},
+			"muse_weekly_reset_at": resetAt.Format(time.RFC3339),
+		},
+	}
+	nested := EvaluateAccountSchedulingThreshold(fromQuota, map[string]int{PlatformMeta: 80}, now)
+	require.True(t, nested.ShouldPause)
+	require.Equal(t, 88.0, nested.UsedPercent)
+}

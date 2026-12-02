@@ -329,6 +329,18 @@ export default {
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
+        command_code: 'Command Code',
+        cline: 'Cline',
+        meta: 'Meta',
+      },
+      muse: {
+        accountType: 'Muse',
+        accountTypeDesc: '用于图片和视频生成的 Cookie 会话',
+        session: 'Muse Cookie / 会话',
+        sessionHint: '粘贴浏览器扩展 JSON {cookies, expires}，或原始 Cookie 头。必须包含 hatch_sess。',
+        sessionRequired: '请粘贴 Muse Cookie 或会话',
+        quota: '每周额度',
+        status: '引擎状态',
       },
       cnProviders: {
         accountMode: {

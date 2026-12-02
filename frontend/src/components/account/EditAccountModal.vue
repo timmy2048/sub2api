@@ -39,6 +39,15 @@
         ></textarea>
         <p class="input-hint">{{ t('admin.accounts.notesHint') }}</p>
       </div>
+      <div v-if="account.platform === 'meta'" class="space-y-3">
+        <label class="input-label">{{ t('admin.accounts.muse.session') }}</label>
+        <textarea v-model="museSessionInput" rows="4" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
+        <p class="input-hint">{{ t('admin.accounts.muse.sessionHint') }}</p>
+        <p v-if="account.extra?.muse_note" class="text-xs text-gray-500">{{ account.extra.muse_note }}</p>
+        <p v-if="account.extra?.muse_weekly_used_percent != null" class="text-xs text-gray-500">
+          {{ t('admin.accounts.muse.quota') }}: {{ account.extra.muse_weekly_used_percent }}%
+        </p>
+      </div>
 
       <!-- API Key fields (only for apikey type) -->
       <div v-if="account.type === 'apikey'" class="space-y-4">
@@ -3408,6 +3417,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 
 import { adminAPI } from '@/api/admin'
+import { SCHEDULING_THRESHOLD_PLATFORMS } from '@/api/admin/settings'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import type {
   Account,
@@ -4134,6 +4144,7 @@ const antigravityWhitelistModels = ref<string[]>([])
 const antigravityModelMappings = ref<ModelMapping[]>([])
 const isSyncingAntigravityUpstream = ref(false)
 const tempUnschedEnabled = ref(false)
+const museSessionInput = ref('')
 const accountSchedulingThresholdOverrideEnabled = ref(false)
 const accountSchedulingThresholdOverrideValue = ref(100)
 const ACCOUNT_SCHEDULING_THRESHOLD_CREDENTIAL_KEY = 'account_scheduling_threshold'
@@ -5338,7 +5349,7 @@ const applyTempUnschedConfig = (credentials: Record<string, unknown>) => {
 
 
 function supportsAccountSchedulingThresholdOverridePlatform(platform: Account['platform'] | undefined) {
-  return platform === 'openai' || platform === 'anthropic' || platform === 'grok'
+  return SCHEDULING_THRESHOLD_PLATFORMS.includes(platform as (typeof SCHEDULING_THRESHOLD_PLATFORMS)[number])
 }
 
 function normalizeAccountSchedulingThresholdOverride(value: unknown): number | null {
@@ -5707,6 +5718,11 @@ const handleSubmit = async () => {
 	}
 
   const updatePayload: Record<string, unknown> = { ...form }
+  if (props.account.platform === 'meta' && museSessionInput.value.trim()) {
+    const credentials = { ...((updatePayload.credentials as Record<string, unknown>) || {}) }
+    credentials.muse_session = museSessionInput.value.trim()
+    updatePayload.credentials = credentials
+  }
   try {
     // 后端期望 proxy_id: 0 表示清除代理，而不是 null
     if (updatePayload.proxy_id === null) {

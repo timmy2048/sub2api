@@ -543,6 +543,16 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	}
 	// Never persist ephemeral SSO/password secrets after OAuth conversion.
 	input.Credentials = SanitizeStoredCredentials(input.Platform, input.Credentials)
+	if input.Platform == PlatformMeta {
+		if input.Type == "" {
+			input.Type = AccountTypeMuse
+		}
+		normalized, err := NormalizeMuseCredentials(input.Credentials)
+		if err != nil {
+			return nil, err
+		}
+		input.Credentials = normalized
+	}
 
 	account, err := buildAccountForCreate(input, accountExtra)
 	if err != nil {
@@ -558,6 +568,13 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	// 绑定分组
 	if len(groupIDs) > 0 {
 		if err := s.accountRepo.BindGroups(ctx, account.ID, groupIDs); err != nil {
+			return nil, err
+		}
+	}
+
+	if s.museSyncer != nil && isMuseAccount(account) {
+		if err := s.museSyncer.OnAccountCreated(ctx, account); err != nil {
+			_ = s.accountRepo.Delete(ctx, account.ID)
 			return nil, err
 		}
 	}
@@ -597,6 +614,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
+	before := cloneAccountSnapshot(account)
 	if account.Platform == PlatformTypeSafe && input.Type != "" && input.Type != AccountTypeAPIKey {
 		return nil, errors.New("typesafe accounts only support apikey credentials")
 	}
@@ -678,6 +696,13 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		// Strip SSO/password residue that must never sit next to OAuth tokens.
 		account.Credentials = SanitizeStoredCredentials(account.Platform, account.Credentials)
+		if account.Platform == PlatformMeta {
+			normalized, err := NormalizeMuseCredentials(account.Credentials)
+			if err != nil {
+				return nil, err
+			}
+			account.Credentials = normalized
+		}
 	}
 	// 放在 credentials 分支之外：只改账号类型（不带 credentials）的更新同样要拦，
 	// 否则 api_key 账号改成 OAuth 后会把带变量的覆写值留在 OAuth 账号上。
@@ -964,6 +989,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	updated, err := s.accountRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if s.museSyncer != nil && isMuseAccount(updated) {
+		if err := s.museSyncer.OnAccountUpdated(ctx, before, updated); err != nil {
+			return nil, err
+		}
 	}
 	return updated, nil
 }
@@ -1339,6 +1369,13 @@ func (s *adminServiceImpl) resolveBulkUpdateTargetIDs(ctx context.Context, filte
 }
 
 func (s *adminServiceImpl) DeleteAccount(ctx context.Context, id int64) error {
+	if s.museSyncer != nil {
+		if account, err := s.accountRepo.GetByID(ctx, id); err == nil && isMuseAccount(account) {
+			if err := s.museSyncer.OnAccountDeleted(ctx, account); err != nil {
+				return err
+			}
+		}
+	}
 	// 级联删除 spark 影子账号（先删影子，再删母账号）
 	shadows, err := s.accountRepo.ListShadowsByParent(ctx, id)
 	if err != nil {
@@ -1403,6 +1440,11 @@ func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, 
 	updated, err := s.accountRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if s.museSyncer != nil && isMuseAccount(updated) {
+		if err := s.museSyncer.OnAccountSchedulable(ctx, updated, schedulable); err != nil {
+			return nil, err
+		}
 	}
 	return updated, nil
 }

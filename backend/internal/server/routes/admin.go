@@ -571,6 +571,13 @@ func registerPromoCodeRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 }
 
 func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAuth middleware.StepUpAuthMiddleware) {
+	if h.Admin != nil && h.Admin.Muse != nil {
+		muse := admin.Group("/muse")
+		muse.GET("/settings", h.Admin.Muse.Get)
+		muse.PUT("/settings", h.Admin.Muse.Update)
+		muse.POST("/settings/test-engine", h.Admin.Muse.TestEngine)
+		muse.POST("/settings/test-storage", h.Admin.Muse.TestStorage)
+	}
 	adminSettings := admin.Group("/settings")
 	registerScopedAdminKeyRoutes(adminSettings, h, stepUpAuth)
 	{

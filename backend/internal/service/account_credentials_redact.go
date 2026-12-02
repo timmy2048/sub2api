@@ -12,6 +12,8 @@ var SensitiveCredentialKeys = []string{
 	// 云服务凭据
 	"aws_secret_access_key", "aws_session_token",
 	"service_account_json", "service_account", "private_key",
+	// Meta Muse session material. The 12-hex engine id is not a secret.
+	"cookies", "cookie_header", "muse_session", "hatch_sess",
 }
 
 var sensitiveCredentialKeySet = func() map[string]struct{} {

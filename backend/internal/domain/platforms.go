@@ -19,6 +19,8 @@ const (
 	PlatformGatewayGemini PlatformGateway = "gemini"
 	// PlatformGatewayAntigravity 由 Antigravity 网关处理。
 	PlatformGatewayAntigravity PlatformGateway = "antigravity"
+	// PlatformGatewayMedia 只服务图片/视频，不进入文本对话网关。
+	PlatformGatewayMedia PlatformGateway = "media"
 )
 
 // PlatformSpec 描述一个具体（非 composite）平台。
@@ -48,6 +50,7 @@ var platformList = []PlatformSpec{
 	{ID: PlatformTypeSafe, DisplayName: "TypeSafe / Jev", Gateway: PlatformGatewayAnthropic, LiteLLMProvider: "typesafe"},
 	{ID: PlatformCommandCode, DisplayName: "Command Code", Gateway: PlatformGatewayOpenAI},
 	{ID: PlatformCline, DisplayName: "Cline", Gateway: PlatformGatewayOpenAI},
+	{ID: PlatformMeta, DisplayName: "Meta", Gateway: PlatformGatewayMedia},
 }
 
 var platformIndex = func() map[string]int {

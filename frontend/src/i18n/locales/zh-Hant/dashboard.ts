@@ -464,6 +464,8 @@ export default {
     exportExcelSuccess: '使用資料匯出成功（Excel格式）',
     exportExcelFailed: '使用資料匯出失敗',
     imageUnit: '張',
+    videoUnit: '條',
+    notCharged: '未扣費',
     userAgent: 'User-Agent',
     ipGeo: {
       fetch: '獲取地區',
@@ -520,7 +522,11 @@ export default {
       zhipu: '智譜 GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      typesafe: 'TypeSafe / Jev',
+      command_code: 'Command Code',
+      cline: 'Cline',
+      meta: 'Meta'
     },
     // 檢查模式（監控條目的工作方式）
     checkMode: {

@@ -38,6 +38,8 @@ const (
 	// PlatformCline 是 Cline API（多模型聚合，OpenAI 兼容 Chat Completions；按量积分计费，
 	// 另有 ClinePass 订阅）。
 	PlatformCline     = "cline"
+	// PlatformMeta is Meta Muse image/video (headless engine is internal; SuJin AI owns the API).
+	PlatformMeta      = "meta"
 	PlatformComposite = "composite"
 )
 
@@ -68,6 +70,7 @@ const (
 	AccountTypeUpstream       = "upstream"        // 上游透传类型账号（通过 Base URL + API Key 连接上游）
 	AccountTypeBedrock        = "bedrock"         // AWS Bedrock 类型账号（通过 SigV4 签名或 API Key 连接 Bedrock，由 credentials.auth_mode 区分）
 	AccountTypeServiceAccount = "service_account" // Google Service Account 类型账号（用于 Vertex AI）
+	AccountTypeMuse           = "muse"            // Meta Muse cookie/session 账号（仅图片与视频）
 )
 
 // Redeem type constants
