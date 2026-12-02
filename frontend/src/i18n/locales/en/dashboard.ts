@@ -459,6 +459,8 @@ export default {
     exportExcelSuccess: 'Usage data exported successfully (Excel format)',
     exportExcelFailed: 'Failed to export usage data',
     imageUnit: ' images',
+    videoUnit: ' videos',
+    notCharged: 'not charged',
     userAgent: 'User-Agent',
     ipGeo: {
       fetch: 'Fetch region',
@@ -515,7 +517,11 @@ export default {
       zhipu: 'Zhipu GLM',
       deepseek: 'DeepSeek',
       minimax: 'MiniMax',
-      opencode_go: 'OpenCode'
+      opencode_go: 'OpenCode',
+      typesafe: 'TypeSafe / Jev',
+      command_code: 'Command Code',
+      cline: 'Cline',
+      meta: 'Meta'
     },
     // Check modes (how a monitor performs its checks)
     checkMode: {

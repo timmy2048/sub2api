@@ -567,6 +567,7 @@ func defaultAccountSchedulingThresholds() map[string]int {
 		PlatformOpenAI:    100,
 		PlatformAnthropic: 100,
 		PlatformGrok:      100,
+		PlatformMeta:      100,
 	}
 }
 

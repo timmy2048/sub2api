@@ -109,6 +109,7 @@ type Config struct {
 	Idempotency             IdempotencyConfig             `mapstructure:"idempotency"`
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
+	Muse                    MuseConfig                    `mapstructure:"muse"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
 
 	// Enforce only API-key spending windows in simple mode.
@@ -307,6 +308,21 @@ type BatchImageConfig struct {
 	VertexOutputRetentionHours   int    `mapstructure:"vertex_output_retention_hours"`
 	VertexBatchPredictionBaseURL string `mapstructure:"vertex_batch_prediction_base_url"`
 	VertexGCSBaseURL             string `mapstructure:"vertex_gcs_base_url"`
+}
+
+// MuseConfig is the internal Meta Muse engine and the Cloudflare R2 bucket that
+// serves generated media. UI settings override these values when present.
+type MuseConfig struct {
+	BaseURL            string `mapstructure:"base_url"`
+	APIKey             string `mapstructure:"api_key"`
+	R2Endpoint         string `mapstructure:"r2_endpoint"`
+	R2Region           string `mapstructure:"r2_region"`
+	R2Bucket           string `mapstructure:"r2_bucket"`
+	R2PublicBaseURL    string `mapstructure:"r2_public_base_url"`
+	R2AccessKeyID      string `mapstructure:"r2_access_key_id"`
+	R2SecretAccessKey  string `mapstructure:"r2_secret_access_key"`
+	R2RetentionHours   int    `mapstructure:"r2_retention_hours"`
+	R2ForcePathStyle   bool   `mapstructure:"r2_force_path_style"`
 }
 
 // ImageStorageConfig 配置异步图片任务结果上传的 S3 兼容对象存储。
@@ -2400,6 +2416,17 @@ func setDefaults() {
 	viper.SetDefault("image_storage.access_key_id", "")
 	viper.SetDefault("image_storage.secret_access_key", "")
 	viper.SetDefault("image_storage.public_base_url", "")
+
+	viper.SetDefault("muse.base_url", "http://127.0.0.1:18610")
+	viper.SetDefault("muse.api_key", "")
+	viper.SetDefault("muse.r2_endpoint", "")
+	viper.SetDefault("muse.r2_region", "auto")
+	viper.SetDefault("muse.r2_bucket", "")
+	viper.SetDefault("muse.r2_public_base_url", "")
+	viper.SetDefault("muse.r2_access_key_id", "")
+	viper.SetDefault("muse.r2_secret_access_key", "")
+	viper.SetDefault("muse.r2_retention_hours", 12)
+	viper.SetDefault("muse.r2_force_path_style", false)
 
 	// Ops (vNext)
 	viper.SetDefault("ops.enabled", true)

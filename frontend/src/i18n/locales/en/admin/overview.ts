@@ -1053,6 +1053,9 @@ export default {
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
+        command_code: 'Command Code',
+        cline: 'Cline',
+        meta: 'Meta',
         composite: 'Composite',
       },
       deleteConfirm:
@@ -1117,6 +1120,7 @@ export default {
         longContextHint: 'When checked, channel intervals or official preset tiers apply. Otherwise the first tier is used unless the account explicitly enables long-context billing.',
         add: 'Add model price'
       },
+      musePricingHint: 'For Meta Muse, set muse-image to Image billing (USD per image) and muse-video to Video billing (USD per video). Failed jobs are not charged.',
       voicePricing: {
         title: 'Grok Voice Pricing',
         description: 'Optional per-group prices for Voice realtime / TTS / STT (USD). Leave empty to leave unpriced.',

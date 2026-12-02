@@ -832,6 +832,40 @@ func ProvideSettingService(scopedKeys ScopedAdminKeyRepository, settingRepo Sett
 }
 
 // ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
+func ProvideMuseSettingsService(repo SettingRepository, encryptor SecretEncryptor, cfg *config.Config, factory MuseObjectStoreFactory) *MuseSettingsService {
+	fallback := config.MuseConfig{}
+	if cfg != nil {
+		fallback = cfg.Muse
+	}
+	return NewMuseSettingsService(repo, encryptor, fallback, factory)
+}
+
+func ProvideMuseAccountService(settings *MuseSettingsService, accounts AccountRepository, proxies ProxyRepository, rateLimits *RateLimitService, admin AdminService) *MuseAccountService {
+	svc := NewMuseAccountService(settings, accounts, proxies, rateLimits)
+	if setter, ok := admin.(interface{ SetMuseSyncer(MuseAccountSyncer) }); ok {
+		setter.SetMuseSyncer(svc)
+	}
+	svc.Start()
+	return svc
+}
+
+func ProvideMuseMediaService(
+	settings *MuseSettingsService,
+	accounts AccountRepository,
+	users UserRepository,
+	usage UsageLogRepository,
+	billing *BillingService,
+	resolver *ModelPricingResolver,
+	rateLimits *RateLimitService,
+	tasks MuseTaskStore,
+	concurrency *ConcurrencyService,
+) *MuseMediaService {
+	svc := NewMuseMediaService(settings, accounts, users, usage, billing, resolver, rateLimits, tasks, concurrency)
+	svc.Start()
+	return svc
+}
+
+// ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
 func ProvideBillingCacheService(
 	cache BillingCache,
 	userRepo UserRepository,
@@ -883,6 +917,9 @@ var ProviderSet = wire.NewSet(
 	NewDashboardService,
 	ProvidePricingService,
 	NewBillingService,
+	ProvideMuseSettingsService,
+	ProvideMuseAccountService,
+	ProvideMuseMediaService,
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	NewAdminService,

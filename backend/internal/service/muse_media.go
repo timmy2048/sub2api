@@ -1,0 +1,625 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"net"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	MuseTaskQueued     = "queued"
+	MuseTaskInProgress = "in_progress"
+	MuseTaskCompleted  = "completed"
+	MuseTaskFailed     = "failed"
+	MuseTaskExpired    = "expired"
+)
+
+// MuseMediaTask is a user-owned image or video job.
+type MuseMediaTask struct {
+	ID             string
+	UserID         int64
+	APIKeyID       int64
+	AccountID      int64
+	GroupID        *int64
+	Kind           string
+	Model          string
+	Prompt         string
+	Status         string
+	Progress       int
+	UpstreamTaskID string
+	R2Key          string
+	PublicURL      string
+	Bytes          int64
+	Error          string
+	PriceUSD       float64
+	Charged        bool
+	Refunded       bool
+	RequestID      string
+	ExpiresAt      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	CompletedAt    *time.Time
+}
+
+// MuseTaskStore persists media jobs for polling, delivery, and refunds.
+type MuseTaskStore interface {
+	Create(ctx context.Context, task *MuseMediaTask) error
+	Get(ctx context.Context, id string) (*MuseMediaTask, error)
+	Update(ctx context.Context, task *MuseMediaTask) error
+	MarkRefunded(ctx context.Context, id string) (bool, error)
+	ListPollable(ctx context.Context, limit int) ([]*MuseMediaTask, error)
+	ListExpired(ctx context.Context, now time.Time, limit int) ([]*MuseMediaTask, error)
+}
+
+// MuseMediaService runs image and video generation through the internal engine
+// and delivers finished files from SuJin AI's own storage.
+type MuseMediaService struct {
+	settings    *MuseSettingsService
+	accounts    AccountRepository
+	users       UserRepository
+	usage       UsageLogRepository
+	billing     *BillingService
+	resolver    *ModelPricingResolver
+	rateLimits  *RateLimitService
+	tasks       MuseTaskStore
+	concurrency *ConcurrencyService
+	now         func() time.Time
+}
+
+func (s *MuseMediaService) Start() {
+	if s == nil || s.tasks == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			tasks, err := s.tasks.ListPollable(ctx, 20)
+			if err == nil {
+				for _, task := range tasks {
+					_, _ = s.RefreshVideo(ctx, task)
+				}
+			}
+			_ = s.CleanupExpired(ctx)
+			cancel()
+		}
+	}()
+}
+
+func NewMuseMediaService(
+	settings *MuseSettingsService,
+	accounts AccountRepository,
+	users UserRepository,
+	usage UsageLogRepository,
+	billing *BillingService,
+	resolver *ModelPricingResolver,
+	rateLimits *RateLimitService,
+	tasks MuseTaskStore,
+	concurrency *ConcurrencyService,
+) *MuseMediaService {
+	return &MuseMediaService{
+		settings: settings, accounts: accounts, users: users, usage: usage,
+		billing: billing, resolver: resolver, rateLimits: rateLimits, tasks: tasks,
+		concurrency: concurrency, now: time.Now,
+	}
+}
+
+type MuseImageResult struct {
+	Created int64
+	URL     string
+	B64     string
+	Bytes   int
+}
+
+func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, body map[string]any, edit bool) (*MuseImageResult, error) {
+	model := museRequestModel(body, MuseModelImage)
+	prompt, _ := body["prompt"].(string)
+	format, _ := body["response_format"].(string)
+	if format == "" {
+		format = "url"
+	}
+	if apiKey != nil && apiKey.Group != nil && !apiKey.Group.AllowImageGeneration {
+		return nil, fmt.Errorf("image generation is disabled for this group")
+	}
+	account, release, err := s.pickAccount(ctx, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	price := s.quote(ctx, apiKey, model, "image")
+	requestID := newMuseID("req_")
+	if err := s.charge(ctx, apiKey, account, model, "image", price, requestID, 1, 0); err != nil {
+		return nil, err
+	}
+	client := s.settings.Client(ctx)
+	payload := map[string]any{
+		"prompt":          prompt,
+		"model":           model,
+		"response_format": "url",
+		"async":           false,
+	}
+	if size, _ := body["size"].(string); size != "" {
+		payload["size"] = size
+	}
+	if ratio, _ := body["aspect_ratio"].(string); ratio != "" {
+		payload["aspect_ratio"] = ratio
+	}
+	if images := museReferencePayload(body); len(images) > 0 {
+		payload["images"] = images
+	}
+	var upstream map[string]any
+	if edit {
+		upstream, err = client.EditImage(ctx, payload)
+	} else {
+		upstream, err = client.GenerateImage(ctx, payload)
+	}
+	if err != nil {
+		s.failAccount(ctx, account, err)
+		s.refund(ctx, apiKey, model, price, requestID, "image")
+		return nil, err
+	}
+	mediaURL, mediaName := firstMediaURL(upstream)
+	if mediaURL == "" {
+		s.refund(ctx, apiKey, model, price, requestID, "image")
+		return nil, fmt.Errorf("image generation returned no file")
+	}
+	data, contentType, err := client.DownloadMedia(ctx, mediaURL)
+	if err != nil {
+		s.refund(ctx, apiKey, model, price, requestID, "image")
+		return nil, err
+	}
+	_ = client.DeleteMedia(ctx, mediaName)
+	result := &MuseImageResult{Created: s.now().Unix(), Bytes: len(data)}
+	if format == "b64_json" {
+		result.B64 = base64.StdEncoding.EncodeToString(data)
+		return result, nil
+	}
+	_, publicURL, err := s.publish(ctx, "image", contentType, data, extFromName(mediaName, ".png"))
+	if err != nil {
+		s.refund(ctx, apiKey, model, price, requestID, "image")
+		return nil, err
+	}
+	result.URL = publicURL
+	return result, nil
+}
+
+func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body map[string]any) (*MuseMediaTask, error) {
+	model := museRequestModel(body, MuseModelVideo)
+	prompt, _ := body["prompt"].(string)
+	if strings.TrimSpace(prompt) == "" {
+		return nil, fmt.Errorf("prompt is required")
+	}
+	account, release, err := s.pickAccount(ctx, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	release()
+	price := s.quote(ctx, apiKey, model, "video")
+	task := &MuseMediaTask{
+		ID: newMuseID("vid_"), UserID: apiKey.UserID, APIKeyID: apiKey.ID, AccountID: account.ID,
+		Kind: "video", Model: model, Prompt: prompt, Status: MuseTaskQueued, RequestID: newMuseID("req_"),
+		PriceUSD: price, CreatedAt: s.now(), UpdatedAt: s.now(),
+	}
+	if apiKey.GroupID != nil {
+		task.GroupID = apiKey.GroupID
+	}
+	if err := s.charge(ctx, apiKey, account, model, "video", price, task.RequestID, 0, 1); err != nil {
+		return nil, err
+	}
+	task.Charged = price > 0
+	if s.tasks != nil {
+		if err := s.tasks.Create(ctx, task); err != nil {
+			s.refund(ctx, apiKey, model, price, task.RequestID, "video")
+			return nil, err
+		}
+	}
+	payload := map[string]any{"prompt": prompt, "model": model, "duration": museDuration(body)}
+	if size, _ := body["size"].(string); size != "" {
+		payload["size"] = size
+	}
+	if ratio, _ := body["aspect_ratio"].(string); ratio != "" {
+		payload["aspect_ratio"] = ratio
+	}
+	if images := museReferencePayload(body); len(images) > 0 {
+		payload["images"] = images
+	}
+	upstream, err := s.settings.Client(ctx).CreateVideo(ctx, payload)
+	if err != nil {
+		s.failAccount(ctx, account, err)
+		task.Status = MuseTaskFailed
+		task.Error = publicMediaMessage(err.Error())
+		task.UpdatedAt = s.now()
+		if s.tasks != nil {
+			_ = s.tasks.Update(ctx, task)
+		}
+		s.refundTask(ctx, apiKey, task)
+		return nil, err
+	}
+	task.UpstreamTaskID, _ = upstream["id"].(string)
+	if task.UpstreamTaskID == "" {
+		task.UpstreamTaskID, _ = upstream["task_id"].(string)
+	}
+	task.Status = MuseTaskQueued
+	task.UpdatedAt = s.now()
+	if s.tasks != nil {
+		_ = s.tasks.Update(ctx, task)
+	}
+	return task, nil
+}
+
+func (s *MuseMediaService) GetOwnedVideo(ctx context.Context, id string, userID, apiKeyID int64) (*MuseMediaTask, error) {
+	if s == nil || s.tasks == nil || !strings.HasPrefix(id, "vid_") {
+		return nil, fmt.Errorf("video not found")
+	}
+	task, err := s.tasks.Get(ctx, id)
+	if err != nil || task == nil || task.UserID != userID || task.APIKeyID != apiKeyID {
+		return nil, fmt.Errorf("video not found")
+	}
+	if task.ExpiresAt != nil && !task.ExpiresAt.After(s.now()) && task.Status == MuseTaskCompleted {
+		task.Status = MuseTaskExpired
+		return task, nil
+	}
+	return task, nil
+}
+
+func (s *MuseMediaService) RefreshVideo(ctx context.Context, task *MuseMediaTask) (*MuseMediaTask, error) {
+	if task == nil || task.Status == MuseTaskCompleted || task.Status == MuseTaskFailed || task.Status == MuseTaskExpired {
+		return task, nil
+	}
+	if task.UpstreamTaskID == "" || s.settings == nil {
+		return task, nil
+	}
+	upstream, err := s.settings.Client(ctx).GetVideo(ctx, task.UpstreamTaskID)
+	if err != nil {
+		return task, err
+	}
+	status, _ := upstream["status"].(string)
+	switch strings.ToLower(status) {
+	case "completed", "succeeded", "success", "done":
+		mediaURL, name := firstMediaURL(upstream)
+		data, contentType, err := s.settings.Client(ctx).DownloadMedia(ctx, mediaURL)
+		if err != nil {
+			return task, err
+		}
+		key, publicURL, err := s.publish(ctx, "video", contentType, data, extFromName(name, ".mp4"))
+		if err != nil {
+			return task, err
+		}
+		_ = s.settings.Client(ctx).DeleteMedia(ctx, name)
+		now := s.now()
+		retention := time.Duration(s.settings.Runtime(ctx).R2RetentionHours) * time.Hour
+		expires := now.Add(retention)
+		task.Status = MuseTaskCompleted
+		task.Progress = 100
+		task.R2Key = key
+		task.PublicURL = publicURL
+		task.Bytes = int64(len(data))
+		task.CompletedAt = &now
+		task.ExpiresAt = &expires
+		task.UpdatedAt = now
+	case "failed":
+		message, _ := upstream["error"].(string)
+		task.Status = MuseTaskFailed
+		task.Error = publicMediaMessage(message)
+		task.UpdatedAt = s.now()
+		s.refundTask(ctx, &APIKey{ID: task.APIKeyID, UserID: task.UserID, GroupID: task.GroupID}, task)
+	default:
+		if status == "processing" || status == "in_progress" {
+			task.Status = MuseTaskInProgress
+		}
+		task.UpdatedAt = s.now()
+	}
+	if s.tasks != nil {
+		_ = s.tasks.Update(ctx, task)
+	}
+	return task, nil
+}
+
+func (s *MuseMediaService) CleanupExpired(ctx context.Context) error {
+	if s == nil || s.tasks == nil {
+		return nil
+	}
+	tasks, err := s.tasks.ListExpired(ctx, s.now(), 100)
+	if err != nil {
+		return err
+	}
+	store, _ := s.settings.OpenStore(ctx)
+	for _, task := range tasks {
+		if store != nil && task.R2Key != "" {
+			_ = store.Delete(ctx, task.R2Key)
+		}
+		task.Status = MuseTaskExpired
+		task.PublicURL = ""
+		task.UpdatedAt = s.now()
+		_ = s.tasks.Update(ctx, task)
+	}
+	return nil
+}
+
+func (s *MuseMediaService) publish(ctx context.Context, kind, contentType string, data []byte, ext string) (string, string, error) {
+	store, err := s.settings.OpenStore(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	key := fmt.Sprintf("muse/%s/%s/%s%s", kind, s.now().UTC().Format("2006/01"), museRandomHex(16), ext)
+	publicURL, err := store.Put(ctx, key, contentType, data)
+	if err != nil {
+		return "", "", err
+	}
+	return key, publicURL, nil
+}
+
+func (s *MuseMediaService) pickAccount(ctx context.Context, apiKey *APIKey) (*Account, func(), error) {
+	if apiKey == nil || apiKey.Group == nil {
+		return nil, nil, fmt.Errorf("API key group is required")
+	}
+	var accounts []Account
+	var err error
+	if s.accounts == nil {
+		return nil, nil, fmt.Errorf("no media account is available")
+	}
+	if apiKey.GroupID != nil {
+		accounts, err = s.accounts.ListSchedulableByGroupIDAndPlatform(ctx, *apiKey.GroupID, PlatformMeta)
+	} else {
+		accounts, err = s.accounts.ListSchedulableByPlatform(ctx, PlatformMeta)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	now := s.now()
+	var chosen *Account
+	for i := range accounts {
+		account := &accounts[i]
+		if !isMuseAccount(account) || !account.IsSchedulable() {
+			continue
+		}
+		if s.rateLimits != nil && s.rateLimits.ApplyAccountSchedulingThreshold(ctx, account) {
+			continue
+		}
+		if chosen == nil || account.Priority < chosen.Priority {
+			chosen = account
+		}
+	}
+	if chosen == nil {
+		return nil, nil, fmt.Errorf("no media account is available")
+	}
+	release := func() {}
+	if s.concurrency != nil {
+		slot, err := s.concurrency.AcquireAccountSlot(ctx, chosen.ID, chosen.Concurrency)
+		if err != nil {
+			return nil, nil, err
+		}
+		if slot == nil || !slot.Acquired {
+			return nil, nil, fmt.Errorf("media account is busy")
+		}
+		release = slot.ReleaseFunc
+	}
+	_ = now
+	return chosen, release, nil
+}
+
+func (s *MuseMediaService) quote(ctx context.Context, apiKey *APIKey, model, kind string) float64 {
+	if s == nil || s.billing == nil || s.resolver == nil || apiKey == nil || apiKey.Group == nil {
+		return 0
+	}
+	resolved := s.resolver.Resolve(ctx, PricingInput{Model: model, GroupID: apiKey.GroupID, Group: apiKey.Group})
+	if resolved == nil || (resolved.Mode != BillingModeImage && resolved.Mode != BillingModeVideo && resolved.Mode != BillingModePerRequest) {
+		fallback := MuseModelImage
+		if kind == "video" {
+			fallback = MuseModelVideo
+		}
+		if fallback != model {
+			resolved = s.resolver.Resolve(ctx, PricingInput{Model: fallback, GroupID: apiKey.GroupID, Group: apiKey.Group})
+		}
+	}
+	if resolved == nil {
+		return 0
+	}
+	multiplier := apiKey.Group.RateMultiplier
+	if kind == "video" {
+		multiplier = resolveVideoRateMultiplier(apiKey, multiplier)
+	} else {
+		multiplier = resolveImageRateMultiplier(apiKey, multiplier)
+	}
+	cost, err := s.billing.CalculateCostUnified(CostInput{
+		Ctx: ctx, Model: model, GroupID: apiKey.GroupID, Group: apiKey.Group,
+		RequestCount: 1, RateMultiplier: multiplier, Resolver: s.resolver, Resolved: resolved,
+	})
+	if err != nil || cost == nil {
+		return 0
+	}
+	return cost.ActualCost
+}
+
+func (s *MuseMediaService) charge(ctx context.Context, apiKey *APIKey, account *Account, model, kind string, price float64, requestID string, images, videos int) error {
+	if price > 0 && s.users != nil {
+		user, err := s.users.GetByID(ctx, apiKey.UserID)
+		if err != nil {
+			return err
+		}
+		if user.Balance < price {
+			return fmt.Errorf("insufficient balance")
+		}
+		if err := s.users.DeductBalance(ctx, apiKey.UserID, price); err != nil {
+			return err
+		}
+	}
+	s.writeUsage(ctx, apiKey, account, model, kind, price, requestID, images, videos)
+	return nil
+}
+
+func (s *MuseMediaService) refund(ctx context.Context, apiKey *APIKey, model string, price float64, requestID, kind string) {
+	if price <= 0 || s.users == nil || apiKey == nil {
+		return
+	}
+	_, _ = s.users.AdjustBalance(ctx, apiKey.UserID, price)
+	s.writeUsage(ctx, apiKey, nil, model, kind, -price, requestID+":refund", 0, 0)
+}
+
+func (s *MuseMediaService) refundTask(ctx context.Context, apiKey *APIKey, task *MuseMediaTask) {
+	if task == nil || !task.Charged || task.Refunded || s.tasks == nil {
+		return
+	}
+	ok, err := s.tasks.MarkRefunded(ctx, task.ID)
+	if err != nil || !ok {
+		return
+	}
+	task.Refunded = true
+	s.refund(ctx, apiKey, task.Model, task.PriceUSD, task.RequestID, task.Kind)
+}
+
+func (s *MuseMediaService) writeUsage(ctx context.Context, apiKey *APIKey, account *Account, model, kind string, price float64, requestID string, images, videos int) {
+	if s == nil || s.usage == nil || apiKey == nil {
+		return
+	}
+	mode := string(BillingModeImage)
+	if kind == "video" {
+		mode = string(BillingModeVideo)
+	}
+	log := &UsageLog{
+		UserID: apiKey.UserID, APIKeyID: apiKey.ID, RequestID: requestID, Model: model,
+		GroupID: apiKey.GroupID, TotalCost: price, ActualCost: price, BillingType: BillingTypeBalance,
+		BillingMode: &mode, ImageCount: images, VideoCount: videos, CreatedAt: s.now(),
+	}
+	if account != nil {
+		log.AccountID = account.ID
+	}
+	_, _ = s.usage.Create(ctx, log)
+}
+
+func (s *MuseMediaService) failAccount(ctx context.Context, account *Account, err error) {
+	if s == nil || account == nil || err == nil {
+		return
+	}
+	status := 0
+	if api, ok := err.(*museAPIError); ok {
+		status = api.Status
+	}
+	syncer := &MuseAccountService{accounts: s.accounts, rateLimits: s.rateLimits}
+	syncer.applyFailure(ctx, account, status, err.Error())
+}
+
+func museRequestModel(body map[string]any, fallback string) string {
+	model, _ := body["model"].(string)
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return fallback
+	}
+	return model
+}
+
+func museDuration(body map[string]any) int {
+	switch value := body["duration"].(type) {
+	case float64:
+		if int(value) > 0 {
+			return int(value)
+		}
+	case int:
+		if value > 0 {
+			return value
+		}
+	}
+	return 10
+}
+
+func museReferencePayload(body map[string]any) []any {
+	var refs []any
+	if images, ok := body["images"].([]any); ok {
+		refs = append(refs, images...)
+	}
+	if image, ok := body["image"]; ok && image != nil {
+		refs = append(refs, image)
+	}
+	out := make([]any, 0, len(refs))
+	for _, ref := range refs {
+		switch typed := ref.(type) {
+		case string:
+			if converted := normalizeMuseReference(typed); converted != "" {
+				out = append(out, converted)
+			}
+		default:
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+func normalizeMuseReference(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.HasPrefix(raw, "data:") {
+		return raw
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+	host := parsed.Hostname()
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		return ""
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return ""
+	}
+	return raw
+}
+
+func firstMediaURL(payload map[string]any) (string, string) {
+	if payload == nil {
+		return "", ""
+	}
+	if url, _ := payload["url"].(string); url != "" {
+		return url, mediaName(url)
+	}
+	if data, ok := payload["data"].([]any); ok && len(data) > 0 {
+		if item, ok := data[0].(map[string]any); ok {
+			if url, _ := item["url"].(string); url != "" {
+				return url, mediaName(url)
+			}
+		}
+	}
+	if video, ok := payload["video"].(map[string]any); ok {
+		if url, _ := video["url"].(string); url != "" {
+			return url, mediaName(url)
+		}
+	}
+	return "", ""
+}
+
+func mediaName(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	name := parsed.Path
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	return name
+}
+
+func extFromName(name, fallback string) string {
+	if i := strings.LastIndex(name, "."); i >= 0 {
+		return name[i:]
+	}
+	return fallback
+}
+
+func newMuseID(prefix string) string {
+	return prefix + museRandomHex(16)
+}
+
+func museRandomHex(n int) string {
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		return hex.EncodeToString([]byte(time.Now().Format("150405.000000")))
+	}
+	return hex.EncodeToString(buf)
+}

@@ -980,6 +980,9 @@ export default {
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
+        command_code: 'Command Code',
+        cline: 'Cline',
+        meta: 'Meta',
         composite: 'Composite',
       },
       saving: '儲存中...',
@@ -1114,6 +1117,7 @@ export default {
         longContextHint: '勾選後按渠道區間或官方預設階梯計費；關閉後預設按第一檔，帳號顯式開啟時除外。',
         add: '新增模型價格'
       },
+      musePricingHint: 'Meta Muse 請把 muse-image 設為圖片計費（按張美元），muse-video 設為影片計費（按條美元）。失敗的生成不扣費。',
       voicePricing: {
         title: 'Grok Voice 定價',
         description: '分組級 Voice realtime / TTS / STT 單價（USD）。留空表示未配置。',

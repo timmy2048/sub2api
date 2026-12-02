@@ -1,0 +1,353 @@
+package service
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	MuseModelImage = "muse-image"
+	MuseModelVideo = "muse-video"
+
+	museExtraAccountID        = "muse_account_id"
+	museExtraOK               = "muse_ok"
+	museExtraNote             = "muse_note"
+	museExtraExpiresAt        = "muse_expires_at"
+	museExtraExpiresEstimated = "muse_expires_estimated"
+	museExtraQuota            = "muse_quota"
+	museExtraCookieCount      = "muse_cookie_count"
+	museExtraEssentialOK      = "muse_essential_ok"
+	museExtraLastKeepalive    = "muse_last_keepalive"
+	museExtraWeeklyUsed       = "muse_weekly_used_percent"
+	museExtraWeeklyResetAt    = "muse_weekly_reset_at"
+
+	museCredCookies      = "cookies"
+	museCredCookieHeader = "cookie_header"
+	museCredExpires      = "expires"
+	museCredSession      = "muse_session"
+	museCredAccountID    = "muse_account_id"
+)
+
+// MuseModelIDs is the public model list for a Meta Muse group.
+func MuseModelIDs() []string {
+	return []string{MuseModelImage, MuseModelVideo}
+}
+
+// MuseCookieImport is the normalized cookie payload forwarded to the engine.
+type MuseCookieImport struct {
+	Label         string
+	Cookies       map[string]string
+	CookieHeader  string
+	Expires       map[string]int64
+	EssentialMiss []string
+}
+
+// ParseMuseSession accepts the browser-extension JSON {cookies, expires}, a raw
+// Cookie header, or a JSON cookie map. Only hatch_sess is required.
+func ParseMuseSession(raw string) (MuseCookieImport, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return MuseCookieImport{}, fmt.Errorf("cookie session is empty")
+	}
+	var imported MuseCookieImport
+	if strings.HasPrefix(raw, "{") {
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			return MuseCookieImport{}, fmt.Errorf("cookie JSON is invalid")
+		}
+		imported = museImportFromObject(payload)
+	} else {
+		imported.Cookies = parseCookieHeader(raw)
+		imported.CookieHeader = raw
+	}
+	if len(imported.Cookies) == 0 && strings.TrimSpace(imported.CookieHeader) == "" {
+		return MuseCookieImport{}, fmt.Errorf("no cookies were parsed")
+	}
+	if _, ok := imported.Cookies["hatch_sess"]; !ok && !cookieHeaderHas(imported.CookieHeader, "hatch_sess") {
+		imported.EssentialMiss = []string{"hatch_sess"}
+	}
+	return imported, nil
+}
+
+func museImportFromObject(payload map[string]any) MuseCookieImport {
+	out := MuseCookieImport{Cookies: map[string]string{}, Expires: map[string]int64{}}
+	if label, ok := payload["label"].(string); ok {
+		out.Label = strings.TrimSpace(label)
+	}
+	if header, ok := payload["cookie_header"].(string); ok {
+		out.CookieHeader = strings.TrimSpace(header)
+		for name, value := range parseCookieHeader(header) {
+			out.Cookies[name] = value
+		}
+	}
+	if cookies, ok := payload["cookies"].(map[string]any); ok {
+		for name, value := range stringMap(cookies) {
+			out.Cookies[name] = value
+		}
+	} else if _, hasEnvelope := payload["cookies"]; !hasEnvelope && payload["cookie_header"] == nil && payload["expires"] == nil {
+		for name, value := range stringMap(payload) {
+			if name == "label" || name == "proxy" {
+				continue
+			}
+			out.Cookies[name] = value
+		}
+	}
+	if expires, ok := payload["expires"].(map[string]any); ok {
+		for name, value := range expires {
+			if unix, ok := unixSeconds(value); ok {
+				out.Expires[name] = unix
+			}
+		}
+	}
+	return out
+}
+
+func parseCookieHeader(raw string) map[string]string {
+	out := map[string]string{}
+	raw = strings.ReplaceAll(raw, "\r\n", "\n")
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ';' || r == '\n' })
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.HasPrefix(part, "#") {
+			continue
+		}
+		name, value, ok := strings.Cut(part, "=")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" {
+			continue
+		}
+		if _, exists := out[name]; exists {
+			continue
+		}
+		out[name] = strings.TrimSpace(value)
+	}
+	return out
+}
+
+func cookieHeaderHas(header, name string) bool {
+	_, ok := parseCookieHeader(header)[name]
+	return ok
+}
+
+func stringMap(in map[string]any) map[string]string {
+	out := map[string]string{}
+	for key, value := range in {
+		switch typed := value.(type) {
+		case string:
+			if strings.TrimSpace(typed) != "" {
+				out[key] = typed
+			}
+		}
+	}
+	return out
+}
+
+func unixSeconds(value any) (int64, bool) {
+	switch typed := value.(type) {
+	case float64:
+		if typed <= 0 {
+			return 0, false
+		}
+		return int64(typed), true
+	case int64:
+		return typed, typed > 0
+	case int:
+		return int64(typed), typed > 0
+	case json.Number:
+		parsed, err := typed.Int64()
+		return parsed, err == nil && parsed > 0
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+		return parsed, err == nil && parsed > 0
+	default:
+		return 0, false
+	}
+}
+
+// MuseProxy is the engine's per-account proxy object.
+type MuseProxy struct {
+	Server   string `json:"server"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// MuseProxyFromServiceProxy converts a SuJin AI proxy row. https is rejected.
+func MuseProxyFromServiceProxy(proxy *Proxy) (*MuseProxy, error) {
+	if proxy == nil {
+		return nil, nil
+	}
+	scheme := strings.ToLower(strings.TrimSpace(proxy.Protocol))
+	switch scheme {
+	case "http", "socks5", "socks5h":
+	case "socks":
+		scheme = "socks5"
+	default:
+		return nil, fmt.Errorf("proxy scheme %q is not supported", proxy.Protocol)
+	}
+	if proxy.Host == "" || proxy.Port <= 0 {
+		return nil, fmt.Errorf("proxy host and port are required")
+	}
+	return &MuseProxy{
+		Server:   scheme + "://" + net.JoinHostPort(proxy.Host, strconv.Itoa(proxy.Port)),
+		Username: proxy.Username,
+		Password: proxy.Password,
+	}, nil
+}
+
+// MuseProxyFromURL parses scheme://user:pass@host:port into the engine shape.
+func MuseProxyFromURL(raw string) (*MuseProxy, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, err
+	}
+	proxy := &Proxy{Protocol: parsed.Scheme, Host: parsed.Hostname()}
+	port := parsed.Port()
+	if port == "" {
+		switch strings.ToLower(parsed.Scheme) {
+		case "http":
+			port = "80"
+		default:
+			port = "1080"
+		}
+	}
+	proxy.Port, err = strconv.Atoi(port)
+	if err != nil {
+		return nil, err
+	}
+	if parsed.User != nil {
+		proxy.Username = parsed.User.Username()
+		proxy.Password, _ = parsed.User.Password()
+	}
+	return MuseProxyFromServiceProxy(proxy)
+}
+
+// MusePoolAction is the account-pool reaction SuJin AI owns because the engine
+// does not implement structured cooldowns.
+type MusePoolAction string
+
+const (
+	MusePoolNone       MusePoolAction = ""
+	MusePoolRateLimit  MusePoolAction = "rate_limit"
+	MusePoolQuotaSleep MusePoolAction = "quota_sleep"
+	MusePoolAuthError  MusePoolAction = "auth_error"
+	MusePoolGeoWarning MusePoolAction = "geo_warning"
+	MusePoolRefusal    MusePoolAction = "refusal"
+)
+
+// ClassifyMuseFailure maps an engine HTTP status and error text onto a pool action.
+func ClassifyMuseFailure(status int, message string) MusePoolAction {
+	text := strings.ToLower(message)
+	switch {
+	case strings.Contains(message, "账号额度不足") || strings.Contains(text, "quota") && strings.Contains(text, "exhaust"):
+		return MusePoolQuotaSleep
+	case status == 429 || strings.Contains(text, "rate limit") || strings.Contains(text, "too many") || strings.Contains(text, "queue is full"):
+		return MusePoolRateLimit
+	case status == 401 || strings.Contains(text, "museautherror") || strings.Contains(text, "cookie") && strings.Contains(text, "invalid") || strings.Contains(text, "会话") && strings.Contains(text, "无效"):
+		return MusePoolAuthError
+	case status == 403 || strings.Contains(message, "访问被拒绝") || strings.Contains(message, "国家/地区") || strings.Contains(text, "not supported") && strings.Contains(text, "region"):
+		return MusePoolGeoWarning
+	case strings.Contains(message, "不支持视频生成") || strings.Contains(text, "refus"):
+		return MusePoolRefusal
+	default:
+		return MusePoolNone
+	}
+}
+
+// MuseWeeklyResetTime turns a Settings label such as "Sep 30" into the next
+// reset instant. An unparseable label falls back to seven days from now so a
+// threshold pause always has an end.
+func MuseWeeklyResetTime(label string, now time.Time) time.Time {
+	now = now.UTC()
+	label = strings.TrimSpace(label)
+	if label != "" {
+		for _, layout := range []string{"Jan 2", "January 2", "Jan 2 2006", "2006-01-02"} {
+			parsed, err := time.Parse(layout, label)
+			if err != nil {
+				continue
+			}
+			year := now.Year()
+			reset := time.Date(year, parsed.Month(), parsed.Day(), 0, 0, 0, 0, time.UTC)
+			if !reset.After(now) {
+				reset = reset.AddDate(1, 0, 0)
+			}
+			return reset
+		}
+		if unix, err := strconv.ParseInt(label, 10, 64); err == nil && unix > now.Unix() {
+			return time.Unix(unix, 0).UTC()
+		}
+	}
+	return now.Add(7 * 24 * time.Hour)
+}
+
+// ApplyMuseQuotaSnapshot copies a quota object onto account extra keys the
+// scheduling-threshold evaluator reads.
+func ApplyMuseQuotaSnapshot(extra map[string]any, quota map[string]any, now time.Time) {
+	if extra == nil || quota == nil {
+		return
+	}
+	extra[museExtraQuota] = quota
+	if pct, ok := quota["weekly_used_pct"]; ok && pct != nil {
+		extra[museExtraWeeklyUsed] = pct
+	}
+	label, _ := quota["weekly_reset"].(string)
+	extra[museExtraWeeklyResetAt] = MuseWeeklyResetTime(label, now).Format(time.RFC3339)
+}
+
+// NormalizeMuseCredentials parses a pasted session into stored cookie fields.
+// An empty paste leaves the existing cookies in place.
+func NormalizeMuseCredentials(creds map[string]any) (map[string]any, error) {
+	if creds == nil {
+		return map[string]any{}, nil
+	}
+	raw, _ := creds[museCredSession].(string)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		delete(creds, museCredSession)
+		return creds, nil
+	}
+	imported, err := ParseMuseSession(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(imported.Cookies) > 0 {
+		creds[museCredCookies] = imported.Cookies
+	}
+	if imported.CookieHeader != "" {
+		creds[museCredCookieHeader] = imported.CookieHeader
+	}
+	if len(imported.Expires) > 0 {
+		expires := map[string]any{}
+		for name, unix := range imported.Expires {
+			expires[name] = unix
+		}
+		creds[museCredExpires] = expires
+	}
+	delete(creds, museCredSession)
+	return creds, nil
+}
+
+func museAccountID(account *Account) string {
+	if account == nil {
+		return ""
+	}
+	if account.Extra != nil {
+		if id, ok := account.Extra[museExtraAccountID].(string); ok && id != "" {
+			return id
+		}
+	}
+	if account.Credentials != nil {
+		if id, ok := account.Credentials[museCredAccountID].(string); ok {
+			return id
+		}
+	}
+	return ""
+}
+
+func isMuseAccount(account *Account) bool {
+	return account != nil && account.Platform == PlatformMeta && account.Type == AccountTypeMuse
+}

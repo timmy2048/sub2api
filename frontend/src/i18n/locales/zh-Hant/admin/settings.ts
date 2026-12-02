@@ -12,6 +12,26 @@ export default {
         email: '郵件設定',
         backup: '資料備份',
         payment: '支付設定',
+        muse: 'Meta Muse',
+      },
+      muse: {
+        title: 'Meta Muse',
+        description: '設定內部生圖/生影片引擎和 Cloudflare R2 媒體儲存。金鑰只保存在服務端，不會回顯明文。',
+        engineTitle: '引擎',
+        baseUrl: '引擎位址',
+        apiKey: '引擎金鑰',
+        storageTitle: 'Cloudflare R2',
+        endpoint: 'S3 Endpoint',
+        bucket: 'Bucket',
+        publicBaseUrl: '公開存取位址',
+        accessKeyId: 'Access Key ID',
+        secretAccessKey: 'Secret Access Key',
+        retentionHours: '保留小時數',
+        secretConfigured: '已設定，留空則保留目前值',
+        testConnection: '測試連線',
+        saved: '已儲存',
+        connectionOk: '連線成功',
+        connectionFailed: '連線失敗',
       },
       features: {
         channelMonitor: {
@@ -482,10 +502,10 @@ export default {
         allowUngroupedKey: '允許未分組 Key 排程',
         allowUngroupedKeyHint: '關閉後，未分配到任何分組的 API Key 將無法發起請求（返回 403）。建議保持關閉以確保所有 Key 都歸屬明確的分組。',
         accountSchedulingThresholdsTitle: '平臺帳號自動停調閾值',
-        accountSchedulingThresholdsDescription: '當帳號當前原生用量視窗（OpenAI Codex/Anthropic 會話，或 Grok 請求/Token 利用率）達到該百分比時，素槿會臨時將其移出排程，直到視窗重置。填 100 表示禁用。',
+        accountSchedulingThresholdsDescription: '當帳號用量視窗達到該百分比時，素槿會臨時將其移出排程，直到視窗重置。涵蓋 OpenAI、Anthropic、Grok、Coding Plan / 訂閱視窗，以及 Meta Muse 每週額度。填 100 表示禁用。',
         accountSchedulingThresholdsGlobalHint: '系統級預設值，作用於該平臺全部帳號。可在帳號編輯頁對單個帳號覆蓋。',
         accountSchedulingThresholdsDisabledHint: '100 表示禁用該平臺自動停調；1–99 表示達到該利用率後暫停排程。',
-        accountSchedulingThresholdsRangeHint: '整數 1–100（百分比）。僅 OpenAI / Anthropic / Grok。'
+        accountSchedulingThresholdsRangeHint: '整數 1–100（百分比），包含 Meta Muse 每週額度。'
       },
       upstreamBillingProbe: {
         title: '上游倍率自動探測',

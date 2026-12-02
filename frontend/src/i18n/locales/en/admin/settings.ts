@@ -12,6 +12,26 @@ export default {
         email: 'Email',
         backup: 'Backup',
         payment: 'Payment',
+        muse: 'Meta Muse',
+      },
+      muse: {
+        title: 'Meta Muse',
+        description: 'Configure the internal image and video engine and Cloudflare R2 media storage. Secrets stay on the server and are never shown again.',
+        engineTitle: 'Engine',
+        baseUrl: 'Engine base URL',
+        apiKey: 'Engine API key',
+        storageTitle: 'Cloudflare R2',
+        endpoint: 'S3 endpoint',
+        bucket: 'Bucket',
+        publicBaseUrl: 'Public base URL',
+        accessKeyId: 'Access key ID',
+        secretAccessKey: 'Secret access key',
+        retentionHours: 'Retention hours',
+        secretConfigured: 'Configured. Leave blank to keep the current value',
+        testConnection: 'Test connection',
+        saved: 'Saved',
+        connectionOk: 'Connection succeeded',
+        connectionFailed: 'Connection failed',
       },
       features: {
         channelMonitor: {
@@ -489,10 +509,10 @@ export default {
         allowUngroupedKey: 'Allow Ungrouped Key Scheduling',
         allowUngroupedKeyHint: 'When disabled, API Keys not assigned to any group cannot make requests (403 Forbidden). Keep disabled to ensure all Keys belong to a specific group.',
         accountSchedulingThresholdsTitle: 'Platform Account Auto-Pause Thresholds',
-        accountSchedulingThresholdsDescription: 'When an account\'s current native usage window (OpenAI Codex/Anthropic session, or Grok request/token utilization) reaches this percent, SuJin AI temporarily removes it from scheduling until the window resets. Use 100 to disable.',
+        accountSchedulingThresholdsDescription: 'When an account\'s usage window reaches this percent, SuJin AI temporarily removes it from scheduling until the window resets. This includes OpenAI, Anthropic, Grok, Coding Plan and subscription windows, and Meta Muse weekly quota. Use 100 to disable.',
         accountSchedulingThresholdsGlobalHint: 'System-wide default for every account on that platform. Individual accounts can still override this in the account editor.',
         accountSchedulingThresholdsDisabledHint: '100 disables platform auto-pause. Values 1–99 pause scheduling once utilization reaches that percent.',
-        accountSchedulingThresholdsRangeHint: 'Integer 1–100 (percent). OpenAI/Anthropic/Grok only.'
+        accountSchedulingThresholdsRangeHint: 'Integer 1–100 (percent), including Meta Muse weekly quota.'
       },
       upstreamBillingProbe: {
         title: 'Upstream Rate Auto Detection',

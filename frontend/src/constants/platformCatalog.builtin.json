@@ -278,6 +278,12 @@
           }
         ]
       }
+    },
+    {
+      "id": "meta",
+      "display_name": "Meta",
+      "gateway": "media",
+      "cn_provider": false
     }
   ],
   "composite_precedence": [
@@ -293,6 +299,7 @@
     "opencode_go",
     "typesafe",
     "command_code",
-    "cline"
+    "cline",
+    "meta"
   ]
 }

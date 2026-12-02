@@ -116,6 +116,18 @@ export default {
         minimax: 'MiniMax',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
+        command_code: 'Command Code',
+        cline: 'Cline',
+        meta: 'Meta',
+      },
+      muse: {
+        accountType: 'Muse',
+        accountTypeDesc: 'Cookie session for image and video generation',
+        session: 'Muse cookie / session',
+        sessionHint: 'Paste the browser extension JSON {cookies, expires} or a raw Cookie header. hatch_sess is required.',
+        sessionRequired: 'Paste a Muse cookie or session',
+        quota: 'Weekly quota',
+        status: 'Engine status',
       },
       cnProviders: {
         accountMode: {

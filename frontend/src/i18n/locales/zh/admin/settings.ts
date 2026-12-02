@@ -12,6 +12,26 @@ export default {
         email: '邮件设置',
         backup: '数据备份',
         payment: '支付设置',
+        muse: 'Meta Muse',
+      },
+      muse: {
+        title: 'Meta Muse',
+        description: '配置内部生图/生视频引擎和 Cloudflare R2 媒体存储。密钥只保存在服务端，不会回显明文。',
+        engineTitle: '引擎',
+        baseUrl: '引擎地址',
+        apiKey: '引擎密钥',
+        storageTitle: 'Cloudflare R2',
+        endpoint: 'S3 Endpoint',
+        bucket: 'Bucket',
+        publicBaseUrl: '公开访问地址',
+        accessKeyId: 'Access Key ID',
+        secretAccessKey: 'Secret Access Key',
+        retentionHours: '保留小时数',
+        secretConfigured: '已配置，留空则保留当前值',
+        testConnection: '测试连接',
+        saved: '已保存',
+        connectionOk: '连接成功',
+        connectionFailed: '连接失败',
       },
       features: {
         channelMonitor: {
@@ -482,10 +502,10 @@ export default {
         allowUngroupedKey: '允许未分组 Key 调度',
         allowUngroupedKeyHint: '关闭后，未分配到任何分组的 API Key 将无法发起请求（返回 403）。建议保持关闭以确保所有 Key 都归属明确的分组。',
         accountSchedulingThresholdsTitle: '平台账号自动停调阈值',
-        accountSchedulingThresholdsDescription: '当账号当前原生用量窗口（OpenAI Codex/Anthropic 会话，或 Grok 请求/Token 利用率）达到该百分比时，素槿会临时将其移出调度，直到窗口重置。填 100 表示禁用。',
+        accountSchedulingThresholdsDescription: '当账号用量窗口达到该百分比时，素槿会临时将其移出调度，直到窗口重置。涵盖 OpenAI、Anthropic、Grok、Coding Plan / 订阅窗口，以及 Meta Muse 每周额度。填 100 表示禁用。',
         accountSchedulingThresholdsGlobalHint: '系统级默认值，作用于该平台全部账号。可在账号编辑页对单个账号覆盖。',
         accountSchedulingThresholdsDisabledHint: '100 表示禁用该平台自动停调；1–99 表示达到该利用率后暂停调度。',
-        accountSchedulingThresholdsRangeHint: '整数 1–100（百分比）。仅 OpenAI / Anthropic / Grok。'
+        accountSchedulingThresholdsRangeHint: '整数 1–100（百分比），包含 Meta Muse 每周额度。'
       },
       upstreamBillingProbe: {
         title: '上游倍率自动探测',
