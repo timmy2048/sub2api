@@ -151,7 +151,7 @@ func ValidatePolicy(p Policy) error {
 			}
 		}
 		for _, kind := range r.AccountTypes {
-			if !slices.Contains([]string{"oauth", "setup-token", "apikey", "upstream", "bedrock", "service_account"}, kind) {
+			if !slices.Contains([]string{"oauth", "setup-token", "apikey", "upstream", "bedrock", "service_account", "muse"}, kind) {
 				return fmt.Errorf("无效的账户类型：%s", kind)
 			}
 		}

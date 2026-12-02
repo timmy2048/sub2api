@@ -124,7 +124,7 @@ watch(locale, () => {
   fullAccessConfirmed.value = false
   cancelFullAccess()
 })
-const accountTypes = ['oauth', 'setup-token', 'apikey', 'upstream', 'bedrock', 'service_account']
+const accountTypes = ['oauth', 'setup-token', 'apikey', 'upstream', 'bedrock', 'service_account', 'muse']
 const accountPermissions = computed(() => permissions.value.filter(p => p.scope === 'account'))
 const groupPermissions = computed(() => permissions.value.filter(p => p.scope === 'group'))
 const globalCategories = computed(() => {

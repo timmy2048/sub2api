@@ -51,21 +51,29 @@ type MuseCookieImport struct {
 	EssentialMiss []string
 }
 
-// ParseMuseSession accepts the browser-extension JSON {cookies, expires}, a raw
-// Cookie header, or a JSON cookie map. Only hatch_sess is required.
+// ParseMuseSession accepts the browser-extension JSON {cookies, expires}, a
+// Cookie-Editor JSON array of cookie objects, a raw Cookie header, or a JSON
+// cookie map. Only hatch_sess is required.
 func ParseMuseSession(raw string) (MuseCookieImport, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return MuseCookieImport{}, fmt.Errorf("cookie session is empty")
 	}
 	var imported MuseCookieImport
-	if strings.HasPrefix(raw, "{") {
+	switch {
+	case strings.HasPrefix(raw, "{"):
 		var payload map[string]any
 		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 			return MuseCookieImport{}, fmt.Errorf("cookie JSON is invalid")
 		}
 		imported = museImportFromObject(payload)
-	} else {
+	case strings.HasPrefix(raw, "["):
+		var items []map[string]any
+		if err := json.Unmarshal([]byte(raw), &items); err != nil {
+			return MuseCookieImport{}, fmt.Errorf("cookie JSON is invalid")
+		}
+		imported = museImportFromCookieEditor(items)
+	default:
 		imported.Cookies = parseCookieHeader(raw)
 		imported.CookieHeader = raw
 	}
@@ -109,6 +117,41 @@ func museImportFromObject(payload map[string]any) MuseCookieImport {
 		}
 	}
 	return out
+}
+
+// museImportFromCookieEditor reads a Cookie-Editor export:
+// [{"name":"hatch_sess","value":"...","expirationDate":1809095377.456}, ...].
+// Empty names are skipped. expirationDate wins; expires is used only when
+// expirationDate is absent. Both are unix seconds and must be > 0.
+func museImportFromCookieEditor(items []map[string]any) MuseCookieImport {
+	out := MuseCookieImport{Cookies: map[string]string{}, Expires: map[string]int64{}}
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		name, _ := item["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		value, _ := item["value"].(string)
+		out.Cookies[name] = value
+		if unix, ok := cookieEditorExpiry(item); ok {
+			out.Expires[name] = unix
+		}
+	}
+	return out
+}
+
+func cookieEditorExpiry(item map[string]any) (int64, bool) {
+	raw, ok := item["expirationDate"]
+	if !ok {
+		raw, ok = item["expires"]
+		if !ok {
+			return 0, false
+		}
+	}
+	return unixSeconds(raw)
 }
 
 func parseCookieHeader(raw string) map[string]string {

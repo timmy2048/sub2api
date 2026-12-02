@@ -123,7 +123,7 @@ func ToolCatalog() []ToolSpec {
 		catalogTool("admin_list_accounts", "List upstream account metadata, status and scheduling settings with pagination. Credentials are omitted.", "GET", "/admin/accounts", catalogPage(map[string]any{
 			"search": catalogText("Search account name", 100), "platform": catalogText("Platform identifier", 64),
 			"status": catalogEnum("Account status", "active", "inactive", "error", "rate_limited", "temp_unschedulable", "unschedulable"),
-			"type":   catalogEnum("Upstream authentication type", "oauth", "setup-token", "apikey", "upstream", "bedrock", "service_account"),
+			"type":   catalogEnum("Upstream authentication type", "oauth", "setup-token", "apikey", "upstream", "bedrock", "service_account", "muse"),
 			"group":  catalogID("Group ID"), "lite": catalogBool("Request a lightweight account list"),
 		}), nil),
 		catalogTool("admin_get_account", "Get one upstream account's metadata and runtime status. Credentials are omitted.", "GET", "/admin/accounts/:id", nil, nil),

@@ -89,6 +89,11 @@ func TestScopedAdminPolicyExplicitAllAndUngrouped(t *testing.T) {
 	require.False(t, p.AllowsAccount("accounts.read", Account{Type: "oauth"}))
 }
 
+func TestScopedAdminPolicyAcceptsMuseAccountType(t *testing.T) {
+	require.NoError(t, ValidatePolicy(Policy{Rules: []Rule{{AccountTypes: []string{"muse"}}}}))
+	require.Error(t, ValidatePolicy(Policy{Rules: []Rule{{AccountTypes: []string{"future_type"}}}}))
+}
+
 func TestScopedAdminPolicyValidationAndGlobalIsolation(t *testing.T) {
 	require.NoError(t, ValidatePolicy(Policy{}))
 	for _, p := range []Policy{
