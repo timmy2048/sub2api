@@ -357,6 +357,7 @@ const codexManifestContext = computed(() => {
 
 // Reset tabs when platform changes
 const defaultClientTab = computed(() => {
+  if (props.platform === 'meta') return 'muse-media'
   if (props.claudeCodeOnly) return 'claude'
   switch (props.platform) {
     case 'openai':
@@ -462,8 +463,53 @@ const SparkleIcon = {
   }
 }
 
+const MediaIcon = {
+  render() {
+    return h('svg', {
+      fill: 'none',
+      stroke: 'currentColor',
+      viewBox: '0 0 24 24',
+      'stroke-width': '1.5',
+      class: 'w-4 h-4'
+    }, [
+      h('path', {
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        d: 'm2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0 0 22.5 18.75V5.25A2.25 2.25 0 0 0 20.25 3H3.75A2.25 2.25 0 0 0 1.5 5.25v13.5A2.25 2.25 0 0 0 3.75 21ZM8.25 8.625a1.125 1.125 0 1 0 0-2.25 1.125 1.125 0 0 0 0 2.25Z'
+      })
+    ])
+  }
+}
+
+const PythonIcon = {
+  render() {
+    return h('svg', {
+      fill: 'none',
+      stroke: 'currentColor',
+      viewBox: '0 0 24 24',
+      'stroke-width': '1.5',
+      class: 'w-4 h-4'
+    }, [
+      h('path', {
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        d: 'M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5'
+      })
+    ])
+  }
+}
+
 const clientTabs = computed((): TabConfig[] => {
   if (!props.platform) return []
+  const imageVideoTab: TabConfig = {
+    id: 'muse-media',
+    label: t('keys.useKeyModal.cliTabs.imageVideo'),
+    icon: MediaIcon
+  }
+  // Meta Muse is an image/video API. Claude Code-only does not apply.
+  if (props.platform === 'meta') {
+    return [imageVideoTab]
+  }
   if (props.claudeCodeOnly) {
     return [{ id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon }]
   }
@@ -505,11 +551,17 @@ const clientTabs = computed((): TabConfig[] => {
       ]
     case 'deepseek':
     case 'minimax':
-    case 'composite':
       return [
         { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
         { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
+      ]
+    case 'composite':
+      return [
+        { id: 'claude', label: t('keys.useKeyModal.cliTabs.claudeCode'), icon: TerminalIcon },
+        { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
+        { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon },
+        imageVideoTab
       ]
     default:
       return [
@@ -533,6 +585,12 @@ const openaiTabs: TabConfig[] = [
   { id: 'windows', label: 'Windows', icon: WindowsIcon }
 ]
 
+const mediaTabs: TabConfig[] = [
+  { id: 'unix', label: 'cURL (macOS / Linux)', icon: AppleIcon },
+  { id: 'powershell', label: 'PowerShell (Windows)', icon: WindowsIcon },
+  { id: 'python', label: 'Python', icon: PythonIcon }
+]
+
 const showShellTabs = computed(() => activeClientTab.value !== 'opencode')
 
 const showCodexAuthMode = computed(() =>
@@ -542,6 +600,9 @@ const showCodexAuthMode = computed(() =>
 
 const currentTabs = computed(() => {
   if (!showShellTabs.value) return []
+  if (activeClientTab.value === 'muse-media') {
+    return mediaTabs
+  }
   if (activeClientTab.value === 'codex' || activeClientTab.value === 'codex-ws' || activeClientTab.value === 'grok') {
     return openaiTabs
   }
@@ -549,6 +610,9 @@ const currentTabs = computed(() => {
 })
 
 const platformDescription = computed(() => {
+  if (activeClientTab.value === 'muse-media') {
+    return t('keys.useKeyModal.muse.description')
+  }
   if (activeClientTab.value === 'codex' &&
     props.platform !== 'openai' &&
     props.platform !== 'grok' &&
@@ -595,6 +659,9 @@ const platformDescription = computed(() => {
 })
 
 const platformNote = computed(() => {
+  if (activeClientTab.value === 'muse-media') {
+    return t('keys.useKeyModal.muse.note')
+  }
   if (activeClientTab.value === 'codex' &&
     props.platform !== 'openai' &&
     props.platform !== 'grok' &&
@@ -775,6 +842,10 @@ const currentFiles = computed((): FileConfig[] => {
     }
   }
 
+  if (activeClientTab.value === 'muse-media') {
+    return generateMuseMediaFiles(apiBase, apiKey)
+  }
+
   switch (props.platform) {
     case 'typesafe':
       return [generateSystemOneCurl(baseRoot, apiKey)]
@@ -831,6 +902,143 @@ const currentFiles = computed((): FileConfig[] => {
       return generateAnthropicFiles(baseUrl, apiKey)
   }
 })
+
+function generateMuseMediaFiles(apiBase: string, apiKey: string): FileConfig[] {
+  const imageEndpoint = `${apiBase}/images/generations`
+  const videoEndpoint = `${apiBase}/videos`
+  const imageBody = `{
+  "model": "muse-image",
+  "prompt": "A quiet lakeside at sunrise",
+  "size": "1024x1024"
+}`
+  // The gateway field is duration, measured in seconds (1-10).
+  const videoBody = `{
+  "model": "muse-video",
+  "prompt": "A paper boat crossing a moonlit pond",
+  "duration": 5
+}`
+  let imageContent: string
+  let videoContent: string
+
+  if (activeTab.value === 'python') {
+    imageContent = `import requests
+
+base_url = "${apiBase}"
+headers = {
+    "Authorization": "Bearer ${apiKey}",
+    "Content-Type": "application/json",
+}
+
+response = requests.post(
+    f"{base_url}/images/generations",
+    headers=headers,
+    json={
+        "model": "muse-image",
+        "prompt": "A quiet lakeside at sunrise",
+        "size": "1024x1024",
+    },
+    timeout=120,
+)
+response.raise_for_status()
+print(response.json())`
+    videoContent = `import time
+import requests
+
+base_url = "${apiBase}"
+headers = {
+    "Authorization": "Bearer ${apiKey}",
+    "Content-Type": "application/json",
+}
+
+# duration is the length in seconds (1-10).
+created = requests.post(
+    f"{base_url}/videos",
+    headers=headers,
+    json={
+        "model": "muse-video",
+        "prompt": "A paper boat crossing a moonlit pond",
+        "duration": 5,
+    },
+    timeout=60,
+)
+created.raise_for_status()
+vid_id = created.json()["id"]
+
+while True:
+    video = requests.get(f"{base_url}/videos/{vid_id}", headers=headers, timeout=60)
+    video.raise_for_status()
+    body = video.json()
+    print(body["status"])
+    if body["status"] in {"completed", "failed", "expired"}:
+        break
+    time.sleep(3)
+
+# GET {base_url}/videos/{vid_id}/content downloads the MP4 directly.
+if body["status"] == "completed":
+    mp4 = requests.get(
+        f"{base_url}/videos/{vid_id}/content",
+        headers=headers,
+        timeout=120,
+    )
+    mp4.raise_for_status()
+    with open("muse-video.mp4", "wb") as video_file:
+        video_file.write(mp4.content)`
+  } else if (activeTab.value === 'powershell') {
+    imageContent = `$headers = @{ Authorization = "Bearer ${apiKey}" }
+$body = @'
+${imageBody}
+'@
+Invoke-RestMethod -Method Post -Uri "${imageEndpoint}" -Headers $headers -ContentType "application/json" -Body $body`
+    videoContent = `$headers = @{ Authorization = "Bearer ${apiKey}" }
+$body = @'
+${videoBody}
+'@
+# duration is the length in seconds (1-10).
+$created = Invoke-RestMethod -Method Post -Uri "${videoEndpoint}" -Headers $headers -ContentType "application/json" -Body $body
+$vidId = $created.id
+do {
+  Start-Sleep -Seconds 3
+  $video = Invoke-RestMethod -Method Get -Uri "${videoEndpoint}/$vidId" -Headers $headers
+  $video.status
+} while ($video.status -eq "queued" -or $video.status -eq "in_progress")
+# GET ${videoEndpoint}/$vidId/content downloads the MP4 directly.
+if ($video.status -eq "completed") {
+  Invoke-WebRequest -Method Get -Uri "${videoEndpoint}/$vidId/content" -Headers $headers -OutFile "muse-video.mp4"
+}`
+  } else {
+    imageContent = `curl -X POST "${imageEndpoint}" \\
+  -H "Authorization: Bearer ${apiKey}" \\
+  -H "Content-Type: application/json" \\
+  -d '${imageBody}'`
+    videoContent = `# duration is the length in seconds (1-10).
+curl -X POST "${videoEndpoint}" \\
+  -H "Authorization: Bearer ${apiKey}" \\
+  -H "Content-Type: application/json" \\
+  -d '${videoBody}'
+
+# Poll until status is completed. Replace <vid_id> with the id from the create response.
+curl "${videoEndpoint}/<vid_id>" \\
+  -H "Authorization: Bearer ${apiKey}"
+
+# Direct MP4 download once status is completed:
+# curl -L "${videoEndpoint}/<vid_id>/content" \\
+#   -H "Authorization: Bearer ${apiKey}" \\
+#   -o muse-video.mp4`
+  }
+
+  return [
+    {
+      path: t('keys.useKeyModal.muse.imageTitle'),
+      hint: t('keys.useKeyModal.muse.imageHint'),
+      content: imageContent
+    },
+    {
+      path: t('keys.useKeyModal.muse.videoTitle'),
+      hint: t('keys.useKeyModal.muse.videoHint'),
+      content: videoContent
+    }
+  ]
+}
 
 function generateSystemOneCurl(baseUrl: string, apiKey: string): FileConfig {
   const endpoint = `${baseUrl}/v1/systemone`

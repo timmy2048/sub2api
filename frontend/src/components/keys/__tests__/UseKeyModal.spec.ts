@@ -1150,4 +1150,124 @@ describe('UseKeyModal', () => {
       }
     }
   )
+
+  function mountUseKeyModal(platform: string, baseUrl = 'https://sujinai.com') {
+    return mount(UseKeyModal, {
+      props: {
+        show: true,
+        apiKey: 'sk-muse-test',
+        baseUrl,
+        platform
+      },
+      global: {
+        stubs: {
+          BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' },
+          Icon: { template: '<span />' }
+        }
+      }
+    })
+  }
+
+  async function openImageVideoTab(wrapper: ReturnType<typeof mountUseKeyModal>) {
+    const tab = wrapper.find('nav[aria-label="Client"]').findAll('button').find((button) =>
+      button.text().includes('keys.useKeyModal.cliTabs.imageVideo')
+    )
+    expect(tab).toBeDefined()
+    await tab!.trigger('click')
+    await nextTick()
+  }
+
+  function codeText(wrapper: ReturnType<typeof mountUseKeyModal>) {
+    return wrapper.findAll('pre code').map((code) => code.text()).join('\n')
+  }
+
+  it('shows Image & Video API snippets for Meta groups', async () => {
+    const wrapper = mountUseKeyModal('meta', 'https://sujinai.com/v1/')
+    const clientTabs = wrapper.find('nav[aria-label="Client"]').text()
+
+    expect(clientTabs).toContain('keys.useKeyModal.cliTabs.imageVideo')
+    expect(clientTabs).not.toContain('keys.useKeyModal.cliTabs.claudeCode')
+    expect(clientTabs).not.toContain('keys.useKeyModal.cliTabs.codexCli')
+    expect(clientTabs).not.toContain('keys.useKeyModal.cliTabs.opencode')
+    expect(wrapper.text()).toContain('keys.useKeyModal.muse.description')
+    expect(wrapper.text()).toContain('keys.useKeyModal.muse.note')
+    expect(wrapper.text()).toContain('keys.useKeyModal.muse.imageHint')
+    expect(wrapper.text()).toContain('keys.useKeyModal.muse.videoHint')
+
+    const curl = codeText(wrapper)
+    expect(curl).toContain('muse-image')
+    expect(curl).toContain('muse-video')
+    expect(curl).toContain('sk-muse-test')
+    expect(curl).toContain('https://sujinai.com/v1/images/generations')
+    expect(curl).toContain('https://sujinai.com/v1/videos')
+    expect(curl).not.toContain('https://sujinai.com/v1/v1/')
+    expect(curl).toContain('"size": "1024x1024"')
+    expect(curl).toContain('"duration": 5')
+    expect(curl).toContain('https://sujinai.com/v1/videos/<vid_id>')
+    expect(curl).toContain('https://sujinai.com/v1/videos/<vid_id>/content')
+
+    const powershell = wrapper.findAll('button').find((button) => button.text().trim() === 'PowerShell (Windows)')
+    expect(powershell).toBeDefined()
+    await powershell!.trigger('click')
+    await nextTick()
+    const powershellCode = codeText(wrapper)
+    expect(powershellCode).toContain('Invoke-RestMethod -Method Post -Uri "https://sujinai.com/v1/images/generations"')
+    expect(powershellCode).toContain('Bearer sk-muse-test')
+    expect(powershellCode).toContain('"model": "muse-video"')
+    expect(powershellCode).toContain('https://sujinai.com/v1/videos/$vidId/content')
+
+    const python = wrapper.findAll('button').find((button) => button.text().trim() === 'Python')
+    expect(python).toBeDefined()
+    await python!.trigger('click')
+    await nextTick()
+    const pythonCode = codeText(wrapper)
+    expect(pythonCode).toContain('import requests')
+    expect(pythonCode).toContain('base_url = "https://sujinai.com/v1"')
+    expect(pythonCode).toContain('"Authorization": "Bearer sk-muse-test"')
+    expect(pythonCode).toContain('"model": "muse-image"')
+    expect(pythonCode).toContain('"model": "muse-video"')
+    expect(pythonCode).toContain('f"{base_url}/videos/{vid_id}"')
+    expect(pythonCode).toContain('f"{base_url}/videos/{vid_id}/content"')
+  })
+
+  it('adds the Image & Video API tab beside Composite clients', async () => {
+    const wrapper = mountUseKeyModal('composite', 'https://example.com/v1')
+    const clientNav = wrapper.find('nav[aria-label="Client"]')
+    const labels = clientNav.findAll('button').map((button) => button.text().trim())
+
+    expect(labels).toEqual([
+      'keys.useKeyModal.cliTabs.claudeCode',
+      'keys.useKeyModal.cliTabs.codexCli',
+      'keys.useKeyModal.cliTabs.opencode',
+      'keys.useKeyModal.cliTabs.imageVideo'
+    ])
+    expect(codeText(wrapper)).toContain('ANTHROPIC_BASE_URL')
+    expect(codeText(wrapper)).not.toContain('muse-image')
+
+    await openImageVideoTab(wrapper)
+
+    const code = codeText(wrapper)
+    expect(code).toContain('muse-image')
+    expect(code).toContain('muse-video')
+    expect(code).toContain('sk-muse-test')
+    expect(code).toContain('https://example.com/v1/images/generations')
+    expect(code).toContain('https://example.com/v1/videos')
+    expect(code).not.toContain('https://example.com/v1/v1/')
+    expect(code).toContain('"size": "1024x1024"')
+    expect(code).toContain('"duration": 5')
+    expect(wrapper.text()).toContain('keys.useKeyModal.muse.note')
+    expect(wrapper.find('[data-testid="codex-model-catalog"]').exists()).toBe(false)
+  })
+
+  it.each(['anthropic', 'openai'] as const)(
+    'does not show the Image & Video API tab for %s groups',
+    (platform) => {
+      const wrapper = mountUseKeyModal(platform, 'https://example.com/v1')
+      const clientTabs = wrapper.find('nav[aria-label="Client"]').text()
+
+      expect(clientTabs).not.toContain('keys.useKeyModal.cliTabs.imageVideo')
+      expect(codeText(wrapper)).not.toContain('muse-image')
+      expect(codeText(wrapper)).not.toContain('muse-video')
+    }
+  )
 })
