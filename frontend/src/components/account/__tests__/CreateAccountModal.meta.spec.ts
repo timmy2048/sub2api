@@ -133,7 +133,11 @@ describe('CreateAccountModal Meta Muse', () => {
 
     const session = wrapper.get('[data-testid="muse-session-input"]')
     expect(session.attributes('placeholder')).toContain('{cookies, expires}')
+    expect(session.attributes('placeholder')).toContain('Cookie-Editor')
     expect(session.attributes('placeholder')).toContain('hatch_sess')
+    const cookieEditor = '[{"name":"hatch_sess","value":"abc","expirationDate":1809095377.456}]'
+    await session.setValue(cookieEditor)
+    expect((session.element as HTMLTextAreaElement).value).toBe(cookieEditor)
     expect(wrapper.text()).toContain('Muse Cookie / 会话')
     expect(wrapper.findComponent(ProxySelector).exists()).toBe(true)
     expect(wrapper.text()).toContain('代理')
@@ -187,6 +191,10 @@ describe('EditAccountModal Meta Muse', () => {
     expect(wrapper.find('[data-testid="account-dialog"]').exists()).toBe(true)
     const session = wrapper.get('[data-testid="muse-session-input"]')
     expect(session.attributes('placeholder')).toContain('{cookies, expires}')
+    expect(session.attributes('placeholder')).toContain('Cookie-Editor')
+    const cookieEditor = '[{"name":"hatch_sess","value":"abc"}]'
+    await session.setValue(cookieEditor)
+    expect((session.element as HTMLTextAreaElement).value).toBe(cookieEditor)
     expect(wrapper.text()).toContain('每周额度')
     expect(wrapper.findComponent(ProxySelector).exists()).toBe(true)
   })
