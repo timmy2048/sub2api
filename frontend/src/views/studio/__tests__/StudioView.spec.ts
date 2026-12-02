@@ -74,3 +74,57 @@ describe('StudioView draft', () => {
     expect(JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}').prompt).toBe('keep this draft')
   })
 })
+
+describe('StudioView template filtering', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+  })
+
+  function filterButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-filters button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing filter button ${key}`)
+    return found
+  }
+
+  it('shows only image templates in image mode and marks the mode selected', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="studio-mode-image"]').classes()).toContain('is-selected')
+    expect(wrapper.get('[data-testid="studio-mode-video"]').classes()).not.toContain('is-selected')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(5)
+    expect(wrapper.text()).toContain('Minimalist Sneaker Hero Shot')
+    expect(wrapper.text()).not.toContain('Luxury Perfume Studio Spin')
+  })
+
+  it('shows only video templates after switching to video mode', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    expect(wrapper.get('[data-testid="studio-mode-video"]').classes()).toContain('is-selected')
+    expect(wrapper.get('[data-testid="studio-mode-image"]').classes()).not.toContain('is-selected')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(7)
+    expect(wrapper.text()).toContain('Luxury Perfume Studio Spin')
+    expect(wrapper.text()).not.toContain('Minimalist Sneaker Hero Shot')
+  })
+
+  it('resets the category filter when the new mode has no templates in it', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await filterButton(wrapper, 'studio.categories.portrait').trigger('click')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(2)
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(7)
+    expect(filterButton(wrapper, 'studio.categories.all').classes()).toContain('is-selected')
+  })
+
+  it('marks the selected aspect ratio', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const ratios = wrapper.findAll('.studio-ratios button')
+    expect(ratios[0].classes()).toContain('is-selected')
+    await ratios[1].trigger('click')
+    expect(ratios[1].classes()).toContain('is-selected')
+    expect(ratios[0].classes()).not.toContain('is-selected')
+  })
+})

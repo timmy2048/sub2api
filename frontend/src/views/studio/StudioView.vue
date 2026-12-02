@@ -263,7 +263,10 @@ const videoRatios = ['16:9', '9:16', '1:1']
 const ratios = computed(() => (draft.mode === 'video' ? videoRatios : imageRatios))
 const maxDuration = computed(() => Math.min(10, Math.max(1, config.value.max_video_duration || 10)))
 const templates = loadStudioTemplates()
-const visibleTemplates = computed(() => category.value === 'all' ? templates : templates.filter((item) => item.category === category.value))
+const visibleTemplates = computed(() => {
+  const byKind = templates.filter((item) => item.kind === draft.mode)
+  return category.value === 'all' ? byKind : byKind.filter((item) => item.category === category.value)
+})
 const localeCode = computed(() => String(locale.value || 'en'))
 const busy = computed(() => submitting.value || polling.value)
 const referencePreview = computed(() => objectUrl.value || referenceUrl.value)
@@ -280,6 +283,9 @@ watch(draft, (value) => saveStudioDraft(value), { deep: true })
 watch(() => draft.mode, (mode) => {
   if (!ratios.value.includes(draft.aspectRatio)) {
     draft.aspectRatio = mode === 'video' ? '16:9' : '1:1'
+  }
+  if (category.value !== 'all' && !templates.some((item) => item.kind === mode && item.category === category.value)) {
+    category.value = 'all'
   }
 })
 
@@ -682,6 +688,44 @@ async function regenerate() {
 :global(.dark) .is-selected {
   border-color: #f4f4f5;
   background: rgba(255, 255, 255, 0.06);
+}
+
+/* Selected option buttons (mode, aspect ratio, category, tabs): the plain
+ * `.is-selected` rule above loses to the shared button border, so the
+ * selected state was invisible. Use a high-specificity selector and an
+ * unmistakable solid fill, mirroring `.studio-generate`. */
+.studio-mode button.is-selected,
+.studio-ratios button.is-selected,
+.studio-filters button.is-selected,
+.studio-tabs button.is-selected {
+  border-color: #18181b;
+  background: #18181b;
+  color: #fafafa;
+}
+
+.studio-mode button.is-selected small {
+  color: rgba(250, 250, 250, 0.72);
+}
+
+.studio-ratios button.is-selected .studio-ratio-shape {
+  background: rgba(250, 250, 250, 0.85);
+}
+
+:global(.dark) .studio-mode button.is-selected,
+:global(.dark) .studio-ratios button.is-selected,
+:global(.dark) .studio-filters button.is-selected,
+:global(.dark) .studio-tabs button.is-selected {
+  border-color: #f4f4f5;
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+:global(.dark) .studio-mode button.is-selected small {
+  color: rgba(24, 24, 27, 0.68);
+}
+
+:global(.dark) .studio-ratios button.is-selected .studio-ratio-shape {
+  background: rgba(24, 24, 27, 0.75);
 }
 
 .studio-field,
