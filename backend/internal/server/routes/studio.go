@@ -1,0 +1,40 @@
+package routes
+
+import (
+	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
+	"github.com/Wei-Shaw/sub2api/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// RegisterStudioRoutes registers the Creation Center.
+// Config is public. Image, video, and history routes require a user session
+// and do not accept an API key.
+func RegisterStudioRoutes(
+	v1 *gin.RouterGroup,
+	h *handler.Handlers,
+	jwtAuth middleware.JWTAuthMiddleware,
+	settingService *service.SettingService,
+	panelRateLimiter *middleware.PanelRateLimiter,
+) {
+	if h == nil || h.Studio == nil {
+		return
+	}
+	public := v1.Group("/studio")
+	public.Use(panelRateLimiter.PublicIP())
+	{
+		public.GET("/config", h.Studio.Config)
+	}
+
+	authenticated := v1.Group("/studio")
+	authenticated.Use(gin.HandlerFunc(jwtAuth))
+	authenticated.Use(middleware.BackendModeUserGuard(settingService))
+	authenticated.Use(panelRateLimiter.Global())
+	{
+		authenticated.POST("/images", h.Studio.Images)
+		authenticated.POST("/videos", h.Studio.Videos)
+		authenticated.GET("/videos/:id", h.Studio.Video)
+		authenticated.GET("/creations", h.Studio.Creations)
+	}
+}

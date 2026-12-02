@@ -164,6 +164,8 @@ export default {
   // Navigation
   nav: {
     dashboard: '儀表板',
+    creationCenter: '創作中心',
+    new: '新',
     announcements: '公告',
     apiKeys: 'API 金鑰',
     batchImage: '批次生圖',

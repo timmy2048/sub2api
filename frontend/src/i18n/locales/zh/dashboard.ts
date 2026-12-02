@@ -194,6 +194,7 @@ export default {
       muse: {
         description: '使用 Meta Muse 生成图片和视频。以下是可直接复制运行的文生图和文生视频示例。',
         note: '视频时长支持 1–10 秒。生成的媒体链接在 12 小时后失效。失败的生成会自动退款。',
+        studioLink: '不想写代码？打开创作中心。',
         imageTitle: '文生图 (muse-image)',
         imageHint: '也支持 POST /v1/images/edits，用于图生图和图片编辑。',
         videoTitle: '文生视频 (muse-video)',

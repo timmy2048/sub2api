@@ -152,6 +152,12 @@ func readMuseBody(c *gin.Context) (map[string]any, error) {
 			"model":  c.PostForm("model"),
 			"size":   c.PostForm("size"),
 		}
+		if ratio := strings.TrimSpace(c.PostForm("aspect_ratio")); ratio != "" {
+			body["aspect_ratio"] = ratio
+		}
+		if ref := strings.TrimSpace(c.PostForm("reference_image_url")); ref != "" {
+			body["reference_image_url"] = ref
+		}
 		if duration := strings.TrimSpace(c.PostForm("duration")); duration != "" {
 			body["duration"] = duration
 		}

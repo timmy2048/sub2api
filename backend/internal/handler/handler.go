@@ -71,6 +71,7 @@ type Handlers struct {
 	AsyncImage       *AsyncImageHandler
 	BatchImage       *BatchImageHandler
 	Muse             *MuseGatewayHandler
+	Studio           *StudioHandler
 }
 
 // BuildInfo contains build-time information
