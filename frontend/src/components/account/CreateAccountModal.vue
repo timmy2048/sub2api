@@ -302,7 +302,7 @@
         </div>
         <div>
           <label class="input-label">{{ t('admin.accounts.muse.session') }}</label>
-          <textarea v-model="museSessionInput" rows="5" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
+          <textarea v-model="museSessionInput" rows="5" data-testid="muse-session-input" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
           <p class="input-hint">{{ t('admin.accounts.muse.sessionHint') }}</p>
         </div>
       </div>
@@ -1541,7 +1541,7 @@
       </div>
 
       <!-- API Key input (only for apikey type, excluding Antigravity which has its own fields) -->
-      <div v-if="form.type === 'apikey' && form.platform !== 'antigravity'" class="space-y-4">
+      <div v-if="form.type === 'apikey' && form.platform !== 'antigravity' && form.platform !== 'meta'" class="space-y-4">
         <div v-if="!isMultiProtocolPlatform || apiProtocol !== 'adaptive'">
           <label class="input-label">{{ t('admin.accounts.baseUrl') }}</label>
           <input
@@ -5202,6 +5202,12 @@ watch(
 watch(
   [accountCategory, addMethod, antigravityAccountType, () => form.platform],
   ([category, method, agType]) => {
+    // Muse is a cookie session. Leaving this to the apikey branch below mounts
+    // the API-key form and rewrites the account type the submit path expects.
+    if (form.platform === 'meta') {
+      form.type = 'muse'
+      return
+    }
     // Antigravity upstream 类型（实际创建为 apikey）
     if (form.platform === 'antigravity' && agType === 'upstream') {
       form.type = 'apikey'

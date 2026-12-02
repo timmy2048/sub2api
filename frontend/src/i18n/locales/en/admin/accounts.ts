@@ -124,7 +124,7 @@ export default {
         accountType: 'Muse',
         accountTypeDesc: 'Cookie session for image and video generation',
         session: 'Muse cookie / session',
-        sessionHint: 'Paste the browser extension JSON {cookies, expires} or a raw Cookie header. hatch_sess is required.',
+        sessionHint: "Paste the browser extension JSON {'{'}cookies, expires{'}'} or a raw Cookie header. hatch_sess is required.",
         sessionRequired: 'Paste a Muse cookie or session',
         quota: 'Weekly quota',
         status: 'Engine status',

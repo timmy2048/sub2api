@@ -337,7 +337,7 @@ export default {
         accountType: 'Muse',
         accountTypeDesc: '用於圖片和影片生成的 Cookie 工作階段',
         session: 'Muse Cookie / 工作階段',
-        sessionHint: '貼上瀏覽器擴充 JSON {cookies, expires}，或原始 Cookie 標頭。必須包含 hatch_sess。',
+        sessionHint: "貼上瀏覽器擴充 JSON {'{'}cookies, expires{'}'}，或原始 Cookie 標頭。必須包含 hatch_sess。",
         sessionRequired: '請貼上 Muse Cookie 或工作階段',
         quota: '每週額度',
         status: '引擎狀態',

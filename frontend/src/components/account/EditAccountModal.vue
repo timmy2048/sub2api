@@ -41,7 +41,7 @@
       </div>
       <div v-if="account.platform === 'meta'" class="space-y-3">
         <label class="input-label">{{ t('admin.accounts.muse.session') }}</label>
-        <textarea v-model="museSessionInput" rows="4" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
+        <textarea v-model="museSessionInput" rows="4" data-testid="muse-session-input" class="input font-mono text-xs" :placeholder="t('admin.accounts.muse.sessionHint')"></textarea>
         <p class="input-hint">{{ t('admin.accounts.muse.sessionHint') }}</p>
         <p v-if="account.extra?.muse_note" class="text-xs text-gray-500">{{ account.extra.muse_note }}</p>
         <p v-if="account.extra?.muse_weekly_used_percent != null" class="text-xs text-gray-500">
