@@ -5,9 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,7 +21,23 @@ const (
 	MuseTaskCompleted  = "completed"
 	MuseTaskFailed     = "failed"
 	MuseTaskExpired    = "expired"
+
+	museVideoDurationDefault = 10
+	museVideoDurationMax     = 10
 )
+
+// MuseInvalidRequestError is a caller error rejected before an account is
+// selected or the user is charged.
+type MuseInvalidRequestError struct {
+	Message string
+}
+
+func (e *MuseInvalidRequestError) Error() string {
+	if e == nil || strings.TrimSpace(e.Message) == "" {
+		return "invalid request"
+	}
+	return e.Message
+}
 
 // MuseMediaTask is a user-owned image or video job.
 type MuseMediaTask struct {
@@ -197,6 +216,10 @@ func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body
 	if strings.TrimSpace(prompt) == "" {
 		return nil, fmt.Errorf("prompt is required")
 	}
+	duration, err := museVideoDuration(body)
+	if err != nil {
+		return nil, err
+	}
 	account, release, err := s.pickAccount(ctx, apiKey)
 	if err != nil {
 		return nil, err
@@ -221,7 +244,7 @@ func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body
 			return nil, err
 		}
 	}
-	payload := map[string]any{"prompt": prompt, "model": model, "duration": museDuration(body)}
+	payload := map[string]any{"prompt": prompt, "model": model, "duration": duration}
 	if size, _ := body["size"].(string); size != "" {
 		payload["size"] = size
 	}
@@ -516,18 +539,58 @@ func museRequestModel(body map[string]any, fallback string) string {
 	return model
 }
 
-func museDuration(body map[string]any) int {
-	switch value := body["duration"].(type) {
-	case float64:
-		if int(value) > 0 {
-			return int(value)
-		}
-	case int:
-		if value > 0 {
-			return value
-		}
+func museVideoDuration(body map[string]any) (int, error) {
+	if body == nil {
+		return museVideoDurationDefault, nil
 	}
-	return 10
+	raw, ok := body["duration"]
+	if !ok || raw == nil {
+		return museVideoDurationDefault, nil
+	}
+	if text, isString := raw.(string); isString && strings.TrimSpace(text) == "" {
+		return museVideoDurationDefault, nil
+	}
+	seconds, ok := parseMuseDurationSeconds(raw)
+	if !ok || seconds < 1 || seconds > museVideoDurationMax {
+		return 0, &MuseInvalidRequestError{Message: "duration must be between 1 and 10 seconds for muse-video"}
+	}
+	return seconds, nil
+}
+
+func parseMuseDurationSeconds(raw any) (int, bool) {
+	switch typed := raw.(type) {
+	case int:
+		return typed, true
+	case int32:
+		return int(typed), true
+	case int64:
+		return int(typed), true
+	case float32:
+		return wholeMuseSeconds(float64(typed))
+	case float64:
+		return wholeMuseSeconds(typed)
+	case json.Number:
+		value, err := typed.Float64()
+		if err != nil {
+			return 0, false
+		}
+		return wholeMuseSeconds(value)
+	case string:
+		value, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
+		if err != nil {
+			return 0, false
+		}
+		return wholeMuseSeconds(value)
+	default:
+		return 0, false
+	}
+}
+
+func wholeMuseSeconds(value float64) (int, bool) {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < -100000 || value > 100000 || value != math.Trunc(value) {
+		return 0, false
+	}
+	return int(value), true
 }
 
 func museReferencePayload(body map[string]any) []any {

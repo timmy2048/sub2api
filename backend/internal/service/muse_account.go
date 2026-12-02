@@ -190,7 +190,8 @@ func (s *MuseAccountService) Probe(ctx context.Context, account *Account, action
 }
 
 // SyncHealth refreshes local status from the engine account list and applies
-// the gateway auto-pause threshold to weekly quota.
+// the gateway auto-pause threshold to weekly and permanent/extra quota.
+// A threshold pause is cleared when the refreshed snapshot is schedulable again.
 func (s *MuseAccountService) SyncHealth(ctx context.Context) error {
 	if s == nil || s.accounts == nil {
 		return nil

@@ -502,10 +502,10 @@ export default {
         allowUngroupedKey: '允许未分组 Key 调度',
         allowUngroupedKeyHint: '关闭后，未分配到任何分组的 API Key 将无法发起请求（返回 403）。建议保持关闭以确保所有 Key 都归属明确的分组。',
         accountSchedulingThresholdsTitle: '平台账号自动停调阈值',
-        accountSchedulingThresholdsDescription: '当账号用量窗口达到该百分比时，素槿会临时将其移出调度，直到窗口重置。涵盖 OpenAI、Anthropic、Grok、Coding Plan / 订阅窗口，以及 Meta Muse 每周额度。填 100 表示禁用。',
+        accountSchedulingThresholdsDescription: '当账号用量窗口达到该百分比时，素槿会临时将其移出调度，直到窗口重置。涵盖 OpenAI、Anthropic、Grok、Coding Plan / 订阅窗口，以及 Meta Muse 每周额度与永久/额外额度（两者都用尽才暂停）。填 100 表示禁用。',
         accountSchedulingThresholdsGlobalHint: '系统级默认值，作用于该平台全部账号。可在账号编辑页对单个账号覆盖。',
         accountSchedulingThresholdsDisabledHint: '100 表示禁用该平台自动停调；1–99 表示达到该利用率后暂停调度。',
-        accountSchedulingThresholdsRangeHint: '整数 1–100（百分比），包含 Meta Muse 每周额度。'
+        accountSchedulingThresholdsRangeHint: '整数 1–100（百分比）。Meta Muse 仅在每周额度与永久/额外额度都达到该百分比时暂停。'
       },
       upstreamBillingProbe: {
         title: '上游倍率自动探测',

@@ -50,7 +50,7 @@ export type AccountSchedulingThresholdsMap = Record<SchedulingThresholdPlatformT
 
 // 与后端 AllowedSchedulingThresholdPlatforms 保持一致（deepseek 为余额型，
 // 走余额检测而非用量阈值；minimax Coding/Token Plan、OpenCode GO 与 Command Code 有滚动窗口；
-// meta 使用 Muse 每周额度百分比）。
+// meta 在每周额度与永久/额外额度都达到阈值时才停调）。
 export const SCHEDULING_THRESHOLD_PLATFORMS: SchedulingThresholdPlatformType[] = [
   "openai",
   "anthropic",

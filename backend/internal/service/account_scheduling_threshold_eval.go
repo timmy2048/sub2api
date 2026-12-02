@@ -61,7 +61,7 @@ func EvaluateAccountSchedulingThreshold(account *Account, thresholds map[string]
 	case PlatformKimi, PlatformZhipu, PlatformMiniMax, PlatformOpenCodeGo, PlatformCommandCode:
 		winner = pickLatestResetSchedulingCandidate(cnProviderThresholdCandidates(account, decision.Platform), threshold, now)
 	case PlatformMeta:
-		winner = pickLatestResetSchedulingCandidate(metaThresholdCandidates(account), threshold, now)
+		winner = pickLatestResetSchedulingCandidate(metaThresholdCandidates(account, threshold), threshold, now)
 	default:
 		return decision
 	}
@@ -341,27 +341,26 @@ func anthropicFableThresholdCandidate(account *Account) *accountSchedulingThresh
 // grok_sched_utilization / grok_sched_reset_at (rolling quota window, reset
 // capped at ~25h when written). Official billing 7d/30d windows are not used
 // for auto-pause here.
-// metaThresholdCandidates reads the weekly Muse quota snapshot written by the
-// account health sync. weekly_used_pct is already a 0–100 percent. The reset
-// time must be in the future or the shared candidate matcher will not pause.
-func metaThresholdCandidates(account *Account) []*accountSchedulingThresholdCandidate {
+// metaThresholdCandidates pauses only when the weekly window and the
+// permanent/extra quota are both at or above the threshold. Usable extra quota
+// keeps the account in the pool. The reset time must be in the future or the
+// shared candidate matcher will not pause.
+func metaThresholdCandidates(account *Account, threshold int) []*accountSchedulingThresholdCandidate {
 	if account == nil || len(account.Extra) == 0 {
 		return nil
 	}
-	used, ok := account.Extra["muse_weekly_used_percent"]
-	if !ok {
-		if quota, isMap := account.Extra["muse_quota"].(map[string]any); isMap {
-			used, ok = quota["weekly_used_pct"]
-		}
+	if musePermanentQuotaUsable(account.Extra, threshold) {
+		return nil
 	}
-	if !ok || used == nil {
+	used, ok := museWeeklyUsedPercent(account.Extra)
+	if !ok {
 		return nil
 	}
 	return []*accountSchedulingThresholdCandidate{{
 		window:      "weekly",
 		scope:       "muse",
-		usedPercent: schedulingPercentValue(used),
-		until:       parseSchedulingResetAt(account.Extra["muse_weekly_reset_at"]),
+		usedPercent: used,
+		until:       parseSchedulingResetAt(account.Extra[museExtraWeeklyResetAt]),
 	}}
 }
 

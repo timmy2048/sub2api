@@ -74,13 +74,13 @@ func TestClassifyUpstreamTransportError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := classifyUpstreamTransportError(tc.err)
 			if got != tc.want {
-				t.Fatalf("classifyUpstreamTransportError(%q) = %v, want %v", errString(tc.err), got, tc.want)
+				t.Fatalf("classifyUpstreamTransportError(%q) = %v, want %v", transportErrText(tc.err), got, tc.want)
 			}
 		})
 	}
 }
 
-func errString(err error) string {
+func transportErrText(err error) string {
 	if err == nil {
 		return "<nil>"
 	}
