@@ -164,6 +164,8 @@ export default {
   // Navigation
   nav: {
     dashboard: 'Dashboard',
+    creationCenter: 'Creation Center',
+    new: 'New',
     announcements: 'Announcements',
     apiKeys: 'API Keys',
     batchImage: 'Batch Images',

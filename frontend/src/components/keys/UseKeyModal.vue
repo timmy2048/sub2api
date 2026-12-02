@@ -248,6 +248,13 @@
           <Icon name="infoCircle" size="md" class="text-blue-500 flex-shrink-0 mt-0.5" />
           <p class="text-sm text-blue-700 dark:text-blue-300">
             {{ platformNote }}
+            <a
+              v-if="activeClientTab === 'muse-media'"
+              href="/studio"
+              class="mt-1 block font-medium text-blue-800 underline decoration-blue-400/70 underline-offset-2 hover:text-blue-950 dark:text-blue-100 dark:hover:text-white"
+            >
+              {{ t('keys.useKeyModal.muse.studioLink') }}
+            </a>
           </p>
         </div>
       </template>

@@ -84,6 +84,7 @@ var ProviderSet = wire.NewSet(
 	NewUsageBillingRepository,
 	NewBatchImageRepository,
 	NewMuseMediaRepository,
+	NewStudioRepository,
 	ProvideMuseObjectStoreFactory,
 	NewGeminiCachedContentRepository,
 	NewIdempotencyRepository,

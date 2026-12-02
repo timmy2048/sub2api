@@ -565,6 +565,76 @@ func (s *ChannelService) lookupGroupChannel(ctx context.Context, groupID int64) 
 
 // GetChannelModelPricing 获取指定分组+模型的渠道定价（热路径 O(1)）。
 // 各平台严格独立，只在本平台内查找定价。
+// PublicPerRequestPrice is the live per-request USD price configured for model
+// on any channel. Meta platform prices win over other platforms. The lowest
+// positive price is used so the public studio quote stays aligned with channel
+// pricing and never exceeds a configured rate. Internal keys and account IDs
+// are not part of this result.
+func (s *ChannelService) PublicPerRequestPrice(ctx context.Context, model string) float64 {
+	if s == nil {
+		return 0
+	}
+	cache, err := s.loadCache(ctx)
+	if err != nil || cache == nil {
+		return 0
+	}
+	want := normalizeChannelPricingModelName(model)
+	meta, other := 0.0, 0.0
+	consider := func(platform string, pricing *ChannelModelPricing) {
+		amount := channelPerRequestAmount(pricing)
+		if amount <= 0 {
+			return
+		}
+		target := &other
+		if strings.EqualFold(platform, PlatformMeta) || (pricing != nil && strings.EqualFold(pricing.Platform, PlatformMeta)) {
+			target = &meta
+		}
+		if *target == 0 || amount < *target {
+			*target = amount
+		}
+	}
+	for key, pricing := range cache.pricingByGroupModel {
+		if key.model != want {
+			continue
+		}
+		consider(key.platform, pricing)
+	}
+	if meta == 0 && other == 0 {
+		for key, entries := range cache.wildcardByGroupPlatform {
+			for _, entry := range entries {
+				if entry == nil || entry.prefix == "" || !strings.HasPrefix(want, entry.prefix) {
+					continue
+				}
+				consider(key.platform, entry.pricing)
+			}
+		}
+	}
+	if meta > 0 {
+		return meta
+	}
+	return other
+}
+
+func channelPerRequestAmount(pricing *ChannelModelPricing) float64 {
+	if pricing == nil {
+		return 0
+	}
+	best := 0.0
+	if pricing.PerRequestPrice != nil && *pricing.PerRequestPrice > 0 {
+		best = *pricing.PerRequestPrice
+	}
+	for _, interval := range pricing.Intervals {
+		if interval.PerRequestPrice == nil || *interval.PerRequestPrice <= 0 {
+			continue
+		}
+		amount := *interval.PerRequestPrice
+		if best == 0 || amount < best {
+			best = amount
+		}
+	}
+	return best
+}
+
 func (s *ChannelService) GetChannelModelPricing(ctx context.Context, groupID int64, model string) *ChannelModelPricing {
 	lk, err := s.lookupGroupChannel(ctx, groupID)
 	if err != nil {

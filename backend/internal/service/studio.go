@@ -1,0 +1,482 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const (
+	StudioKindImage    = "image"
+	StudioKindVideo    = "video"
+	StudioModeGenerate = "generate"
+	StudioModeEdit     = "edit"
+
+	StudioCodeInsufficientBalance = "INSUFFICIENT_BALANCE"
+	StudioCodeInvalidDuration     = "INVALID_DURATION"
+	StudioCodeInvalidRequest      = "INVALID_REQUEST"
+	StudioCodeNotFound            = "NOT_FOUND"
+
+	studioCurrency         = "USD"
+	studioMaxVideoDuration = museVideoDurationMax
+	studioDefaultPageSize  = 24
+	studioMaxPageSize      = 60
+)
+
+// StudioRequestError is a structured client error for the Creation Center.
+type StudioRequestError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *StudioRequestError) Error() string {
+	if e == nil || strings.TrimSpace(e.Message) == "" {
+		return "invalid request"
+	}
+	return e.Message
+}
+
+// StudioPublicConfig is the unauthenticated pricing snapshot. It never includes
+// engine URLs, credentials, or account identifiers.
+type StudioPublicConfig struct {
+	Enabled          bool    `json:"enabled"`
+	ImagePrice       float64 `json:"image_price"`
+	VideoPrice       float64 `json:"video_price"`
+	Currency         string  `json:"currency"`
+	RetentionHours   int     `json:"retention_hours"`
+	MaxVideoDuration int     `json:"max_video_duration"`
+}
+
+// StudioCreation is one user-owned image or video from the Creation Center.
+type StudioCreation struct {
+	ID           string
+	UserID       int64
+	Kind         string
+	Mode         string
+	Prompt       string
+	Model        string
+	AspectRatio  string
+	Duration     int
+	Status       string
+	MediaURL     string
+	R2Key        string
+	Cost         float64
+	ErrorMessage string
+	MuseTaskID   string
+	RequestID    string
+	Charged      bool
+	Refunded     bool
+	ExpiresAt    *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// StudioCreationPublic is the JSON shape returned to the signed-in user.
+type StudioCreationPublic struct {
+	ID           string     `json:"id"`
+	Kind         string     `json:"kind"`
+	Mode         string     `json:"mode"`
+	Prompt       string     `json:"prompt"`
+	Model        string     `json:"model"`
+	AspectRatio  string     `json:"aspect_ratio"`
+	Duration     int        `json:"duration,omitempty"`
+	Status       string     `json:"status"`
+	MediaURL     string     `json:"media_url"`
+	Cost         float64    `json:"cost"`
+	ErrorMessage string     `json:"error_message"`
+	CreatedAt    time.Time  `json:"created_at"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	Expired      bool       `json:"expired"`
+}
+
+func (c *StudioCreation) Public(now time.Time) StudioCreationPublic {
+	if c == nil {
+		return StudioCreationPublic{}
+	}
+	expired := c.ExpiresAt != nil && !c.ExpiresAt.After(now)
+	status := c.Status
+	media := c.MediaURL
+	if expired && (status == MuseTaskCompleted || status == MuseTaskExpired || status == "") {
+		status = MuseTaskExpired
+		media = ""
+	}
+	return StudioCreationPublic{
+		ID: c.ID, Kind: c.Kind, Mode: c.Mode, Prompt: c.Prompt, Model: c.Model,
+		AspectRatio: c.AspectRatio, Duration: c.Duration, Status: status, MediaURL: media,
+		Cost: c.Cost, ErrorMessage: c.ErrorMessage, CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
+		Expired: expired,
+	}
+}
+
+// StudioCreationStore persists Creation Center history.
+type StudioCreationStore interface {
+	Create(ctx context.Context, item *StudioCreation) error
+	Update(ctx context.Context, item *StudioCreation) error
+	GetByUser(ctx context.Context, userID int64, id string) (*StudioCreation, error)
+	ListByUser(ctx context.Context, userID int64, limit, offset int) ([]*StudioCreation, int64, error)
+}
+
+type studioEngine interface {
+	RetentionHours(ctx context.Context) int
+	EngineEnabled(ctx context.Context) bool
+	GenerateStudioImage(ctx context.Context, userID int64, body map[string]any, edit bool) (*MuseImageResult, error)
+	CreateStudioVideo(ctx context.Context, userID int64, body map[string]any, price float64) (*MuseMediaTask, error)
+	RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error)
+	RecordStudioUsage(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int)
+}
+
+type studioPricer interface {
+	PublicPerRequestPrice(ctx context.Context, model string) float64
+}
+
+type studioBalance interface {
+	GetByID(ctx context.Context, id int64) (*User, error)
+	DeductBalance(ctx context.Context, id int64, amount float64) error
+	AdjustBalance(ctx context.Context, id int64, delta float64) (BalanceChange, error)
+}
+
+// StudioService is the Creation Center. Users authenticate with their session
+// and are billed the live channel price. No API key is required.
+type StudioService struct {
+	media  studioEngine
+	store  StudioCreationStore
+	prices studioPricer
+	users  studioBalance
+	now    func() time.Time
+}
+
+func NewStudioService(media *MuseMediaService, store StudioCreationStore, channels *ChannelService, users UserRepository) *StudioService {
+	return newStudioService(media, store, channels, users)
+}
+
+func newStudioService(media studioEngine, store StudioCreationStore, prices studioPricer, users studioBalance) *StudioService {
+	return &StudioService{media: media, store: store, prices: prices, users: users, now: time.Now}
+}
+
+func (s *StudioService) PublicConfig(ctx context.Context) (StudioPublicConfig, error) {
+	cfg := StudioPublicConfig{
+		Currency:         studioCurrency,
+		RetentionHours:   12,
+		MaxVideoDuration: studioMaxVideoDuration,
+	}
+	if s != nil && s.media != nil {
+		cfg.Enabled = s.media.EngineEnabled(ctx)
+		if hours := s.media.RetentionHours(ctx); hours > 0 {
+			cfg.RetentionHours = hours
+		}
+	}
+	if s != nil && s.prices != nil {
+		cfg.ImagePrice = s.prices.PublicPerRequestPrice(ctx, MuseModelImage)
+		cfg.VideoPrice = s.prices.PublicPerRequestPrice(ctx, MuseModelVideo)
+	}
+	return cfg, nil
+}
+
+func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body map[string]any) (*StudioCreation, error) {
+	prompt := studioPrompt(body)
+	if prompt == "" {
+		return nil, studioInvalid("prompt is required")
+	}
+	ratio, size, err := studioAspect(body, false)
+	if err != nil {
+		return nil, err
+	}
+	edit := studioApplyReference(body)
+	body["model"] = MuseModelImage
+	body["prompt"] = prompt
+	body["aspect_ratio"] = ratio
+	if size != "" {
+		body["size"] = size
+	}
+	price := s.price(ctx, MuseModelImage)
+	requestID := newMuseID("req_")
+	if err := s.charge(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 1, 0); err != nil {
+		return nil, err
+	}
+	result, err := s.media.GenerateStudioImage(ctx, userID, body, edit)
+	if err != nil {
+		s.refund(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 0, 0)
+		failed := s.newCreation(userID, StudioKindImage, studioMode(edit), prompt, MuseModelImage, ratio, 0, price, requestID)
+		failed.Status = MuseTaskFailed
+		failed.ErrorMessage = publicMediaMessage(err.Error())
+		failed.Refunded = price > 0
+		_ = s.persist(ctx, failed)
+		return failed, nil
+	}
+	item := s.newCreation(userID, StudioKindImage, studioMode(edit), prompt, MuseModelImage, ratio, 0, price, requestID)
+	item.Status = MuseTaskCompleted
+	item.MediaURL = result.URL
+	item.R2Key = result.R2Key
+	expires := s.now().Add(time.Duration(s.retention(ctx)) * time.Hour)
+	item.ExpiresAt = &expires
+	if err := s.persist(ctx, item); err != nil {
+		s.refund(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 0, 0)
+		return nil, err
+	}
+	return item, nil
+}
+
+func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[string]any) (*StudioCreation, error) {
+	prompt := studioPrompt(body)
+	if prompt == "" {
+		return nil, studioInvalid("prompt is required")
+	}
+	seconds, err := museVideoDuration(body)
+	if err != nil {
+		return nil, &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidDuration, Message: err.Error()}
+	}
+	ratio, size, err := studioAspect(body, true)
+	if err != nil {
+		return nil, err
+	}
+	body["model"] = MuseModelVideo
+	body["prompt"] = prompt
+	body["aspect_ratio"] = ratio
+	body["duration"] = seconds
+	if size != "" {
+		body["size"] = size
+	}
+	price := s.price(ctx, MuseModelVideo)
+	requestID := newMuseID("req_")
+	body["studio_request_id"] = requestID
+	if err := s.charge(ctx, userID, MuseModelVideo, StudioKindVideo, price, requestID, 0, 1); err != nil {
+		return nil, err
+	}
+	task, err := s.media.CreateStudioVideo(ctx, userID, body, price)
+	if err != nil {
+		s.refund(ctx, userID, MuseModelVideo, StudioKindVideo, price, requestID, 0, 0)
+		var invalid *MuseInvalidRequestError
+		if errors.As(err, &invalid) {
+			return nil, &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidDuration, Message: invalid.Error()}
+		}
+		failed := s.newCreation(userID, StudioKindVideo, StudioModeGenerate, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+		failed.Status = MuseTaskFailed
+		failed.ErrorMessage = publicMediaMessage(err.Error())
+		failed.Refunded = price > 0
+		_ = s.persist(ctx, failed)
+		return failed, nil
+	}
+	if task.RequestID != "" {
+		requestID = task.RequestID
+	}
+	item := s.newCreation(userID, StudioKindVideo, StudioModeGenerate, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+	item.ID = task.ID
+	item.MuseTaskID = task.ID
+	item.Status = task.Status
+	if task.Status == "" {
+		item.Status = MuseTaskQueued
+	}
+	if err := s.persist(ctx, item); err != nil {
+		s.refund(ctx, userID, MuseModelVideo, StudioKindVideo, price, task.RequestID, 0, 0)
+		return nil, err
+	}
+	return item, nil
+}
+
+func (s *StudioService) RefreshVideo(ctx context.Context, userID int64, id string) (*StudioCreation, error) {
+	item, err := s.store.GetByUser(ctx, userID, id)
+	if err != nil || item == nil || item.UserID != userID || item.Kind != StudioKindVideo {
+		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "video not found"}
+	}
+	if studioTerminal(item.Status) {
+		return item, nil
+	}
+	task, err := s.media.RefreshStudioVideo(ctx, userID, id)
+	if err != nil || task == nil {
+		return item, nil
+	}
+	item.Status = task.Status
+	item.MediaURL = task.PublicURL
+	item.R2Key = task.R2Key
+	if task.Error != "" {
+		item.ErrorMessage = task.Error
+	}
+	if task.ExpiresAt != nil {
+		item.ExpiresAt = task.ExpiresAt
+	}
+	if task.Status == MuseTaskFailed && item.Charged && !item.Refunded {
+		s.refund(ctx, userID, item.Model, StudioKindVideo, item.Cost, item.RequestID, 0, 0)
+		item.Refunded = true
+	}
+	if task.Status == MuseTaskCompleted && item.ExpiresAt == nil {
+		expires := s.now().Add(time.Duration(s.retention(ctx)) * time.Hour)
+		item.ExpiresAt = &expires
+	}
+	item.UpdatedAt = s.now()
+	_ = s.store.Update(ctx, item)
+	return item, nil
+}
+
+func (s *StudioService) List(ctx context.Context, userID int64, page, pageSize int) ([]*StudioCreation, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = studioDefaultPageSize
+	}
+	if pageSize > studioMaxPageSize {
+		pageSize = studioMaxPageSize
+	}
+	offset := (page - 1) * pageSize
+	return s.store.ListByUser(ctx, userID, pageSize, offset)
+}
+
+func (s *StudioService) price(ctx context.Context, model string) float64 {
+	if s == nil || s.prices == nil {
+		return 0
+	}
+	amount := s.prices.PublicPerRequestPrice(ctx, model)
+	if amount < 0 {
+		return 0
+	}
+	return amount
+}
+
+func (s *StudioService) charge(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) error {
+	if price <= 0 || s == nil || s.users == nil {
+		return nil
+	}
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if user == nil || user.Balance < price {
+		return &StudioRequestError{Status: http.StatusPaymentRequired, Code: StudioCodeInsufficientBalance, Message: "Insufficient balance"}
+	}
+	if err := s.users.DeductBalance(ctx, userID, price); err != nil {
+		return &StudioRequestError{Status: http.StatusPaymentRequired, Code: StudioCodeInsufficientBalance, Message: "Insufficient balance"}
+	}
+	if requestID == "" {
+		requestID = newMuseID("req_")
+	}
+	if s.media != nil {
+		s.media.RecordStudioUsage(ctx, userID, model, kind, price, requestID, images, videos)
+	}
+	return nil
+}
+
+func (s *StudioService) refund(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) {
+	if price <= 0 || s == nil || s.users == nil {
+		return
+	}
+	_, _ = s.users.AdjustBalance(ctx, userID, price)
+	if s.media != nil {
+		s.media.RecordStudioUsage(ctx, userID, model, kind, -price, requestID+":refund", images, videos)
+	}
+}
+
+func (s *StudioService) retention(ctx context.Context) int {
+	if s != nil && s.media != nil {
+		if hours := s.media.RetentionHours(ctx); hours > 0 {
+			return hours
+		}
+	}
+	return 12
+}
+
+func (s *StudioService) newCreation(userID int64, kind, mode, prompt, model, ratio string, duration int, price float64, requestID string) *StudioCreation {
+	now := s.now()
+	prefix := "img_"
+	if kind == StudioKindVideo {
+		prefix = "vid_"
+	}
+	if requestID == "" {
+		requestID = newMuseID("req_")
+	}
+	return &StudioCreation{
+		ID: newMuseID(prefix), UserID: userID, Kind: kind, Mode: mode, Prompt: prompt, Model: model,
+		AspectRatio: ratio, Duration: duration, Status: MuseTaskQueued, Cost: price, RequestID: requestID,
+		Charged: price > 0, CreatedAt: now, UpdatedAt: now,
+	}
+}
+
+func (s *StudioService) persist(ctx context.Context, item *StudioCreation) error {
+	if s == nil || s.store == nil || item == nil {
+		return nil
+	}
+	return s.store.Create(ctx, item)
+}
+
+func studioPrompt(body map[string]any) string {
+	if body == nil {
+		return ""
+	}
+	prompt, _ := body["prompt"].(string)
+	return strings.TrimSpace(prompt)
+}
+
+func studioMode(edit bool) string {
+	if edit {
+		return StudioModeEdit
+	}
+	return StudioModeGenerate
+}
+
+func studioApplyReference(body map[string]any) bool {
+	if body == nil {
+		return false
+	}
+	if ref, _ := body["reference_image_url"].(string); strings.TrimSpace(ref) != "" {
+		body["image"] = strings.TrimSpace(ref)
+	}
+	return len(museReferencePayload(body)) > 0
+}
+
+func studioAspect(body map[string]any, video bool) (string, string, error) {
+	ratio, _ := body["aspect_ratio"].(string)
+	ratio = strings.TrimSpace(ratio)
+	size, _ := body["size"].(string)
+	size = strings.TrimSpace(size)
+	if ratio == "" && size != "" {
+		return "", size, nil
+	}
+	allowed := map[string]string{
+		"1:1":  "1024x1024",
+		"16:9": "1792x1024",
+		"9:16": "1024x1792",
+		"4:3":  "1024x768",
+		"3:4":  "768x1024",
+	}
+	if video {
+		allowed = map[string]string{"16:9": "1792x1024", "9:16": "1024x1792", "1:1": "1024x1024"}
+	}
+	if ratio == "" {
+		if video {
+			ratio = "16:9"
+		} else {
+			ratio = "1:1"
+		}
+	}
+	mapped, ok := allowed[ratio]
+	if !ok {
+		return "", "", studioInvalid("aspect ratio is not supported")
+	}
+	if size == "" {
+		size = mapped
+	}
+	return ratio, size, nil
+}
+
+// PublicStudioMessage strips engine and deployment names from a failure.
+func PublicStudioMessage(err error) string {
+	if err == nil {
+		return publicMediaMessage("")
+	}
+	return publicMediaMessage(err.Error())
+}
+
+func studioInvalid(message string) *StudioRequestError {
+	return &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidRequest, Message: message}
+}
+
+func studioTerminal(status string) bool {
+	switch status {
+	case MuseTaskCompleted, MuseTaskFailed, MuseTaskExpired:
+		return true
+	default:
+		return false
+	}
+}

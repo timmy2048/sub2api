@@ -193,6 +193,7 @@ export default {
       muse: {
         description: 'Generate images and videos with Meta Muse. Copy a ready-to-run example for text-to-image or text-to-video.',
         note: 'Video duration supports 1–10 seconds. Generated media links expire after 12 hours. Failed generations are automatically refunded.',
+        studioLink: 'Prefer the browser? Open Creation Center.',
         imageTitle: 'Text-to-Image (muse-image)',
         imageHint: 'POST /v1/images/edits is also supported for image-to-image and editing.',
         videoTitle: 'Text-to-Video (muse-video)',

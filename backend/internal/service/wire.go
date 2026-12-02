@@ -920,6 +920,7 @@ var ProviderSet = wire.NewSet(
 	ProvideMuseSettingsService,
 	ProvideMuseAccountService,
 	ProvideMuseMediaService,
+	NewStudioService,
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	NewAdminService,

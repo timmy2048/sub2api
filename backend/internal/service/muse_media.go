@@ -135,9 +135,20 @@ type MuseImageResult struct {
 	URL     string
 	B64     string
 	Bytes   int
+	R2Key   string
 }
 
 func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, body map[string]any, edit bool) (*MuseImageResult, error) {
+	return s.generateImage(ctx, apiKey, body, edit, true)
+}
+
+// GenerateStudioImage runs the Meta Muse pool for a signed-in studio user.
+// Billing stays with StudioService so the public channel price is charged once.
+func (s *MuseMediaService) GenerateStudioImage(ctx context.Context, userID int64, body map[string]any, edit bool) (*MuseImageResult, error) {
+	return s.generateImage(ctx, studioPoolKey(userID), body, edit, false)
+}
+
+func (s *MuseMediaService) generateImage(ctx context.Context, apiKey *APIKey, body map[string]any, edit bool, charge bool) (*MuseImageResult, error) {
 	model := museRequestModel(body, MuseModelImage)
 	prompt, _ := body["prompt"].(string)
 	format, _ := body["response_format"].(string)
@@ -153,10 +164,18 @@ func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, bo
 	}
 	defer release()
 
-	price := s.quote(ctx, apiKey, model, "image")
+	price := 0.0
 	requestID := newMuseID("req_")
-	if err := s.charge(ctx, apiKey, account, model, "image", price, requestID, 1, 0); err != nil {
-		return nil, err
+	if charge {
+		price = s.quote(ctx, apiKey, model, "image")
+		if err := s.charge(ctx, apiKey, account, model, "image", price, requestID, 1, 0); err != nil {
+			return nil, err
+		}
+	}
+	refund := func() {
+		if charge {
+			s.refund(ctx, apiKey, model, price, requestID, "image")
+		}
 	}
 	client := s.settings.Client(ctx)
 	payload := map[string]any{
@@ -182,17 +201,17 @@ func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, bo
 	}
 	if err != nil {
 		s.failAccount(ctx, account, err)
-		s.refund(ctx, apiKey, model, price, requestID, "image")
+		refund()
 		return nil, err
 	}
 	mediaURL, mediaName := firstMediaURL(upstream)
 	if mediaURL == "" {
-		s.refund(ctx, apiKey, model, price, requestID, "image")
+		refund()
 		return nil, fmt.Errorf("image generation returned no file")
 	}
 	data, contentType, err := client.DownloadMedia(ctx, mediaURL)
 	if err != nil {
-		s.refund(ctx, apiKey, model, price, requestID, "image")
+		refund()
 		return nil, err
 	}
 	_ = client.DeleteMedia(ctx, mediaName)
@@ -201,16 +220,27 @@ func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, bo
 		result.B64 = base64.StdEncoding.EncodeToString(data)
 		return result, nil
 	}
-	_, publicURL, err := s.publish(ctx, "image", contentType, data, extFromName(mediaName, ".png"))
+	key, publicURL, err := s.publish(ctx, "image", contentType, data, extFromName(mediaName, ".png"))
 	if err != nil {
-		s.refund(ctx, apiKey, model, price, requestID, "image")
+		refund()
 		return nil, err
 	}
+	result.R2Key = key
 	result.URL = publicURL
 	return result, nil
 }
 
 func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body map[string]any) (*MuseMediaTask, error) {
+	return s.createVideo(ctx, apiKey, body, true, 0)
+}
+
+// CreateStudioVideo submits a Meta Muse video without charging. StudioService
+// bills the public channel price and refunds if this call fails.
+func (s *MuseMediaService) CreateStudioVideo(ctx context.Context, userID int64, body map[string]any, price float64) (*MuseMediaTask, error) {
+	return s.createVideo(ctx, studioPoolKey(userID), body, false, price)
+}
+
+func (s *MuseMediaService) createVideo(ctx context.Context, apiKey *APIKey, body map[string]any, charge bool, quoted float64) (*MuseMediaTask, error) {
 	model := museRequestModel(body, MuseModelVideo)
 	prompt, _ := body["prompt"].(string)
 	if strings.TrimSpace(prompt) == "" {
@@ -225,22 +255,36 @@ func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body
 		return nil, err
 	}
 	release()
-	price := s.quote(ctx, apiKey, model, "video")
+	price := quoted
+	if charge {
+		price = s.quote(ctx, apiKey, model, "video")
+	}
+	requestID := newMuseID("req_")
+	if !charge {
+		if id, _ := body["studio_request_id"].(string); strings.TrimSpace(id) != "" {
+			requestID = strings.TrimSpace(id)
+		}
+	}
+	delete(body, "studio_request_id")
 	task := &MuseMediaTask{
 		ID: newMuseID("vid_"), UserID: apiKey.UserID, APIKeyID: apiKey.ID, AccountID: account.ID,
-		Kind: "video", Model: model, Prompt: prompt, Status: MuseTaskQueued, RequestID: newMuseID("req_"),
+		Kind: "video", Model: model, Prompt: prompt, Status: MuseTaskQueued, RequestID: requestID,
 		PriceUSD: price, CreatedAt: s.now(), UpdatedAt: s.now(),
 	}
 	if apiKey.GroupID != nil {
 		task.GroupID = apiKey.GroupID
 	}
-	if err := s.charge(ctx, apiKey, account, model, "video", price, task.RequestID, 0, 1); err != nil {
-		return nil, err
+	if charge {
+		if err := s.charge(ctx, apiKey, account, model, "video", price, task.RequestID, 0, 1); err != nil {
+			return nil, err
+		}
+		task.Charged = price > 0
 	}
-	task.Charged = price > 0
 	if s.tasks != nil {
 		if err := s.tasks.Create(ctx, task); err != nil {
-			s.refund(ctx, apiKey, model, price, task.RequestID, "video")
+			if charge {
+				s.refund(ctx, apiKey, model, price, task.RequestID, "video")
+			}
 			return nil, err
 		}
 	}
@@ -263,7 +307,9 @@ func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body
 		if s.tasks != nil {
 			_ = s.tasks.Update(ctx, task)
 		}
-		s.refundTask(ctx, apiKey, task)
+		if charge {
+			s.refundTask(ctx, apiKey, task)
+		}
 		return nil, err
 	}
 	task.UpstreamTaskID, _ = upstream["id"].(string)
@@ -276,6 +322,48 @@ func (s *MuseMediaService) CreateVideo(ctx context.Context, apiKey *APIKey, body
 		_ = s.tasks.Update(ctx, task)
 	}
 	return task, nil
+}
+
+func (s *MuseMediaService) RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error) {
+	task, err := s.GetOwnedVideo(ctx, id, userID, 0)
+	if err != nil {
+		return nil, err
+	}
+	return s.RefreshVideo(ctx, task)
+}
+
+func (s *MuseMediaService) EngineEnabled(ctx context.Context) bool {
+	if s == nil || s.settings == nil {
+		return false
+	}
+	cfg := s.settings.Runtime(ctx)
+	return strings.TrimSpace(cfg.BaseURL) != "" && strings.TrimSpace(cfg.APIKey) != ""
+}
+
+func (s *MuseMediaService) RetentionHours(ctx context.Context) int {
+	if s == nil || s.settings == nil {
+		return 12
+	}
+	hours := s.settings.Runtime(ctx).R2RetentionHours
+	if hours <= 0 {
+		return 12
+	}
+	return hours
+}
+
+func (s *MuseMediaService) RecordStudioUsage(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) {
+	s.writeUsage(ctx, studioPoolKey(userID), nil, model, kind, price, requestID, images, videos)
+}
+
+func studioPoolKey(userID int64) *APIKey {
+	return &APIKey{
+		UserID: userID,
+		Group: &Group{
+			Platform:             PlatformMeta,
+			AllowImageGeneration: true,
+			RateMultiplier:       1,
+		},
+	}
 }
 
 func (s *MuseMediaService) GetOwnedVideo(ctx context.Context, id string, userID, apiKeyID int64) (*MuseMediaTask, error) {
