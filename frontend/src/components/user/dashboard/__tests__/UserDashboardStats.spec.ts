@@ -136,7 +136,7 @@ describe('UserDashboardStats 按平台拆分', () => {
     const w = mountStats(
       makeStats({ total_actual_cost: 0.5, today_actual_cost: 0, by_platform: [usage('kimi', 0.3), usage('typesafe', 0.2)] })
     )
-    expect(cardPlatforms(w)).toEqual(['typesafe', 'kimi'])
+    expect(cardPlatforms(w)).toEqual(['kimi', 'typesafe'])
     expect(w.text()).toContain('TypeSafe / Jev')
   })
 

@@ -63,8 +63,12 @@ const form = reactive({
 })
 
 onMounted(async () => {
-  const { data } = await apiClient.get('/admin/muse/settings')
-  Object.assign(form, data, { api_key: '', r2_secret_access_key: '' })
+  try {
+    const { data } = await apiClient.get('/admin/muse/settings')
+    Object.assign(form, data, { api_key: '', r2_secret_access_key: '' })
+  } catch {
+    // Leave the defaults in place so the tab stays usable when the load fails.
+  }
 })
 
 async function save() {
@@ -74,6 +78,8 @@ async function save() {
     const { data } = await apiClient.put('/admin/muse/settings', { ...form })
     Object.assign(form, data, { api_key: '', r2_secret_access_key: '' })
     message.value = t('admin.settings.muse.saved')
+  } catch {
+    message.value = t('admin.settings.muse.connectionFailed')
   } finally {
     saving.value = false
   }
