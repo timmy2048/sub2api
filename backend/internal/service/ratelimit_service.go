@@ -174,6 +174,7 @@ func (s *RateLimitService) ApplyAccountSchedulingThreshold(ctx context.Context, 
 	thresholds := s.settingService.GetAccountSchedulingThresholds(ctx)
 	decision := EvaluateAccountSchedulingThreshold(account, thresholds, now)
 	if !decision.ShouldPause || decision.Until == nil || !decision.Until.After(now) {
+		s.releaseRecoveredMetaSchedulingThreshold(ctx, account)
 		s.applyAnthropicFableSchedulingThreshold(ctx, account, thresholds, now)
 		return false
 	}
@@ -263,6 +264,29 @@ func (s *RateLimitService) applyAnthropicFableSchedulingThreshold(ctx context.Co
 		"threshold_percent", decision.ThresholdPercent,
 		"used_percent", decision.UsedPercent,
 		"until", decision.Until.UTC())
+}
+
+// releaseRecoveredMetaSchedulingThreshold drops a threshold pause once a
+// refreshed Meta quota snapshot no longer meets the combined weekly and
+// permanent/extra condition. Manual unschedulable flags and non-threshold
+// pauses (auth, geo, upstream errors) are left alone.
+func (s *RateLimitService) releaseRecoveredMetaSchedulingThreshold(ctx context.Context, account *Account) {
+	if s == nil || account == nil || !strings.EqualFold(strings.TrimSpace(account.Platform), PlatformMeta) {
+		return
+	}
+	if account.TempUnschedulableUntil == nil || !IsAccountSchedulingThresholdReason(account.TempUnschedulableReason) {
+		return
+	}
+	if _, ok := museWeeklyUsedPercent(account.Extra); !ok {
+		return
+	}
+	if err := s.ClearTempUnschedulable(ctx, account.ID); err != nil {
+		slog.Warn("muse_scheduling_threshold_clear_failed", "account_id", account.ID, "error", err)
+		return
+	}
+	account.TempUnschedulableUntil = nil
+	account.TempUnschedulableReason = ""
+	slog.Info("muse_scheduling_threshold_cleared", "account_id", account.ID)
 }
 
 func accountHasSameSchedulingThresholdPause(account *Account, until time.Time, reason string) bool {

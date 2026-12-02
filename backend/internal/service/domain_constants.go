@@ -136,7 +136,7 @@ var AllowedQuotaPlatforms = domain.ConcretePlatformIDs()
 // openai/anthropic/grok 有原生用量窗口；kimi/zhipu/minimax 的 Coding Plan 同样暴露
 // 5h/weekly 滚动窗口，纳入阈值评估。deepseek 为余额型，走余额检测而非阈值。
 // OpenCode Go 与 Command Code 的订阅套餐另有月度窗口。
-// Meta Muse 使用同步下来的每周额度百分比（muse_weekly_used_percent）。
+// Meta Muse 同时看每周额度与永久/额外额度，两者都达到阈值才停调。
 var AllowedSchedulingThresholdPlatforms = []string{
 	PlatformOpenAI,
 	PlatformAnthropic,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ const (
 	museExtraLastKeepalive    = "muse_last_keepalive"
 	museExtraWeeklyUsed       = "muse_weekly_used_percent"
 	museExtraWeeklyResetAt    = "muse_weekly_reset_at"
+	museExtraExtraUsed        = "muse_extra_used_percent"
+	museExtraExtraLeft        = "muse_extra_left"
+	museExtraExtraExpires     = "muse_extra_expires"
 
 	museCredCookies      = "cookies"
 	museCredCookieHeader = "cookie_header"
@@ -284,8 +288,15 @@ func MuseWeeklyResetTime(label string, now time.Time) time.Time {
 	return now.Add(7 * 24 * time.Hour)
 }
 
+// museExtraLeftAmount matches a leading amount in labels such as
+// "2B tokens left" or "0 tokens left". A zero amount means the permanent
+// quota is exhausted even when extra_used_pct is missing.
+var museExtraLeftAmount = regexp.MustCompile(`(?i)^\s*([0-9]+(?:\.[0-9]+)?)`)
+
 // ApplyMuseQuotaSnapshot copies a quota object onto account extra keys the
-// scheduling-threshold evaluator reads.
+// scheduling-threshold evaluator reads. Weekly usage and the permanent/extra
+// quota are stored together. Absent extra fields are written as null so a
+// later JSON merge does not keep a stale permanent-quota snapshot.
 func ApplyMuseQuotaSnapshot(extra map[string]any, quota map[string]any, now time.Time) {
 	if extra == nil || quota == nil {
 		return
@@ -296,6 +307,113 @@ func ApplyMuseQuotaSnapshot(extra map[string]any, quota map[string]any, now time
 	}
 	label, _ := quota["weekly_reset"].(string)
 	extra[museExtraWeeklyResetAt] = MuseWeeklyResetTime(label, now).Format(time.RFC3339)
+	extra[museExtraExtraUsed] = nil
+	if pct, ok := quota["extra_used_pct"]; ok && pct != nil {
+		extra[museExtraExtraUsed] = pct
+	}
+	extra[museExtraExtraLeft] = nil
+	if left, ok := quota["extra_left"]; ok && left != nil {
+		extra[museExtraExtraLeft] = left
+	}
+	extra[museExtraExtraExpires] = nil
+	if expires, ok := quota["extra_expires"]; ok && expires != nil {
+		extra[museExtraExtraExpires] = expires
+	}
+}
+
+// museWeeklyUsedPercent reads the weekly Muse quota percent. The dedicated
+// extra key wins; otherwise the nested quota object is used.
+func museWeeklyUsedPercent(extra map[string]any) (float64, bool) {
+	if len(extra) == 0 {
+		return 0, false
+	}
+	if used, ok := extra[museExtraWeeklyUsed]; ok && used != nil {
+		return schedulingPercentValue(used), true
+	}
+	if quota, isMap := extra[museExtraQuota].(map[string]any); isMap {
+		if used, ok := quota["weekly_used_pct"]; ok && used != nil {
+			return schedulingPercentValue(used), true
+		}
+	}
+	return 0, false
+}
+
+// musePermanentQuotaUsable reports whether the account still has permanent/extra
+// quota below the same Meta scheduling threshold used for the weekly window.
+// Missing extra_used_pct and a missing or zero extra_left means there is no
+// usable permanent quota.
+func musePermanentQuotaUsable(extra map[string]any, threshold int) bool {
+	if threshold <= 0 {
+		threshold = 100
+	}
+	usedRaw, hasUsed := museQuotaField(extra, "extra_used_pct", museExtraExtraUsed)
+	leftRaw, hasLeft := museQuotaField(extra, "extra_left", museExtraExtraLeft)
+	if hasLeft && museExtraLeftExhausted(leftRaw) {
+		return false
+	}
+	if hasUsed {
+		return schedulingPercentValue(usedRaw) < float64(threshold)
+	}
+	return hasLeft
+}
+
+// museQuotaField reads a quota attribute. A stored muse_quota object is
+// authoritative, including when the attribute is absent. Dedicated extra keys
+// are the fallback for snapshots that only copied those keys.
+func museQuotaField(extra map[string]any, quotaKey, dedicatedKey string) (any, bool) {
+	if len(extra) == 0 {
+		return nil, false
+	}
+	if quota, ok := extra[museExtraQuota].(map[string]any); ok {
+		value, present := quota[quotaKey]
+		if !present || value == nil {
+			return nil, false
+		}
+		return value, true
+	}
+	value, present := extra[dedicatedKey]
+	if !present || value == nil {
+		return nil, false
+	}
+	return value, true
+}
+
+func museExtraLeftExhausted(raw any) bool {
+	switch typed := raw.(type) {
+	case nil:
+		return true
+	case string:
+		return museExtraLeftTextExhausted(typed)
+	case float64:
+		return typed <= 0
+	case float32:
+		return float64(typed) <= 0
+	case int:
+		return typed <= 0
+	case int64:
+		return typed <= 0
+	case json.Number:
+		value, err := typed.Float64()
+		return err != nil || value <= 0
+	default:
+		return museExtraLeftTextExhausted(fmt.Sprint(typed))
+	}
+}
+
+func museExtraLeftTextExhausted(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return true
+	}
+	match := museExtraLeftAmount.FindStringSubmatch(raw)
+	if match == nil {
+		return false
+	}
+	value, err := strconv.ParseFloat(match[1], 64)
+	if err != nil {
+		return false
+	}
+	return value <= 0
 }
 
 // NormalizeMuseCredentials parses a pasted session into stored cookie fields.

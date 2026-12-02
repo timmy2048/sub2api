@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -151,6 +152,9 @@ func readMuseBody(c *gin.Context) (map[string]any, error) {
 			"model":  c.PostForm("model"),
 			"size":   c.PostForm("size"),
 		}
+		if duration := strings.TrimSpace(c.PostForm("duration")); duration != "" {
+			body["duration"] = duration
+		}
 		var images []any
 		if c.Request.MultipartForm != nil {
 			for _, files := range c.Request.MultipartForm.File {
@@ -201,6 +205,10 @@ func writeMuseError(c *gin.Context, status int, message string) {
 func museHTTPStatus(err error) int {
 	if err == nil {
 		return http.StatusBadGateway
+	}
+	var invalid *service.MuseInvalidRequestError
+	if errors.As(err, &invalid) {
+		return http.StatusBadRequest
 	}
 	if strings.Contains(strings.ToLower(err.Error()), "insufficient balance") {
 		return http.StatusPaymentRequired
