@@ -184,11 +184,20 @@ export default {
         codexCliWs: 'Codex CLI (WebSocket)',
         grokCli: 'Grok CLI',
         systemOne: 'System One',
-        opencode: 'OpenCode'
+        opencode: 'OpenCode',
+        imageVideo: '圖片與影片 API'
       },
       typesafe: {
         description: '透過 TypeSafe 原生 System One 端點呼叫 Jev。',
         note: 'System One 不支援流式請求，也不相容 Chat Completions、Responses、Claude Code 或 Codex 客戶端。'
+      },
+      muse: {
+        description: '使用 Meta Muse 生成圖片和影片。以下是可直接複製執行的文生圖和文生影片範例。',
+        note: '影片時長支援 1–10 秒。生成的媒體連結在 12 小時後失效。失敗的生成會自動退款。',
+        imageTitle: '文生圖 (muse-image)',
+        imageHint: '也支援 POST /v1/images/edits，用於圖生圖和圖片編輯。',
+        videoTitle: '文生影片 (muse-video)',
+        videoHint: 'GET /v1/videos/<vid_id>/content 可直接下載 MP4。'
       },
       antigravity: {
         description: '為 Antigravity 分組配置 API 訪問。請根據您使用的客戶端選擇對應的配置方式。',

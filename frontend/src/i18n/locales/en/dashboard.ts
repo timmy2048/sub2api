@@ -184,10 +184,19 @@ export default {
         grokCli: 'Grok CLI',
         systemOne: 'System One',
         opencode: 'OpenCode',
+        imageVideo: 'Image & Video API',
       },
       typesafe: {
         description: 'Call Jev through the native TypeSafe System One endpoint.',
         note: 'System One is non-streaming and is not compatible with Chat Completions, Responses, Claude Code, or Codex clients.',
+      },
+      muse: {
+        description: 'Generate images and videos with Meta Muse. Copy a ready-to-run example for text-to-image or text-to-video.',
+        note: 'Video duration supports 1–10 seconds. Generated media links expire after 12 hours. Failed generations are automatically refunded.',
+        imageTitle: 'Text-to-Image (muse-image)',
+        imageHint: 'POST /v1/images/edits is also supported for image-to-image and editing.',
+        videoTitle: 'Text-to-Video (muse-video)',
+        videoHint: 'GET /v1/videos/<vid_id>/content downloads the MP4 directly.',
       },
       antigravity: {
         description: 'Configure API access for Antigravity group. Select the configuration method based on your client.',
