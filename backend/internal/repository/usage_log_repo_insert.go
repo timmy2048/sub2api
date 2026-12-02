@@ -1317,6 +1317,17 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 		requestIDArg = requestID
 	}
 
+	// Studio (Creation Center) generations have no API key: the user is billed
+	// from their wallet balance via their session. 0 is never a valid
+	// api_key_id (no api_keys row has id 0, and the FK would reject it), so
+	// treat it as "no key" and insert NULL now that the column is nullable
+	// (migration 258). Every other caller passes a real key id and is
+	// unaffected.
+	var apiKeyIDArg any = log.APIKeyID
+	if log.APIKeyID == 0 {
+		apiKeyIDArg = nil
+	}
+
 	return usageLogInsertPrepared{
 		createdAt:      createdAt,
 		requestID:      requestID,
@@ -1324,7 +1335,7 @@ func prepareUsageLogInsert(log *service.UsageLog) usageLogInsertPrepared {
 		requestType:    requestType,
 		args: []any{
 			log.UserID,
-			log.APIKeyID,
+			apiKeyIDArg,
 			log.AccountID,
 			requestIDArg,
 			log.Model,

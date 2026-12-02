@@ -115,8 +115,27 @@ func TestUsageLogStaticInsertShape_PlaceholdersMatchArgTypes(t *testing.T) {
 	})
 }
 
-// TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring 把 upstream_request_id 钉在
-// session_id 之前，与参数类型表保持同位；缺失时落 NULL 而不是空串。
+// TestPrepareUsageLogInsert_ZeroAPIKeyIDBecomesNull pins the studio case:
+// a generation billed from the wallet balance has no API key, so its
+// usage_logs row must carry api_key_id NULL (migration 258), not 0 — 0 would
+// violate the api_keys FK and the insert would silently fail.
+func TestPrepareUsageLogInsert_ZeroAPIKeyIDBecomesNull(t *testing.T) {
+	studio := prepareUsageLogInsert(&service.UsageLog{
+		UserID: 3, APIKeyID: 0, AccountID: 2, RequestID: "req_studio_1",
+		Model: "muse-image", TotalCost: 0.008, ActualCost: 0.008,
+		CreatedAt: time.Now().UTC(),
+	})
+	require.Len(t, studio.args, len(usageLogInsertArgTypes))
+	require.Nil(t, studio.args[1], "api_key_id 0 must become NULL, got %#v", studio.args[1])
+	require.Equal(t, int64(2), studio.args[2], "a real serving account id must pass through")
+
+	keyed := prepareUsageLogInsert(&service.UsageLog{
+		UserID: 1, APIKeyID: 7, AccountID: 1, RequestID: "req_keyed_1",
+		Model: "grok-4.6", CreatedAt: time.Now().UTC(),
+	})
+	require.Equal(t, int64(7), keyed.args[1], "a real API key id must pass through unchanged")
+}
+
 func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 	upstreamRequestID := "req_upstream_123"
 	prepared := prepareUsageLogInsert(&service.UsageLog{

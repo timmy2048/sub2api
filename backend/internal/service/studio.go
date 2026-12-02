@@ -125,7 +125,7 @@ type studioEngine interface {
 	GenerateStudioImage(ctx context.Context, userID int64, body map[string]any, edit bool) (*MuseImageResult, error)
 	CreateStudioVideo(ctx context.Context, userID int64, body map[string]any, price float64) (*MuseMediaTask, error)
 	RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error)
-	RecordStudioUsage(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int)
+	RecordStudioUsage(ctx context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string)
 }
 
 type studioPricer interface {
@@ -193,12 +193,12 @@ func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body ma
 	}
 	price := s.price(ctx, MuseModelImage)
 	requestID := newMuseID("req_")
-	if err := s.charge(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 1, 0); err != nil {
+	if err := s.charge(ctx, userID, price); err != nil {
 		return nil, err
 	}
 	result, err := s.media.GenerateStudioImage(ctx, userID, body, edit)
 	if err != nil {
-		s.refund(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 0, 0)
+		s.refund(ctx, userID, price)
 		failed := s.newCreation(userID, StudioKindImage, studioMode(edit), prompt, MuseModelImage, ratio, 0, price, requestID)
 		failed.Status = MuseTaskFailed
 		failed.ErrorMessage = publicMediaMessage(err.Error())
@@ -213,9 +213,10 @@ func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body ma
 	expires := s.now().Add(time.Duration(s.retention(ctx)) * time.Hour)
 	item.ExpiresAt = &expires
 	if err := s.persist(ctx, item); err != nil {
-		s.refund(ctx, userID, MuseModelImage, StudioKindImage, price, requestID, 0, 0)
+		s.refund(ctx, userID, price)
 		return nil, err
 	}
+	s.recordUsage(ctx, userID, result.AccountID, MuseModelImage, StudioKindImage, price, requestID, 1, 0, studioImageBillingSize(size))
 	return item, nil
 }
 
@@ -242,12 +243,12 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 	price := s.price(ctx, MuseModelVideo)
 	requestID := newMuseID("req_")
 	body["studio_request_id"] = requestID
-	if err := s.charge(ctx, userID, MuseModelVideo, StudioKindVideo, price, requestID, 0, 1); err != nil {
+	if err := s.charge(ctx, userID, price); err != nil {
 		return nil, err
 	}
 	task, err := s.media.CreateStudioVideo(ctx, userID, body, price)
 	if err != nil {
-		s.refund(ctx, userID, MuseModelVideo, StudioKindVideo, price, requestID, 0, 0)
+		s.refund(ctx, userID, price)
 		var invalid *MuseInvalidRequestError
 		if errors.As(err, &invalid) {
 			return nil, &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidDuration, Message: invalid.Error()}
@@ -270,7 +271,7 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 		item.Status = MuseTaskQueued
 	}
 	if err := s.persist(ctx, item); err != nil {
-		s.refund(ctx, userID, MuseModelVideo, StudioKindVideo, price, task.RequestID, 0, 0)
+		s.refund(ctx, userID, price)
 		return nil, err
 	}
 	return item, nil
@@ -298,7 +299,7 @@ func (s *StudioService) RefreshVideo(ctx context.Context, userID int64, id strin
 		item.ExpiresAt = task.ExpiresAt
 	}
 	if task.Status == MuseTaskFailed && item.Charged && !item.Refunded {
-		s.refund(ctx, userID, item.Model, StudioKindVideo, item.Cost, item.RequestID, 0, 0)
+		s.refund(ctx, userID, item.Cost)
 		item.Refunded = true
 	}
 	if task.Status == MuseTaskCompleted && item.ExpiresAt == nil {
@@ -306,7 +307,16 @@ func (s *StudioService) RefreshVideo(ctx context.Context, userID int64, id strin
 		item.ExpiresAt = &expires
 	}
 	item.UpdatedAt = s.now()
-	_ = s.store.Update(ctx, item)
+	if err := s.store.Update(ctx, item); err != nil {
+		// The completed status did not persist, so do not record usage yet;
+		// the next refresh will observe completion again and record it then.
+		return item, nil
+	}
+	// First completion (earlier refreshes return early once the item is
+	// terminal): record the charged generation in the main usage pipeline.
+	if task.Status == MuseTaskCompleted && item.Charged && !item.Refunded && item.Cost > 0 {
+		s.recordUsage(ctx, userID, task.AccountID, item.Model, StudioKindVideo, item.Cost, item.RequestID, 0, 1, "")
+	}
 	return item, nil
 }
 
@@ -335,7 +345,7 @@ func (s *StudioService) price(ctx context.Context, model string) float64 {
 	return amount
 }
 
-func (s *StudioService) charge(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) error {
+func (s *StudioService) charge(ctx context.Context, userID int64, price float64) error {
 	if price <= 0 || s == nil || s.users == nil {
 		return nil
 	}
@@ -349,23 +359,35 @@ func (s *StudioService) charge(ctx context.Context, userID int64, model, kind st
 	if err := s.users.DeductBalance(ctx, userID, price); err != nil {
 		return &StudioRequestError{Status: http.StatusPaymentRequired, Code: StudioCodeInsufficientBalance, Message: "Insufficient balance"}
 	}
-	if requestID == "" {
-		requestID = newMuseID("req_")
-	}
-	if s.media != nil {
-		s.media.RecordStudioUsage(ctx, userID, model, kind, price, requestID, images, videos)
-	}
 	return nil
 }
 
-func (s *StudioService) refund(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) {
+func (s *StudioService) refund(ctx context.Context, userID int64, price float64) {
 	if price <= 0 || s == nil || s.users == nil {
 		return
 	}
 	_, _ = s.users.AdjustBalance(ctx, userID, price)
-	if s.media != nil {
-		s.media.RecordStudioUsage(ctx, userID, model, kind, -price, requestID+":refund", images, videos)
+}
+
+// recordUsage records one successfully completed, charged studio generation
+// in the main usage pipeline. It is only called at completion; failed and
+// refunded generations never reach it, so they leave no usage_logs row.
+func (s *StudioService) recordUsage(ctx context.Context, userID, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
+	if s == nil || s.media == nil || price <= 0 {
+		return
 	}
+	s.media.RecordStudioUsage(ctx, userID, accountID, model, kind, price, requestID, images, videos, imageSize)
+}
+
+// studioImageBillingSize maps a studio pixel size (e.g. "1024x1024") to the
+// usage_logs image_size bucket. usage_logs requires a bucket whenever an
+// image is billed; the studio price is flat per request, so the bucket only
+// identifies the output resolution.
+func studioImageBillingSize(size string) string {
+	if tier, ok := ClassifyImageBillingTier(size); ok {
+		return tier
+	}
+	return ImageBillingSize1K
 }
 
 func (s *StudioService) retention(ctx context.Context) int {

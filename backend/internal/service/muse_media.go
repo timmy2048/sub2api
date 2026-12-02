@@ -136,6 +136,9 @@ type MuseImageResult struct {
 	B64     string
 	Bytes   int
 	R2Key   string
+	// AccountID is the Meta Muse account that served the generation. The
+	// studio needs it to record the generation in the main usage pipeline.
+	AccountID int64
 }
 
 func (s *MuseMediaService) GenerateImage(ctx context.Context, apiKey *APIKey, body map[string]any, edit bool) (*MuseImageResult, error) {
@@ -215,7 +218,7 @@ func (s *MuseMediaService) generateImage(ctx context.Context, apiKey *APIKey, bo
 		return nil, err
 	}
 	_ = client.DeleteMedia(ctx, mediaName)
-	result := &MuseImageResult{Created: s.now().Unix(), Bytes: len(data)}
+	result := &MuseImageResult{Created: s.now().Unix(), Bytes: len(data), AccountID: account.ID}
 	if format == "b64_json" {
 		result.B64 = base64.StdEncoding.EncodeToString(data)
 		return result, nil
@@ -351,8 +354,21 @@ func (s *MuseMediaService) RetentionHours(ctx context.Context) int {
 	return hours
 }
 
-func (s *MuseMediaService) RecordStudioUsage(ctx context.Context, userID int64, model, kind string, price float64, requestID string, images, videos int) {
-	s.writeUsage(ctx, studioPoolKey(userID), nil, model, kind, price, requestID, images, videos)
+// RecordStudioUsage records one successfully completed studio generation in
+// the main usage pipeline (usage_logs) and marks the serving Meta Muse
+// account as used. It is called exactly once per generation, at completion,
+// by the studio service — never at charge time and never for failed or
+// refunded generations, so those leave no usage_logs row. The studio has no
+// API key, so the row is written with api_key_id NULL (migration 258);
+// accountID is always the real serving account.
+func (s *MuseMediaService) RecordStudioUsage(ctx context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
+	if price <= 0 {
+		return
+	}
+	s.writeUsage(ctx, studioPoolKey(userID), accountID, model, kind, price, requestID, images, videos, imageSize)
+	if accountID > 0 && s.accounts != nil {
+		_ = s.accounts.UpdateLastUsed(ctx, accountID)
+	}
 }
 
 func studioPoolKey(userID int64) *APIKey {
@@ -563,7 +579,11 @@ func (s *MuseMediaService) charge(ctx context.Context, apiKey *APIKey, account *
 			return err
 		}
 	}
-	s.writeUsage(ctx, apiKey, account, model, kind, price, requestID, images, videos)
+	accountID := int64(0)
+	if account != nil {
+		accountID = account.ID
+	}
+	s.writeUsage(ctx, apiKey, accountID, model, kind, price, requestID, images, videos, "")
 	return nil
 }
 
@@ -572,7 +592,7 @@ func (s *MuseMediaService) refund(ctx context.Context, apiKey *APIKey, model str
 		return
 	}
 	_, _ = s.users.AdjustBalance(ctx, apiKey.UserID, price)
-	s.writeUsage(ctx, apiKey, nil, model, kind, -price, requestID+":refund", 0, 0)
+	s.writeUsage(ctx, apiKey, 0, model, kind, -price, requestID+":refund", 0, 0, "")
 }
 
 func (s *MuseMediaService) refundTask(ctx context.Context, apiKey *APIKey, task *MuseMediaTask) {
@@ -587,7 +607,7 @@ func (s *MuseMediaService) refundTask(ctx context.Context, apiKey *APIKey, task 
 	s.refund(ctx, apiKey, task.Model, task.PriceUSD, task.RequestID, task.Kind)
 }
 
-func (s *MuseMediaService) writeUsage(ctx context.Context, apiKey *APIKey, account *Account, model, kind string, price float64, requestID string, images, videos int) {
+func (s *MuseMediaService) writeUsage(ctx context.Context, apiKey *APIKey, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
 	if s == nil || s.usage == nil || apiKey == nil {
 		return
 	}
@@ -596,12 +616,16 @@ func (s *MuseMediaService) writeUsage(ctx context.Context, apiKey *APIKey, accou
 		mode = string(BillingModeVideo)
 	}
 	log := &UsageLog{
-		UserID: apiKey.UserID, APIKeyID: apiKey.ID, RequestID: requestID, Model: model,
+		UserID: apiKey.UserID, APIKeyID: apiKey.ID, AccountID: accountID, RequestID: requestID, Model: model,
 		GroupID: apiKey.GroupID, TotalCost: price, ActualCost: price, BillingType: BillingTypeBalance,
 		BillingMode: &mode, ImageCount: images, VideoCount: videos, CreatedAt: s.now(),
 	}
-	if account != nil {
-		log.AccountID = account.ID
+	// imageSize is required by the usage_logs check constraint whenever an
+	// image is billed (image_count > 0 with billing_mode 'image'). Callers
+	// that do not know the size leave it empty, preserving prior behavior.
+	if imageSize != "" {
+		size := imageSize
+		log.ImageSize = &size
 	}
 	_, _ = s.usage.Create(ctx, log)
 }
