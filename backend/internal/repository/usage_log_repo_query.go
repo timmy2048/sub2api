@@ -343,7 +343,11 @@ func collectUsageLogIDs(logs []service.UsageLog) usageLogIDs {
 
 	for i := range logs {
 		userIDs[logs[i].UserID] = struct{}{}
-		apiKeyIDs[logs[i].APIKeyID] = struct{}{}
+		// APIKeyID 为 0 表示无 API Key（如创作中心直接扣余额的生成行），
+		// 不参与关联加载；loadAPIKeys 收到 0 也查不到任何 key，但直接跳过更干净。
+		if logs[i].APIKeyID != 0 {
+			apiKeyIDs[logs[i].APIKeyID] = struct{}{}
+		}
 		accountIDs[logs[i].AccountID] = struct{}{}
 		if logs[i].GroupID != nil {
 			groupIDs[*logs[i].GroupID] = struct{}{}
@@ -442,7 +446,7 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 	var (
 		id                        int64
 		userID                    int64
-		apiKeyID                  int64
+		apiKeyID                  sql.NullInt64
 		accountID                 int64
 		requestID                 sql.NullString
 		model                     string
@@ -580,7 +584,7 @@ func scanUsageLog(scanner interface{ Scan(...any) error }) (*service.UsageLog, e
 	log := &service.UsageLog{
 		ID:                        id,
 		UserID:                    userID,
-		APIKeyID:                  apiKeyID,
+		APIKeyID:                  apiKeyID.Int64,
 		AccountID:                 accountID,
 		Model:                     model,
 		RequestedModel:            coalesceTrimmedString(requestedModel, model),

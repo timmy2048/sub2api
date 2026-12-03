@@ -916,7 +916,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		log, err := scanUsageLog(usageLogScannerStub{values: []any{
 			int64(4),
 			int64(13),
-			int64(23),
+			sql.NullInt64{Valid: true, Int64: 23},
 			int64(33),
 			sql.NullString{Valid: true, String: "req-image-metadata"},
 			"gpt-image-2",
@@ -984,10 +984,10 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 	t.Run("request_type_ws_v2_overrides_legacy", func(t *testing.T) {
 		now := time.Now().UTC()
 		log, err := scanUsageLog(usageLogScannerStub{values: []any{
-			int64(1),  // id
-			int64(10), // user_id
-			int64(20), // api_key_id
-			int64(30), // account_id
+			int64(1),                              // id
+			int64(10),                             // user_id
+			sql.NullInt64{Valid: true, Int64: 20}, // api_key_id
+			int64(30),                             // account_id
 			sql.NullString{Valid: true, String: "req-1"},
 			"gpt-5", // model
 			sql.NullString{Valid: true, String: "gpt-5"}, // requested_model
@@ -1063,7 +1063,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		log, err := scanUsageLog(usageLogScannerStub{values: []any{
 			int64(2),
 			int64(11),
-			int64(21),
+			sql.NullInt64{Valid: true, Int64: 21},
 			int64(31),
 			sql.NullString{Valid: true, String: "req-2"},
 			"gpt-5",
@@ -1129,7 +1129,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		log, err := scanUsageLog(usageLogScannerStub{values: []any{
 			int64(3),
 			int64(12),
-			int64(22),
+			sql.NullInt64{Valid: true, Int64: 22},
 			int64(32),
 			sql.NullString{Valid: true, String: "req-3"},
 			"gpt-5.4",
@@ -1231,4 +1231,96 @@ func TestUsageLogRepositoryGetEndpointStatsAccountFilterKeepsActualCost(t *testi
 	require.Equal(t, 2.4, results[0].ActualCost)
 	require.Equal(t, 0.9, results[0].AccountCost)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// studioUsageLogRowValues 返回一行创作中心形态的使用记录扫描值：api_key_id
+// 由调用方传入（迁移 258 后工作室行该列为 NULL，即 sql.NullInt64{}）。
+func studioUsageLogRowValues(apiKeyID any) []any {
+	now := time.Now().UTC()
+	return []any{
+		int64(101), // id
+		int64(3),   // user_id
+		apiKeyID,   // api_key_id
+		int64(5),   // account_id
+		sql.NullString{Valid: true, String: "req-studio-1"},
+		"muse-image", // model
+		sql.NullString{Valid: true, String: "muse-image"}, // requested_model
+		sql.NullString{}, // upstream_model
+		sql.NullString{}, // upstream_response_model
+		sql.NullBool{},   // upstream_model_mismatch
+		sql.NullInt64{},  // group_id
+		sql.NullInt64{},  // subscription_id
+		0, 0, 0, 0, 0, 0, // tokens
+		0, 0.0, // image_output_tokens, image_output_cost
+		0, 0.0, // image_input_tokens, image_input_cost
+		0.0, 0.0, 0.0, 0.0, 0.008, 0.008, // input/output/cache costs, total/actual
+		1.0,               // rate_multiplier
+		sql.NullFloat64{}, // account_rate_multiplier
+		int16(service.BillingTypeBalance),
+		int16(service.RequestTypeSync),
+		false, // stream
+		false, // openai ws
+		sql.NullInt64{},
+		sql.NullInt64{},
+		sql.NullString{},
+		sql.NullString{},
+		1, // image_count
+		sql.NullString{Valid: true, String: "1K"},        // image_size
+		sql.NullString{Valid: true, String: "1024x1024"}, // image_input_size
+		sql.NullString{}, // image_output_size
+		sql.NullString{Valid: true, String: "output"}, // image_size_source
+		sql.NullString{}, // image_size_breakdown
+		0,                // video_count
+		sql.NullString{}, // video_resolution
+		sql.NullInt64{},  // video_duration_seconds
+		sql.NullString{},
+		sql.NullString{},
+		sql.NullString{},
+		sql.NullString{},
+		sql.NullString{},
+		false,
+		false,
+		sql.NullInt64{},   // channel_id
+		sql.NullString{},  // model_mapping_chain
+		sql.NullString{},  // billing_tier
+		sql.NullString{},  // billing_mode
+		sql.NullFloat64{}, // account_stats_cost
+		sql.NullString{},  // upstream_request_id
+		sql.NullString{},  // session_id
+		false,             // native_compaction_v2
+		0,                 // cache_creation_30m_tokens
+		0,                 // cache_creation_12h_tokens
+		now,
+	}
+}
+
+func TestScanUsageLogNullAPIKeyID(t *testing.T) {
+	t.Run("null_api_key_id_scans_to_zero", func(t *testing.T) {
+		// 回归：迁移 258 把 usage_logs.api_key_id 改可空后，工作室行该列为 NULL；
+		// 此前按 int64 扫描会在此报错 converting NULL to int64 is unsupported，
+		// 导致 GET /api/v1/usage 与 GET /api/v1/admin/usage 均 500。
+		log, err := scanUsageLog(usageLogScannerStub{values: studioUsageLogRowValues(sql.NullInt64{})})
+		require.NoError(t, err)
+		require.Equal(t, int64(0), log.APIKeyID)
+		require.Equal(t, int64(3), log.UserID)
+		require.Equal(t, int64(5), log.AccountID)
+		require.Equal(t, "muse-image", log.Model)
+		require.Equal(t, 0.008, log.ActualCost)
+	})
+
+	t.Run("valid_api_key_id_passes_through", func(t *testing.T) {
+		log, err := scanUsageLog(usageLogScannerStub{values: studioUsageLogRowValues(sql.NullInt64{Valid: true, Int64: 7})})
+		require.NoError(t, err)
+		require.Equal(t, int64(7), log.APIKeyID)
+	})
+
+	t.Run("collect_usage_log_ids_skips_zero_api_key_id", func(t *testing.T) {
+		ids := collectUsageLogIDs([]service.UsageLog{
+			{UserID: 3, APIKeyID: 0, AccountID: 5},
+			{UserID: 3, APIKeyID: 7, AccountID: 5},
+		})
+		require.ElementsMatch(t, []int64{7}, ids.apiKeyIDs)
+		require.ElementsMatch(t, []int64{3}, ids.userIDs)
+		require.ElementsMatch(t, []int64{5}, ids.accountIDs)
+	})
 }
