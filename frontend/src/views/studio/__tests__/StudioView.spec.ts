@@ -42,6 +42,7 @@ vi.mock('@/api/studio', () => ({
 }))
 
 import StudioView from '../StudioView.vue'
+import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
 import { generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
 
@@ -634,6 +635,81 @@ describe('StudioView history cards', () => {
     expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.reuse'])
     const imageLabels = cards[1].findAll('.studio-history-actions button').map((button) => button.text())
     expect(imageLabels).toEqual(['studio.actions.download', 'studio.actions.videoFromImage', 'studio.actions.reuse'])
+    wrapper.unmount()
+  })
+
+  it('hides failed creations from My Works but keeps rendering and completed ones', async () => {
+    const wrapper = await mountWithHistory([
+      imageItem({ id: 'img_failed', status: 'failed', media_url: '' }),
+      imageItem({ id: 'img_rendering', status: 'in_progress', media_url: '' }),
+      imageItem({ id: 'img_done' }),
+      videoItem({ id: 'vid_failed', status: 'failed', media_url: '' }),
+    ])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('studio.status.failed')
+    expect(wrapper.text()).toContain('studio.status.in_progress')
+    expect(wrapper.text()).toContain('studio.status.completed')
+    wrapper.unmount()
+  })
+
+  it('shows the empty state when every creation failed', async () => {
+    const wrapper = await mountWithHistory([imageItem({ status: 'failed', media_url: '' })])
+    expect(wrapper.findAll('.studio-history')).toHaveLength(0)
+    expect(wrapper.text()).toContain('studio.history.empty')
+    wrapper.unmount()
+  })
+
+  it('history media areas render at one uniform size', async () => {
+    const wrapper = await mountWithHistory([
+      imageItem({ id: 'img_portrait', aspect_ratio: '9:16' }),
+      imageItem({ id: 'img_landscape', aspect_ratio: '16:9', media_url: 'https://media.sujinai.com/muse/image/2026/12/land.webp' }),
+      videoItem({ reference_image_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp' }),
+      imageItem({ id: 'img_rendering', status: 'in_progress', media_url: '' }),
+    ])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(4)
+    // Every card renders a media area: image, video cover or swatch.
+    expect(cards[0].find('img').exists()).toBe(true)
+    expect(cards[1].find('img').exists()).toBe(true)
+    expect(cards[2].find('.studio-video-cover').exists()).toBe(true)
+    expect(cards[3].find('.studio-swatch').exists()).toBe(true)
+    // jsdom has no layout engine and the SFC stylesheet is not applied in
+    // this environment, so verify the stylesheet itself declares one
+    // uniform media box for every history card: the no-cover placeholder's
+    // size (full card width x 8.5rem), cropped to fit.
+    expect(studioSource).toMatch(/\.studio-history > img \{[^}]*width: 100%;[^}]*height: 8\.5rem;[^}]*object-fit: cover;/)
+    expect(studioSource).toMatch(/\.studio-history \.studio-video-cover \{[^}]*height: 8\.5rem;/)
+    expect(studioSource).toMatch(/\.studio-history \.studio-video-cover img \{[^}]*width: 100%;[^}]*height: 100%;[^}]*object-fit: cover;/)
+    expect(studioSource).toMatch(/\.studio-swatch \{[^}]*min-height: 8\.5rem;/)
+    // The stage frame is untouched: it still sizes by the true ratio.
+    expect(studioSource).toMatch(/\.studio-frame \{[^}]*width: min\(100%, calc\(var\(--frame-h\) \* var\(--ar-w\) \/ var\(--ar-h\)\)\);/)
+    wrapper.unmount()
+  })
+
+  it('opening or downloading a history work uses the original file at its real ratio', async () => {
+    vi.stubGlobal('open', vi.fn())
+    const wrapper = await mountWithHistory([
+      imageItem(),
+      videoItem({ reference_image_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp' }),
+    ])
+    // The displayed image is the original file: the uniform box is
+    // CSS-only cropping, the file itself is untouched.
+    expect(wrapper.find('.studio-history > img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    await wrapper.find('.studio-history .studio-video-cover').trigger('click')
+    expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
+    const anchors: HTMLAnchorElement[] = []
+    const realCreateElement = document.createElement.bind(document)
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tagName: string, options?: ElementCreationOptions) => {
+      const el = realCreateElement(tagName, options)
+      if (tagName === 'a') anchors.push(el as HTMLAnchorElement)
+      return el
+    })
+    await historyAction(wrapper, 'studio.actions.download').trigger('click')
+    const downloadAnchor = anchors.find((a) => a.href === 'https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(downloadAnchor?.download).toBe('img_one.png')
+    createSpy.mockRestore()
+    vi.unstubAllGlobals()
     wrapper.unmount()
   })
 })
