@@ -47,6 +47,18 @@ func (f studioPriceFake) PublicPerRequestPrice(_ context.Context, model string) 
 	return f.image
 }
 
+type studioUsageCall struct {
+	userID    int64
+	accountID int64
+	model     string
+	kind      string
+	price     float64
+	requestID string
+	images    int
+	videos    int
+	imageSize string
+}
+
 type studioMediaFake struct {
 	imageErr error
 	videoErr error
@@ -55,7 +67,7 @@ type studioMediaFake struct {
 	refresh  *MuseMediaTask
 	bodies   []map[string]any
 	edits    []bool
-	usage    []float64
+	usage    []studioUsageCall
 	enabled  bool
 	hours    int
 }
@@ -97,8 +109,11 @@ func (f *studioMediaFake) RefreshStudioVideo(context.Context, int64, string) (*M
 	return f.refresh, nil
 }
 
-func (f *studioMediaFake) RecordStudioUsage(_ context.Context, _ int64, _, _ string, price float64, _ string, _, _ int) {
-	f.usage = append(f.usage, price)
+func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
+	f.usage = append(f.usage, studioUsageCall{
+		userID: userID, accountID: accountID, model: model, kind: kind,
+		price: price, requestID: requestID, images: images, videos: videos, imageSize: imageSize,
+	})
 }
 
 type studioStoreFake struct {
@@ -221,9 +236,106 @@ func TestStudioVideoFailureRefundsBalance(t *testing.T) {
 	require.Equal(t, 1, users.deducts)
 	require.Equal(t, 1, users.refunds)
 	require.InDelta(t, 2, users.balance, 1e-9)
-	require.Len(t, media.usage, 2)
-	require.InDelta(t, 0.15, media.usage[0], 1e-9)
-	require.InDelta(t, -0.15, media.usage[1], 1e-9)
+	// A failed generation is refunded and leaves no usage_logs row.
+	require.Empty(t, media.usage)
+}
+
+func TestStudioImageSuccessRecordsUsage(t *testing.T) {
+	users := &studioBalanceFake{balance: 1}
+	media := &studioMediaFake{
+		enabled: true,
+		image:   &MuseImageResult{URL: "https://cdn.example/image.png", R2Key: "muse/image/key.png", AccountID: 42},
+	}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{image: 0.008}, users)
+	item, err := svc.GenerateImage(context.Background(), 7, map[string]any{"prompt": "serum drop on glass", "aspect_ratio": "1:1"})
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskCompleted, item.Status)
+	require.Equal(t, 1, users.deducts)
+	require.Zero(t, users.refunds)
+	require.Len(t, media.usage, 1)
+	call := media.usage[0]
+	require.Equal(t, int64(7), call.userID)
+	require.Equal(t, int64(42), call.accountID)
+	require.Equal(t, MuseModelImage, call.model)
+	require.Equal(t, StudioKindImage, call.kind)
+	require.InDelta(t, 0.008, call.price, 1e-9)
+	require.Equal(t, item.RequestID, call.requestID)
+	require.Equal(t, 1, call.images)
+	require.Zero(t, call.videos)
+	require.Equal(t, "1K", call.imageSize)
+}
+
+func TestStudioImageFailureRecordsNoUsage(t *testing.T) {
+	users := &studioBalanceFake{balance: 1}
+	media := &studioMediaFake{enabled: true, imageErr: errors.New("muse2api upstream failed")}
+	svc := newStudioService(media, &studioStoreFake{}, studioPriceFake{image: 0.008}, users)
+	item, err := svc.GenerateImage(context.Background(), 7, map[string]any{"prompt": "serum drop on glass", "aspect_ratio": "1:1"})
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskFailed, item.Status)
+	require.Equal(t, 1, users.deducts)
+	require.Equal(t, 1, users.refunds)
+	// A failed generation is refunded and leaves no usage_logs row.
+	require.Empty(t, media.usage)
+}
+
+func TestStudioRefreshVideoRecordsUsageOnFirstCompletion(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskQueued, created.Status)
+	require.Empty(t, media.usage)
+
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: created.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+	done, err := svc.RefreshVideo(context.Background(), 7, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskCompleted, done.Status)
+	require.Len(t, media.usage, 1)
+	call := media.usage[0]
+	require.Equal(t, int64(7), call.userID)
+	require.Equal(t, int64(5), call.accountID)
+	require.Equal(t, MuseModelVideo, call.model)
+	require.Equal(t, StudioKindVideo, call.kind)
+	require.InDelta(t, 0.15, call.price, 1e-9)
+	require.Equal(t, created.RequestID, call.requestID)
+	require.Zero(t, call.images)
+	require.Equal(t, 1, call.videos)
+	require.Empty(t, call.imageSize)
+
+	// A second refresh sees the terminal status and must not record again.
+	again, err := svc.RefreshVideo(context.Background(), 7, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskCompleted, again.Status)
+	require.Len(t, media.usage, 1)
+}
+
+func TestStudioRefreshVideoNoUsageOnFailure(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+	require.Empty(t, media.usage)
+
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskFailed, RequestID: created.RequestID, PriceUSD: 0.15, Error: "upstream failed",
+	}
+	failed, err := svc.RefreshVideo(context.Background(), 7, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskFailed, failed.Status)
+	require.True(t, failed.Refunded)
+	require.InDelta(t, 2, users.balance, 1e-9)
+	// A failed generation is refunded and leaves no usage_logs row.
+	require.Empty(t, media.usage)
 }
 
 func TestStudioInsufficientBalance(t *testing.T) {
