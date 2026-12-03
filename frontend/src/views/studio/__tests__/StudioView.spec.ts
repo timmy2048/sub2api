@@ -128,3 +128,108 @@ describe('StudioView template filtering', () => {
     expect(ratios[0].classes()).not.toContain('is-selected')
   })
 })
+
+describe('StudioView style chips', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+  })
+
+  function chipButtons(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('.studio-chips button')
+  }
+
+  function promptValue(wrapper: ReturnType<typeof mount>) {
+    return (wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value
+  }
+
+  it('toggles a chip on: appends its text once and shows it selected', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const chips = chipButtons(wrapper)
+    expect(chips).toHaveLength(6)
+    await chips[0].trigger('click')
+    expect(promptValue(wrapper)).toBe('cinematic lighting')
+    expect(chips[0].classes()).toContain('is-selected')
+    expect(chips[0].attributes('aria-pressed')).toBe('true')
+  })
+
+  it('toggles a chip off: removes its text and clears the selected state', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const chips = chipButtons(wrapper)
+    await chips[0].trigger('click')
+    await chips[0].trigger('click')
+    expect(promptValue(wrapper)).toBe('')
+    expect(chips[0].classes()).not.toContain('is-selected')
+    expect(chips[0].attributes('aria-pressed')).toBe('false')
+  })
+
+  it('toggling the same chip repeatedly never duplicates its text', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const chips = chipButtons(wrapper)
+    await chips[3].trigger('click')
+    await chips[3].trigger('click')
+    await chips[3].trigger('click')
+    expect(promptValue(wrapper)).toBe('golden hour')
+    expect(promptValue(wrapper).split('golden hour')).toHaveLength(2)
+  })
+
+  it('derives the selected state from a hand-edited prompt', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('a quiet lake, golden hour')
+    const chips = chipButtons(wrapper)
+    expect(chips[3].classes()).toContain('is-selected')
+    expect(chips[0].classes()).not.toContain('is-selected')
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('')
+    expect(chips[3].classes()).not.toContain('is-selected')
+  })
+
+  it('clears chip state when a template replaces the prompt', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const chips = chipButtons(wrapper)
+    await chips[0].trigger('click')
+    expect(promptValue(wrapper)).toBe('cinematic lighting')
+    await wrapper.findAll('.studio-templates .studio-card')[0].trigger('click')
+    expect(promptValue(wrapper)).toContain('Single premium sneaker')
+    expect(chips[0].classes()).not.toContain('is-selected')
+  })
+})
+
+describe('StudioView compact templates and stage frame', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+  })
+
+  it('renders templates without the large empty preview block', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.findAll('.studio-templates .studio-swatch')).toHaveLength(0)
+    expect(wrapper.findAll('.studio-templates .studio-template-tag')).toHaveLength(5)
+    expect(wrapper.text()).toContain('Minimalist Sneaker Hero Shot')
+  })
+
+  it('still fills the prompt when a compact template tag is clicked', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.findAll('.studio-templates .studio-template-tag')[0].trigger('click')
+    expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toContain('Single premium sneaker')
+  })
+
+  it('shows the stage frame at the selected aspect ratio', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const frame = wrapper.get('[data-testid="studio-frame"]')
+    expect(frame.attributes('style')).toContain('aspect-ratio: 1 / 1')
+    expect(frame.find('.studio-stage-copy').text()).toBe('studio.canvas.empty')
+    const ratios = wrapper.findAll('.studio-ratios button')
+    await ratios[2].trigger('click') // 9:16
+    expect(frame.attributes('style')).toContain('aspect-ratio: 9 / 16')
+    await ratios[1].trigger('click') // 16:9
+    expect(frame.attributes('style')).toContain('aspect-ratio: 16 / 9')
+  })
+})
