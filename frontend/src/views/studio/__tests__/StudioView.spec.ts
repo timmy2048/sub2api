@@ -354,6 +354,111 @@ describe('StudioView resume polling', () => {
   })
 })
 
+describe('StudioView video player', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(getStudioVideo).mockReset()
+    vi.stubGlobal('open', vi.fn())
+    // Fake only the interval timers (polling + clock): flushPromises uses
+    // setImmediate, which must stay real or it never resolves.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    authState.isAuthenticated = false
+  })
+
+  function completedVideo(overrides: Partial<StudioCreation> = {}): StudioCreation {
+    return {
+      id: 'vid_done', kind: 'video', mode: 'image_to_video', prompt: 'mist drifts, slow push-in',
+      model: 'muse-video', aspect_ratio: '9:16', duration: 7, status: 'completed',
+      media_url: 'https://cdn.example/video.mp4', cost: 0.15, error_message: '',
+      reference_image_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp',
+      created_at: new Date().toISOString(), expires_at: null, expired: false,
+      ...overrides,
+    }
+  }
+
+  // The stage only holds a video through the resume-polling flow, so drive
+  // an in-progress video to completed the same way the polling test does.
+  async function mountWithStageVideo(video: StudioCreation) {
+    const pending: StudioCreation = { ...video, status: 'in_progress', media_url: '' }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(getStudioVideo).mockResolvedValue(video)
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(wrapper.find('video').exists()).toBe(true)
+    return wrapper
+  }
+
+  function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-tabs button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing tab button ${key}`)
+    return found
+  }
+
+  it('has no showcase tab: only templates and my works', async () => {
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const tabs = wrapper.findAll('.studio-tabs button').map((button) => button.text())
+    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.mine'])
+    expect(wrapper.text()).not.toContain('studio.tabs.showcase')
+    wrapper.unmount()
+  })
+
+  it('stage video: preloads fully, shows the first frame as poster, click opens the file in a new tab', async () => {
+    const wrapper = await mountWithStageVideo(completedVideo())
+    const video = wrapper.find('video')
+    expect(video.attributes('preload')).toBe('auto')
+    expect(video.attributes('poster')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(video.attributes('src')).toBe('https://cdn.example/video.mp4')
+    await video.trigger('click')
+    expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
+    wrapper.unmount()
+  })
+
+  it('stage video: a playback failure shows an open-in-new-tab link instead of the video', async () => {
+    const wrapper = await mountWithStageVideo(completedVideo())
+    await wrapper.find('video').trigger('error')
+    expect(wrapper.find('video').exists()).toBe(false)
+    const link = wrapper.find('.studio-video-failed a')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('https://cdn.example/video.mp4')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.text()).toBe('studio.actions.openInNewTab')
+    expect(wrapper.text()).toContain('studio.player.failed')
+    wrapper.unmount()
+  })
+
+  it('history video card: click opens the file in a new tab, failure shows the open link', async () => {
+    const video = completedVideo()
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [video], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    const cardVideo = wrapper.find('.studio-history video')
+    expect(cardVideo.exists()).toBe(true)
+    expect(cardVideo.attributes('preload')).toBe('auto')
+    expect(cardVideo.attributes('poster')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    await cardVideo.trigger('click')
+    expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
+    await cardVideo.trigger('error')
+    expect(wrapper.find('.studio-history video').exists()).toBe(false)
+    const link = wrapper.find('.studio-history .studio-video-failed a')
+    expect(link.attributes('href')).toBe('https://cdn.example/video.mp4')
+    expect(link.text()).toBe('studio.actions.openInNewTab')
+    wrapper.unmount()
+  })
+})
+
 describe('StudioView image to video', () => {
   beforeEach(() => {
     localStorage.clear()

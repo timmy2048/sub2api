@@ -39,7 +39,6 @@ export default {
     recharge: '去充值',
     tabs: {
       templates: '模板',
-      showcase: '展示',
       mine: '我的作品',
     },
     categories: {
@@ -58,10 +57,14 @@ export default {
     },
     actions: {
       download: '下载',
+      openInNewTab: '在新标签页打开',
       regenerate: '重新生成',
       reuse: '复用参数',
       edit: '编辑这张图',
       videoFromImage: '用这张图生成视频',
+    },
+    player: {
+      failed: '站内播放失败，可以在新标签页打开原文件观看。',
     },
     status: {
       queued: '排队中',

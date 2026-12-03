@@ -118,19 +118,26 @@
               </div>
               <img v-else-if="stageImage" :src="stageMediaUrl" alt="" fetchpriority="high" />
               <video
-                v-else-if="stageVideo"
+                v-else-if="stageVideo && !stageVideoFailed"
                 :src="stageMediaUrl"
                 :poster="stagePoster"
                 controls
                 playsinline
-                preload="metadata"
+                preload="auto"
+                @click="openVideo(stage, $event)"
+                @error="onVideoError(stage?.id)"
               />
+              <p v-else-if="stageVideo" class="studio-stage-copy studio-video-failed">
+                {{ t('studio.player.failed') }}
+                <a :href="stageMediaUrl" target="_blank" rel="noopener">{{ t('studio.actions.openInNewTab') }}</a>
+              </p>
               <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
               <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
             </div>
             <div class="studio-stage-actions">
               <template v-if="stage && !busy">
                 <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
+                <button v-if="stage.kind === 'video' && stage.media_url && !stage.expired" type="button" @click="openMedia(stage)">{{ t('studio.actions.openInNewTab') }}</button>
                 <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
                 <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
                 <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
@@ -140,7 +147,6 @@
 
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
-            <button type="button" role="tab" :aria-selected="tab === 'showcase'" :class="{ 'is-selected': tab === 'showcase' }" @click="tab = 'showcase'">{{ t('studio.tabs.showcase') }}</button>
             <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
           </div>
 
@@ -154,7 +160,7 @@
             <button type="button" :class="{ 'is-selected': category === 'nature' }" @click="category = 'nature'">{{ t('studio.categories.nature') }}</button>
           </div>
 
-          <div v-if="tab !== 'mine'" class="studio-grid studio-templates" :class="{ 'is-showcase': tab === 'showcase' }">
+          <div v-if="tab !== 'mine'" class="studio-grid studio-templates">
             <button
               v-for="item in visibleTemplates"
               :key="item.id"
@@ -175,7 +181,11 @@
             <p v-if="creations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
             <article v-for="item in creations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
               <img v-if="item.kind === 'image' && item.media_url && !item.expired" :src="item.media_url" alt="" />
-              <video v-else-if="item.kind === 'video' && item.media_url && !item.expired" :src="item.media_url" controls playsinline preload="metadata" />
+              <video v-else-if="item.kind === 'video' && item.media_url && !item.expired && !videoFailed.has(item.id)" :src="item.media_url" :poster="item.reference_image_url || ''" controls playsinline preload="auto" @click="openVideo(item, $event)" @error="onVideoError(item.id)" />
+              <div v-else-if="item.kind === 'video' && item.media_url && !item.expired" class="studio-video-failed">
+                <span>{{ t('studio.player.failed') }}</span>
+                <a :href="item.media_url" target="_blank" rel="noopener">{{ t('studio.actions.openInNewTab') }}</a>
+              </div>
               <div v-else class="studio-swatch" data-category="ecommerce">
                 <span>{{ statusLabel(item.expired || isPast(item) ? 'expired' : item.status) }}</span>
               </div>
@@ -186,6 +196,7 @@
               </span>
               <span class="studio-history-actions">
                 <button v-if="item.media_url && !item.expired && !isPast(item)" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
+                <button v-if="item.kind === 'video' && item.media_url && !item.expired && !isPast(item)" type="button" @click="openMedia(item)">{{ t('studio.actions.openInNewTab') }}</button>
                 <button v-if="item.kind === 'image' && item.media_url && !item.expired && !isPast(item)" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
@@ -231,7 +242,7 @@ const config = ref<StudioConfig>({
   retention_hours: 12,
   max_video_duration: 10,
 })
-const tab = ref<'templates' | 'showcase' | 'mine'>('templates')
+const tab = ref<'templates' | 'mine'>('templates')
 const category = ref<'all' | StudioCategory>('all')
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
@@ -282,7 +293,12 @@ const promptPlaceholder = computed(() => (draft.mode === 'video' && referencePre
 const stageMediaUrl = computed(() => stage.value?.media_url || '')
 const stageImage = computed(() => stage.value?.kind === 'image' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
 const stageVideo = computed(() => stage.value?.kind === 'video' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
-const stagePoster = computed(() => '')
+const stagePoster = computed(() => stage.value?.reference_image_url || '')
+// Creations whose video failed to load or play in-page. Their video element
+// is replaced by an "open in a new tab" link, because the file itself is
+// fine and the browser's own player can play it there.
+const videoFailed = reactive(new Set<string>())
+const stageVideoFailed = computed(() => !!stage.value && videoFailed.has(stage.value.id))
 const activePrice = computed(() => draft.mode === 'video' ? config.value.video_price : config.value.image_price)
 const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
@@ -492,6 +508,40 @@ function download(item: StudioCreation) {
   link.target = '_blank'
   link.rel = 'noopener'
   link.click()
+}
+
+function openMedia(item: StudioCreation) {
+  if (!item.media_url) return
+  window.open(item.media_url, '_blank', 'noopener')
+}
+
+// Native video controls live in the bottom strip of the element; a click
+// there belongs to the controls (play, seek, volume) and must not open a new
+// tab. A click anywhere else on the video opens the original file in a new
+// tab, because in-page playback is unreliable on some browsers while the
+// file itself plays fine in the browser's own player. When the element has
+// no layout (tests), there is no control strip to protect.
+const VIDEO_CONTROLS_STRIP_PX = 56
+
+function isVideoControlsClick(event: MouseEvent): boolean {
+  const el = event.currentTarget as HTMLElement | null
+  if (!el) return false
+  const rect = el.getBoundingClientRect()
+  if (rect.height <= 0) return false
+  return event.clientY >= rect.bottom - VIDEO_CONTROLS_STRIP_PX
+}
+
+function openVideo(item: StudioCreation | null, event: MouseEvent) {
+  if (!item) return
+  if (isVideoControlsClick(event)) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLVideoElement | null)?.pause()
+  openMedia(item)
+}
+
+function onVideoError(id?: string) {
+  if (!id) return
+  videoFailed.add(id)
 }
 
 function isPast(item: StudioCreation): boolean {
@@ -992,6 +1042,21 @@ a:focus-visible {
   border-radius: 0.8rem;
 }
 
+/* A video that failed to load or play in-page: show the failure note with a
+ * link to the original file instead of a black box. Same block is used on
+ * the stage and on history cards. */
+.studio-video-failed {
+  display: grid;
+  place-items: center;
+  gap: 0.4rem;
+  min-height: 8.5rem;
+  text-align: center;
+}
+
+.studio-video-failed a {
+  font-weight: 600;
+}
+
 .studio-stage-copy,
 .studio-progress {
   margin: 0;
@@ -1020,18 +1085,13 @@ a:focus-visible {
   gap: 0.75rem;
 }
 
-.studio-grid.is-showcase {
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-}
-
 /* Templates are compact tags, not cards: no template ships a real preview
  * image, so the large empty "样式预览" block only stole room from the stage.
  * Each tag keeps category, title and subtitle, and still fills the prompt.
  * The min-height keeps the template area from collapsing when a category
  * filters to fewer tags (sized for the desktop two-row tag grid); together
  * with the fixed-height stage above, switching ratios moves nothing below. */
-.studio-templates,
-.studio-templates.is-showcase {
+.studio-templates {
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: 0.5rem;
   min-height: 9rem;

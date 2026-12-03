@@ -39,7 +39,6 @@ export default {
     recharge: '去儲值',
     tabs: {
       templates: '模板',
-      showcase: '展示',
       mine: '我的作品',
     },
     categories: {
@@ -58,10 +57,14 @@ export default {
     },
     actions: {
       download: '下載',
+      openInNewTab: '在新分頁開啟',
       regenerate: '重新生成',
       reuse: '沿用參數',
       edit: '編輯這張圖',
       videoFromImage: '用這張圖生成影片',
+    },
+    player: {
+      failed: '站內播放失敗，可以在新分頁開啟原始檔案觀看。',
     },
     status: {
       queued: '排隊中',

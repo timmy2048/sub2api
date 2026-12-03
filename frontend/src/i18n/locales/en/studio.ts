@@ -39,7 +39,6 @@ export default {
     recharge: 'Recharge',
     tabs: {
       templates: 'Templates',
-      showcase: 'Showcase',
       mine: 'My Creations',
     },
     categories: {
@@ -58,10 +57,14 @@ export default {
     },
     actions: {
       download: 'Download',
+      openInNewTab: 'Open in new tab',
       regenerate: 'Regenerate',
       reuse: 'Reuse parameters',
       edit: 'Edit this image',
       videoFromImage: 'Make a video from this image',
+    },
+    player: {
+      failed: 'In-page playback failed. You can open the original file in a new tab.',
     },
     status: {
       queued: 'Queued',
