@@ -40,7 +40,14 @@
 
           <p class="studio-field">{{ t('studio.chipsLabel') }}</p>
           <div class="studio-chips">
-            <button v-for="chip in chips" :key="chip.id" type="button" @click="appendChip(chip.text)">{{ t(chip.label) }}</button>
+            <button
+              v-for="chip in chips"
+              :key="chip.id"
+              type="button"
+              :aria-pressed="isChipActive(chip)"
+              :class="{ 'is-selected': isChipActive(chip) }"
+              @click="toggleChip(chip)"
+            >{{ t(chip.label) }}</button>
           </div>
 
           <template v-if="draft.mode === 'image'">
@@ -104,21 +111,23 @@
 
         <div class="studio-main">
           <section class="studio-stage" :aria-busy="busy">
-            <div v-if="busy" class="studio-progress">
-              <p>{{ t('studio.canvas.generating') }}</p>
-              <p data-testid="studio-elapsed">{{ t('studio.canvas.elapsed', { seconds: elapsed }) }}</p>
+            <div class="studio-frame" :style="{ aspectRatio: frameRatio }" data-testid="studio-frame">
+              <div v-if="busy" class="studio-progress">
+                <p>{{ t('studio.canvas.generating') }}</p>
+                <p data-testid="studio-elapsed">{{ t('studio.canvas.elapsed', { seconds: elapsed }) }}</p>
+              </div>
+              <img v-else-if="stageImage" :src="stageMediaUrl" alt="" fetchpriority="high" />
+              <video
+                v-else-if="stageVideo"
+                :src="stageMediaUrl"
+                :poster="stagePoster"
+                controls
+                playsinline
+                preload="metadata"
+              />
+              <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
+              <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
             </div>
-            <img v-else-if="stageImage" :src="stageMediaUrl" alt="" fetchpriority="high" />
-            <video
-              v-else-if="stageVideo"
-              :src="stageMediaUrl"
-              :poster="stagePoster"
-              controls
-              playsinline
-              preload="metadata"
-            />
-            <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
-            <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
             <div v-if="stage && !busy" class="studio-stage-actions">
               <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
               <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
@@ -143,27 +152,15 @@
             <button type="button" :class="{ 'is-selected': category === 'nature' }" @click="category = 'nature'">{{ t('studio.categories.nature') }}</button>
           </div>
 
-          <div v-if="tab !== 'mine'" class="studio-grid" :class="{ 'is-showcase': tab === 'showcase' }">
+          <div v-if="tab !== 'mine'" class="studio-grid studio-templates" :class="{ 'is-showcase': tab === 'showcase' }">
             <button
               v-for="item in visibleTemplates"
               :key="item.id"
               type="button"
-              class="studio-card"
+              class="studio-card studio-template-tag"
               :class="{ 'is-selected': draft.selectedTemplateId === item.id }"
               @click="applyTemplate(item)"
             >
-              <video
-                v-if="item.previewUrl && item.kind === 'video'"
-                :src="item.previewUrl"
-                :poster="item.posterUrl || undefined"
-                muted
-                playsinline
-                preload="metadata"
-              />
-              <img v-else-if="item.previewUrl" :src="item.previewUrl" alt="" />
-              <div v-else class="studio-swatch" :data-category="item.category">
-                <span>{{ t('studio.previewPending') }}</span>
-              </div>
               <span class="studio-card-copy">
                 <small>{{ categoryLabel(item.category) }}</small>
                 <strong>{{ studioTemplateText(item, localeCode, 'title') }}</strong>
@@ -261,6 +258,7 @@ const chips = [
 const imageRatios = ['1:1', '16:9', '9:16', '4:3', '3:4']
 const videoRatios = ['16:9', '9:16', '1:1']
 const ratios = computed(() => (draft.mode === 'video' ? videoRatios : imageRatios))
+const frameRatio = computed(() => draft.aspectRatio.replace(':', ' / '))
 const maxDuration = computed(() => Math.min(10, Math.max(1, config.value.max_video_duration || 10)))
 const templates = loadStudioTemplates()
 const visibleTemplates = computed(() => {
@@ -314,10 +312,29 @@ function formatUSD(value: number): string {
   return `$${value.toFixed(digits).replace(/\.?0+$/, '')}`
 }
 
-function appendChip(text: string) {
+/* Style chips are toggles: the prompt is a comma-separated list, so a chip is
+ * active when one segment equals its text. Deriving the state from the prompt
+ * keeps it correct when the user edits the prompt by hand, clears it, or
+ * loads a template. */
+function promptSegments(prompt: string): string[] {
+  return prompt.split(',').map((part) => part.trim()).filter((part) => part.length > 0)
+}
+
+function isChipActive(chip: { text: string }): boolean {
+  const needle = chip.text.toLowerCase()
+  return promptSegments(draft.prompt).some((part) => part.toLowerCase() === needle)
+}
+
+function toggleChip(chip: { text: string }) {
+  if (isChipActive(chip)) {
+    const needle = chip.text.toLowerCase()
+    draft.prompt = promptSegments(draft.prompt)
+      .filter((part) => part.toLowerCase() !== needle)
+      .join(', ')
+    return
+  }
   const current = draft.prompt.trim()
-  if (current.toLowerCase().includes(text.toLowerCase())) return
-  draft.prompt = current ? `${current}, ${text}` : text
+  draft.prompt = current ? `${current}, ${chip.text}` : chip.text
 }
 
 function setReferenceFile(file: File | null) {
@@ -690,12 +707,13 @@ async function regenerate() {
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* Selected option buttons (mode, aspect ratio, category, tabs): the plain
+/* Selected option buttons (mode, aspect ratio, style chips, category, tabs): the plain
  * `.is-selected` rule above loses to the shared button border, so the
  * selected state was invisible. Use a high-specificity selector and an
  * unmistakable solid fill, mirroring `.studio-generate`. */
 .studio-mode button.is-selected,
 .studio-ratios button.is-selected,
+.studio-chips button.is-selected,
 .studio-filters button.is-selected,
 .studio-tabs button.is-selected {
   border-color: #18181b;
@@ -713,6 +731,7 @@ async function regenerate() {
 
 :global(.dark) .studio-mode button.is-selected,
 :global(.dark) .studio-ratios button.is-selected,
+:global(.dark) .studio-chips button.is-selected,
 :global(.dark) .studio-filters button.is-selected,
 :global(.dark) .studio-tabs button.is-selected {
   border-color: #f4f4f5;
@@ -859,6 +878,37 @@ a:focus-visible {
   border-radius: 0.8rem;
 }
 
+/* The stage frame mirrors the selected aspect ratio (inline `aspect-ratio`),
+ * so the user sees the output shape before generating. Width is capped and
+ * height follows the ratio; `max-height` clamps tall ratios and the browser
+ * shrinks the width to keep the ratio. */
+.studio-frame {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 36rem;
+  max-height: 30rem;
+  border: 1px dashed rgba(24, 24, 27, 0.25);
+  border-radius: 0.9rem;
+  padding: 1rem;
+  overflow: hidden;
+  background: rgba(24, 24, 27, 0.03);
+}
+
+:global(.dark) .studio-frame {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.studio-stage .studio-frame img,
+.studio-stage .studio-frame video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  border-radius: 0.8rem;
+}
+
 .studio-stage-copy,
 .studio-progress {
   margin: 0;
@@ -881,6 +931,24 @@ a:focus-visible {
 
 .studio-grid.is-showcase {
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+}
+
+/* Templates are compact tags, not cards: no template ships a real preview
+ * image, so the large empty "样式预览" block only stole room from the stage.
+ * Each tag keeps category, title and subtitle, and still fills the prompt. */
+.studio-templates,
+.studio-templates.is-showcase {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.5rem;
+}
+
+.studio-template-tag {
+  padding: 0.6rem 0.75rem;
+  contain-intrinsic-size: auto 4.5rem;
+}
+
+.studio-template-tag .studio-card-copy {
+  padding: 0;
 }
 
 .studio-card {
