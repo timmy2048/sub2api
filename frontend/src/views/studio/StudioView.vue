@@ -114,30 +114,24 @@
             <div class="studio-frame" :style="{ '--ar-w': frameRatioParts[0], '--ar-h': frameRatioParts[1] }" data-testid="studio-frame">
               <div v-if="busy" class="studio-progress">
                 <p>{{ t('studio.canvas.generating') }}</p>
-                <p data-testid="studio-elapsed">{{ t('studio.canvas.elapsed', { seconds: elapsed }) }}</p>
+                <div class="studio-progress-bar" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100" data-testid="studio-progress">
+                  <span :style="{ width: `${progressPercent}%` }" />
+                </div>
+                <p data-testid="studio-progress-label">{{ t('studio.canvas.progress', { percent: progressPercent }) }}</p>
               </div>
               <img v-else-if="stageImage" :src="stageMediaUrl" alt="" fetchpriority="high" />
-              <video
-                v-else-if="stageVideo && !stageVideoFailed"
-                :src="stageMediaUrl"
-                :poster="stagePoster"
-                controls
-                playsinline
-                preload="auto"
-                @click="openVideo(stage, $event)"
-                @error="onVideoError(stage?.id)"
-              />
-              <p v-else-if="stageVideo" class="studio-stage-copy studio-video-failed">
-                {{ t('studio.player.failed') }}
-                <a :href="stageMediaUrl" target="_blank" rel="noopener">{{ t('studio.actions.openInNewTab') }}</a>
-              </p>
+              <button v-else-if="stageVideo" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(stage)">
+                <img v-if="stagePoster" :src="stagePoster" alt="" />
+                <span v-else class="studio-video-cover-icon" aria-hidden="true">▶</span>
+                <span class="studio-video-cover-label">{{ t('studio.actions.openToView') }}</span>
+              </button>
               <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
               <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
             </div>
             <div class="studio-stage-actions">
               <template v-if="stage && !busy">
                 <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
-                <button v-if="stage.kind === 'video' && stage.media_url && !stage.expired" type="button" @click="openMedia(stage)">{{ t('studio.actions.openInNewTab') }}</button>
+                <button v-if="stage.kind === 'video' && stage.media_url && !stage.expired" type="button" @click="openMedia(stage)">{{ t('studio.actions.openView') }}</button>
                 <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
                 <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
                 <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
@@ -181,22 +175,21 @@
             <p v-if="creations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
             <article v-for="item in creations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
               <img v-if="item.kind === 'image' && item.media_url && !item.expired" :src="item.media_url" alt="" />
-              <video v-else-if="item.kind === 'video' && item.media_url && !item.expired && !videoFailed.has(item.id)" :src="item.media_url" :poster="item.reference_image_url || ''" controls playsinline preload="auto" @click="openVideo(item, $event)" @error="onVideoError(item.id)" />
-              <div v-else-if="item.kind === 'video' && item.media_url && !item.expired" class="studio-video-failed">
-                <span>{{ t('studio.player.failed') }}</span>
-                <a :href="item.media_url" target="_blank" rel="noopener">{{ t('studio.actions.openInNewTab') }}</a>
-              </div>
+              <button v-else-if="item.kind === 'video' && item.media_url && !item.expired" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(item)">
+                <img v-if="item.reference_image_url" :src="item.reference_image_url" alt="" />
+                <span v-else class="studio-video-cover-icon" aria-hidden="true">▶</span>
+                <span class="studio-video-cover-label">{{ t('studio.actions.openToView') }}</span>
+              </button>
               <div v-else class="studio-swatch" data-category="ecommerce">
                 <span>{{ statusLabel(item.expired || isPast(item) ? 'expired' : item.status) }}</span>
               </div>
               <span class="studio-card-copy">
                 <small>{{ statusLabel(item.expired || isPast(item) ? 'expired' : item.status) }}</small>
-                <strong>{{ item.prompt }}</strong>
                 <em>{{ item.expired || isPast(item) ? t('studio.history.expired') : countdown(item.expires_at) }}</em>
               </span>
               <span class="studio-history-actions">
                 <button v-if="item.media_url && !item.expired && !isPast(item)" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
-                <button v-if="item.kind === 'video' && item.media_url && !item.expired && !isPast(item)" type="button" @click="openMedia(item)">{{ t('studio.actions.openInNewTab') }}</button>
+                <button v-if="item.kind === 'video' && item.media_url && !item.expired && !isPast(item)" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
                 <button v-if="item.kind === 'image' && item.media_url && !item.expired && !isPast(item)" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
@@ -294,11 +287,20 @@ const stageMediaUrl = computed(() => stage.value?.media_url || '')
 const stageImage = computed(() => stage.value?.kind === 'image' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
 const stageVideo = computed(() => stage.value?.kind === 'video' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
 const stagePoster = computed(() => stage.value?.reference_image_url || '')
-// Creations whose video failed to load or play in-page. Their video element
-// is replaced by an "open in a new tab" link, because the file itself is
-// fine and the browser's own player can play it there.
-const videoFailed = reactive(new Set<string>())
-const stageVideoFailed = computed(() => !!stage.value && videoFailed.has(stage.value.id))
+// Upstream reports no real progress: the percentage is an estimate from
+// elapsed time against the expected duration, capped at 95% so it never
+// claims to be done before the task actually completes. Video runs ~60-90s
+// (two live tests took ~68s and ~70s); image generation is synchronous in
+// the POST and typically lands in ~20s.
+const EXPECTED_VIDEO_SECONDS = 75
+const EXPECTED_IMAGE_SECONDS = 20
+// While a video polls, the stage holds the video being generated; otherwise
+// the draft mode is what is being generated.
+const progressKind = computed(() => (polling.value && stage.value ? stage.value.kind : draft.mode))
+const progressPercent = computed(() => {
+  const expected = progressKind.value === 'video' ? EXPECTED_VIDEO_SECONDS : EXPECTED_IMAGE_SECONDS
+  return Math.min(95, Math.floor((elapsed.value / expected) * 100))
+})
 const activePrice = computed(() => draft.mode === 'video' ? config.value.video_price : config.value.image_price)
 const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
@@ -331,7 +333,7 @@ onMounted(async () => {
     )
     if (pending) {
       stage.value = pending
-      startElapsed()
+      startElapsed(new Date(pending.created_at).getTime())
       await pollVideo(pending.id)
     }
   }
@@ -510,38 +512,9 @@ function download(item: StudioCreation) {
   link.click()
 }
 
-function openMedia(item: StudioCreation) {
-  if (!item.media_url) return
+function openMedia(item: StudioCreation | null) {
+  if (!item?.media_url) return
   window.open(item.media_url, '_blank', 'noopener')
-}
-
-// Native video controls live in the bottom strip of the element; a click
-// there belongs to the controls (play, seek, volume) and must not open a new
-// tab. A click anywhere else on the video opens the original file in a new
-// tab, because in-page playback is unreliable on some browsers while the
-// file itself plays fine in the browser's own player. When the element has
-// no layout (tests), there is no control strip to protect.
-const VIDEO_CONTROLS_STRIP_PX = 56
-
-function isVideoControlsClick(event: MouseEvent): boolean {
-  const el = event.currentTarget as HTMLElement | null
-  if (!el) return false
-  const rect = el.getBoundingClientRect()
-  if (rect.height <= 0) return false
-  return event.clientY >= rect.bottom - VIDEO_CONTROLS_STRIP_PX
-}
-
-function openVideo(item: StudioCreation | null, event: MouseEvent) {
-  if (!item) return
-  if (isVideoControlsClick(event)) return
-  event.preventDefault()
-  ;(event.currentTarget as HTMLVideoElement | null)?.pause()
-  openMedia(item)
-}
-
-function onVideoError(id?: string) {
-  if (!id) return
-  videoFailed.add(id)
 }
 
 function isPast(item: StudioCreation): boolean {
@@ -567,9 +540,9 @@ async function loadHistory() {
   }
 }
 
-function startElapsed() {
-  elapsed.value = 0
-  const started = Date.now()
+function startElapsed(startedAt: number = Date.now()) {
+  const started = startedAt
+  elapsed.value = Math.max(0, Math.floor((Date.now() - started) / 1000))
   window.clearInterval(elapsedTimer)
   elapsedTimer = window.setInterval(() => {
     elapsed.value = Math.floor((Date.now() - started) / 1000)
@@ -926,9 +899,7 @@ a:focus-visible {
 
 .studio-reference img,
 .studio-stage img,
-.studio-stage video,
-.studio-card img,
-.studio-card video {
+.studio-card img {
   display: block;
   max-width: 100%;
 }
@@ -1001,8 +972,7 @@ a:focus-visible {
   overflow: hidden;
 }
 
-.studio-stage img,
-.studio-stage video {
+.studio-stage img {
   max-height: 32rem;
   width: auto;
   border-radius: 0.8rem;
@@ -1033,8 +1003,7 @@ a:focus-visible {
   background: rgba(255, 255, 255, 0.03);
 }
 
-.studio-stage .studio-frame img,
-.studio-stage .studio-frame video {
+.studio-stage .studio-frame img {
   width: 100%;
   height: 100%;
   max-height: none;
@@ -1042,19 +1011,60 @@ a:focus-visible {
   border-radius: 0.8rem;
 }
 
-/* A video that failed to load or play in-page: show the failure note with a
- * link to the original file instead of a black box. Same block is used on
- * the stage and on history cards. */
-.studio-video-failed {
+/* A completed video is a clickable cover, not an in-page player: in-site
+ * playback basically always fails, so the video opens in a new tab instead.
+ * Shows the first-frame reference image when one exists, else a play icon.
+ * Same block is used on the stage and on history cards. */
+.studio-video-cover {
+  position: relative;
   display: grid;
   place-items: center;
-  gap: 0.4rem;
-  min-height: 8.5rem;
-  text-align: center;
+  width: 100%;
+  border: 0;
+  border-radius: 0.8rem;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(24, 24, 27, 0.06);
+  color: inherit;
+  cursor: pointer;
 }
 
-.studio-video-failed a {
+.studio-stage .studio-frame .studio-video-cover {
+  height: 100%;
+}
+
+.studio-stage .studio-frame .studio-video-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.studio-history .studio-video-cover {
+  min-height: 8.5rem;
+}
+
+.studio-history .studio-video-cover img {
+  width: 100%;
+  height: auto;
+}
+
+.studio-video-cover-icon {
+  font-size: 2rem;
+  line-height: 1;
+  color: #71717a;
+}
+
+.studio-video-cover-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.45rem 0.5rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+  text-align: center;
+  background: linear-gradient(transparent, rgba(24, 24, 27, 0.55));
+  color: #fafafa;
 }
 
 .studio-stage-copy,
@@ -1063,12 +1073,50 @@ a:focus-visible {
   text-align: center;
 }
 
+.studio-progress {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  width: 100%;
+}
+
+.studio-progress-bar {
+  width: min(16rem, 100%);
+  height: 0.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(24, 24, 27, 0.12);
+}
+
+.studio-progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #18181b;
+  transition: width 200ms ease-out;
+}
+
+:global(.dark) .studio-progress-bar span {
+  background: #f4f4f5;
+}
+
+/* Action rows (stage + history cards) fit on one line: a single compact
+ * button style, no wrapping, short labels. */
 .studio-stage-actions,
 .studio-history-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.4rem;
   justify-content: center;
+}
+
+.studio-stage-actions button,
+.studio-history-actions button {
+  flex: 0 0 auto;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8125rem;
 }
 
 /* The stage actions row is always rendered (empty until a generation

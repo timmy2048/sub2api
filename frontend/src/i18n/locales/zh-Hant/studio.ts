@@ -53,18 +53,16 @@ export default {
     canvas: {
       empty: '舞台是空的。選一個模板，或直接寫提示詞。',
       generating: '生成中',
-      elapsed: '{seconds} 秒',
+      progress: '{percent}%',
     },
     actions: {
       download: '下載',
-      openInNewTab: '在新分頁開啟',
+      openView: '打開查看',
+      openToView: '點擊打開查看',
       regenerate: '重新生成',
       reuse: '沿用參數',
-      edit: '編輯這張圖',
-      videoFromImage: '用這張圖生成影片',
-    },
-    player: {
-      failed: '站內播放失敗，可以在新分頁開啟原始檔案觀看。',
+      edit: '編輯',
+      videoFromImage: '生成影片',
     },
     status: {
       queued: '排隊中',
