@@ -214,8 +214,8 @@
           </div>
 
           <div v-else class="studio-grid">
-            <p v-if="creations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
-            <article v-for="item in creations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
+            <p v-if="visibleCreations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
+            <article v-for="item in visibleCreations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
               <img v-if="item.kind === 'image' && item.media_url && !item.expired" :src="item.media_url" alt="" />
               <button v-else-if="item.kind === 'video' && item.media_url && !item.expired" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(item)">
                 <img v-if="item.reference_image_url" :src="item.reference_image_url" alt="" />
@@ -320,6 +320,10 @@ const visibleTemplates = computed(() => {
   const byKind = templates.filter((item) => item.kind === draft.mode)
   return category.value === 'all' ? byKind : byKind.filter((item) => item.category === category.value)
 })
+// Failed creations never appear in My Works: the record stays in the
+// database (billing/refund history), but the list only shows works the
+// user can open, download or reuse.
+const visibleCreations = computed(() => creations.value.filter((item) => item.status !== 'failed'))
 const localeCode = computed(() => String(locale.value || 'en'))
 const busy = computed(() => submitting.value || polling.value)
 const referencePreview = computed(() => objectUrl.value || referenceUrl.value)
@@ -1240,13 +1244,25 @@ a:focus-visible {
   object-fit: contain;
 }
 
+/* History cards show every work at one uniform media size: the no-cover
+ * placeholder's size (full card width x 8.5rem). Images and video covers
+ * are cropped to fit (object-fit: cover); opening or downloading still
+ * uses the original file at its real aspect ratio. The stage frame is
+ * not affected: it keeps showing the current generation's true ratio. */
+.studio-history > img {
+  width: 100%;
+  height: 8.5rem;
+  object-fit: cover;
+}
+
 .studio-history .studio-video-cover {
-  min-height: 8.5rem;
+  height: 8.5rem;
 }
 
 .studio-history .studio-video-cover img {
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
 }
 
 .studio-video-cover-icon {
