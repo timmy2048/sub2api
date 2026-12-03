@@ -12,6 +12,10 @@ export interface StudioDraft {
   /* Prompt-builder fields (video mode). Persisted with the draft so a
    * refresh restores the builder, not just the assembled prompt. */
   builder: StudioTemplateFields
+  /* The character profile currently in use (Layer 2). Persisted so the
+   * active profile survives a refresh; the injected identity block
+   * itself lives in builder.characters. */
+  selectedCharacterId: string | null
 }
 
 export const STUDIO_DRAFT_KEY = 'studio.draft.v1'
@@ -24,6 +28,7 @@ export function defaultStudioDraft(): StudioDraft {
     duration: 5,
     selectedTemplateId: null,
     builder: emptyBuilderFields(),
+    selectedCharacterId: null,
   }
 }
 
@@ -57,6 +62,7 @@ export function loadStudioDraft(storage: Storage | null = safeStorage()): Studio
       duration: Number.isFinite(duration) ? Math.min(10, Math.max(1, Math.round(duration))) : fallback.duration,
       selectedTemplateId: typeof parsed.selectedTemplateId === 'string' ? parsed.selectedTemplateId : null,
       builder: loadBuilder(parsed.builder),
+      selectedCharacterId: typeof parsed.selectedCharacterId === 'string' ? parsed.selectedCharacterId : null,
     }
   } catch {
     return fallback
@@ -72,6 +78,7 @@ export function saveStudioDraft(draft: StudioDraft, storage: Storage | null = sa
     duration: draft.duration,
     selectedTemplateId: draft.selectedTemplateId,
     builder: draft.builder,
+    selectedCharacterId: draft.selectedCharacterId,
   }
   storage.setItem(STUDIO_DRAFT_KEY, JSON.stringify(payload))
 }

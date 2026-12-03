@@ -1,7 +1,8 @@
 # Attributions
 
 Content in the Creation Center (studio prompt builder, template library,
-camera vocabulary) is adapted from the following open-source repositories.
+camera vocabulary, character profiles, prompt lint) is adapted from the
+following open-source repositories.
 Each is used under its own licence; nothing is copied verbatim from a
 repository without a licence.
 
@@ -18,7 +19,12 @@ repository without a licence.
   material was adapted to Muse: 15-second examples compressed to 10 seconds
   by cutting shots (never by speeding up action), Seedance model IDs and
   `@Image`/`@Video` syntax removed. The six Seedance-adapted video templates
-  are marked as unverified in the product until tested on Muse.
+  are marked as unverified in the product until tested on Muse. The prompt
+  lint's moderation and trap word lists are adapted from its
+  data/moderation-cues.json and data/direction-traps.json (English and
+  Chinese cues only); severities were re-mapped for Muse — the file's
+  "high" classes are warnings here, and only the Muse-incident high-risk
+  terms block generation.
   https://github.com/Emily2040/seedance-2.0
 - **vargHQ/awesome-ai-video-agents** — MIT (its own cards and
   classification only).

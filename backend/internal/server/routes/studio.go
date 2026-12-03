@@ -36,5 +36,9 @@ func RegisterStudioRoutes(
 		authenticated.POST("/videos", h.Studio.Videos)
 		authenticated.GET("/videos/:id", h.Studio.Video)
 		authenticated.GET("/creations", h.Studio.Creations)
+		authenticated.GET("/characters", h.Studio.ListCharacters)
+		authenticated.POST("/characters", h.Studio.CreateCharacter)
+		authenticated.PUT("/characters/:id", h.Studio.UpdateCharacter)
+		authenticated.DELETE("/characters/:id", h.Studio.DeleteCharacter)
 	}
 }

@@ -20,6 +20,10 @@ type studioBackend interface {
 	CreateVideo(ctx context.Context, userID int64, body map[string]any) (*service.StudioCreation, error)
 	RefreshVideo(ctx context.Context, userID int64, id string) (*service.StudioCreation, error)
 	List(ctx context.Context, userID int64, page, pageSize int) ([]*service.StudioCreation, int64, error)
+	ListCharacters(ctx context.Context, userID int64) ([]*service.StudioCharacter, error)
+	CreateCharacter(ctx context.Context, userID int64, item *service.StudioCharacter) (*service.StudioCharacter, error)
+	UpdateCharacter(ctx context.Context, userID int64, id string, item *service.StudioCharacter) (*service.StudioCharacter, error)
+	DeleteCharacter(ctx context.Context, userID int64, id string) error
 }
 
 // StudioHandler serves the Creation Center. Config is public. Generation uses
@@ -143,6 +147,102 @@ func studioUserID(c *gin.Context) (int64, bool) {
 		return 0, false
 	}
 	return subject.UserID, true
+}
+
+// ListCharacters returns the caller's own character profiles, most
+// recently updated first.
+func (h *StudioHandler) ListCharacters(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	items, err := h.studio.ListCharacters(c.Request.Context(), userID)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	if items == nil {
+		items = []*service.StudioCharacter{}
+	}
+	response.Success(c, items)
+}
+
+func (h *StudioHandler) CreateCharacter(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	var item service.StudioCharacter
+	if err := c.ShouldBindJSON(&item); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	created, err := h.studio.CreateCharacter(c.Request.Context(), userID, &item)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, created)
+}
+
+func (h *StudioHandler) UpdateCharacter(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		response.BadRequest(c, "character id is required")
+		return
+	}
+	var item service.StudioCharacter
+	if err := c.ShouldBindJSON(&item); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	updated, err := h.studio.UpdateCharacter(c.Request.Context(), userID, id, &item)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, updated)
+}
+
+func (h *StudioHandler) DeleteCharacter(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		response.BadRequest(c, "character id is required")
+		return
+	}
+	if err := h.studio.DeleteCharacter(c.Request.Context(), userID, id); err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"deleted": true, "id": id})
 }
 
 func studioQueryInt(c *gin.Context, key string, fallback int) int {

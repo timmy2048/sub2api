@@ -38,13 +38,19 @@ vi.mock('@/api/studio', () => ({
   generateStudioImage: vi.fn(),
   generateStudioVideo: vi.fn(),
   getStudioVideo: vi.fn(),
+  listStudioCharacters: vi.fn(),
+  createStudioCharacter: vi.fn(),
+  updateStudioCharacter: vi.fn(),
+  deleteStudioCharacter: vi.fn(),
   isInsufficientBalance: (error: { status?: number; reason?: string }) => error?.status === 402 || error?.reason === 'INSUFFICIENT_BALANCE',
 }))
 
 import StudioView from '../StudioView.vue'
 import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
-import { generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
+import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
+import zhStudio from '@/i18n/locales/zh/studio'
+import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioCreations, updateStudioCharacter, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -406,12 +412,12 @@ describe('StudioView video player', () => {
     return found
   }
 
-  it('has no showcase tab: only templates and my works', async () => {
+  it('has no showcase tab: templates, my works and characters', async () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
     const wrapper = mount(StudioView)
     await flushPromises()
     const tabs = wrapper.findAll('.studio-tabs button').map((button) => button.text())
-    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.mine'])
+    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.mine', 'studio.tabs.characters'])
     expect(wrapper.text()).not.toContain('studio.tabs.showcase')
     wrapper.unmount()
   })
@@ -649,6 +655,23 @@ describe('StudioView history cards', () => {
     expect(cards).toHaveLength(2)
     expect(wrapper.text()).not.toContain('studio.status.failed')
     expect(wrapper.text()).toContain('studio.status.in_progress')
+    expect(wrapper.text()).toContain('studio.status.completed')
+    wrapper.unmount()
+  })
+
+  it('hides expired creations from My Works', async () => {
+    const past = new Date(Date.now() - 60000).toISOString()
+    const wrapper = await mountWithHistory([
+      imageItem({ id: 'img_expired_flag', expired: true, expires_at: past }),
+      imageItem({ id: 'img_expired_time', expires_at: past }),
+      videoItem({ id: 'vid_expired_status', status: 'expired', expires_at: past }),
+      imageItem({ id: 'img_live', expires_at: new Date(Date.now() + 3600000).toISOString() }),
+    ])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(1)
+    // No expired copy anywhere: the slot is gone, not shown as expired.
+    expect(wrapper.text()).not.toContain('studio.status.expired')
+    expect(wrapper.text()).not.toContain('studio.history.expired')
     expect(wrapper.text()).toContain('studio.status.completed')
     wrapper.unmount()
   })
@@ -961,15 +984,35 @@ describe('StudioView prompt builder', () => {
     wrapper.unmount()
   })
 
-  it('clear empties the builder fields but leaves the prompt alone', async () => {
+  it('clear empties the prompt and all eight builder fields, and wipes the persisted draft', async () => {
     const wrapper = await mountInVideoMode()
     await builderToggle(wrapper).trigger('click')
     await builderField(wrapper, 'scene').setValue('A quiet lake')
+    await builderField(wrapper, 'camera').setValue('slow push-in')
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('A quiet lake at dawn')
     const clear = wrapper.find('.studio-builder-clear')
     if (!clear.exists()) throw new Error('missing clear button')
     await clear.trigger('click')
-    expect(fieldValue(wrapper, 'scene')).toBe('')
+    expect(promptValue(wrapper)).toBe('')
+    for (const field of ['scene', 'characters', 'beats', 'camera', 'lighting', 'audio', 'dialogue', 'constraints']) {
+      expect(fieldValue(wrapper, field)).toBe('')
+    }
+    // The persisted draft is wiped too: a reload restores empty fields,
+    // not the old text. Mode and the other draft settings are untouched.
+    await flushPromises()
+    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
+    expect(stored.prompt).toBe('')
+    expect(Object.values(stored.builder as Record<string, string>).every((value) => value === '')).toBe(true)
+    expect(stored.mode).toBe('video')
     wrapper.unmount()
+
+    const second = mount(StudioView)
+    await flushPromises()
+    expect(promptValue(second)).toBe('')
+    await second.get('[data-testid="studio-mode-video"]').trigger('click')
+    await builderToggle(second).trigger('click')
+    expect(fieldValue(second, 'scene')).toBe('')
+    second.unmount()
   })
 
   it('persists builder fields in the draft and restores them on the next visit', async () => {
@@ -999,6 +1042,351 @@ describe('StudioView prompt builder', () => {
     expect(sources).toHaveLength(11)
     expect(sources).toContain('studio.builder.source.museTested')
     expect(sources).toContain('studio.builder.source.seedanceAdapted')
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView character profiles (Layer 2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    vi.mocked(listStudioCharacters).mockReset()
+    vi.mocked(listStudioCharacters).mockResolvedValue([])
+    vi.mocked(createStudioCharacter).mockReset()
+    vi.mocked(createStudioCharacter).mockImplementation(async (profile) => profile)
+    vi.mocked(updateStudioCharacter).mockReset()
+    vi.mocked(updateStudioCharacter).mockImplementation(async (profile) => profile)
+    vi.mocked(deleteStudioCharacter).mockReset()
+    vi.mocked(deleteStudioCharacter).mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    authState.isAuthenticated = false
+  })
+
+  function seedProfile(): StudioCharacterProfile {
+    const profile = emptyStudioCharacter()
+    profile.name = '阿棠'
+    profile.ageRange = '28-32'
+    profile.build = '中等身高，偏瘦'
+    profile.face = '鹅蛋脸，杏眼'
+    profile.marks = '左眉 3cm 淡色疤痕'
+    profile.wardrobe = '炭灰针织开衫配浅米长裤'
+    profile.locked = '脸型、左眉疤痕、发型、服装'
+    profile.free = '表情、姿势'
+    profile.expressions = ['平静', '好奇']
+    return profile
+  }
+
+  /* Profiles live on the backend now: seed the mocked list endpoint
+   * instead of localStorage. localStorage is only seeded in the
+   * migration tests below. */
+  function seedBackend(profiles: StudioCharacterProfile[]) {
+    vi.mocked(listStudioCharacters).mockResolvedValue(profiles)
+  }
+
+  function seedStored(profile: StudioCharacterProfile) {
+    localStorage.setItem(STUDIO_CHARACTERS_KEY, JSON.stringify([profile]))
+  }
+
+  function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-tabs button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing tab button ${key}`)
+    return found
+  }
+
+  function cardButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-character-card button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing character card button ${key}`)
+    return found
+  }
+
+  async function openCharactersTab() {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.characters').trigger('click')
+    return wrapper
+  }
+
+  it('shows the honesty line on the characters tab: no face lock is promised', async () => {
+    const wrapper = await openCharactersTab()
+    const honesty = wrapper.get('[data-testid="studio-characters-honesty"]')
+    expect(honesty.text()).toBe('studio.characters.honesty')
+    // The actual copy must say it plainly: Muse video does not lock a face.
+    expect(zhStudio.studio.characters.honesty).toContain('不锁脸')
+    expect(zhStudio.studio.characters.honesty).toContain('不承诺同一张脸')
+    wrapper.unmount()
+  })
+
+  it('creates a profile from the editor and persists it to the backend', async () => {
+    const wrapper = await openCharactersTab()
+    expect(wrapper.text()).toContain('studio.characters.empty')
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('#studio-character-age').setValue('28-32')
+    await wrapper.get('#studio-character-face').setValue('鹅蛋脸，杏眼')
+    await wrapper.get('#studio-character-marks').setValue('左眉 3cm 淡色疤痕')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
+    expect(sent.name).toBe('阿棠')
+    expect(sent.ageRange).toBe('28-32')
+    expect(sent.marks).toBe('左眉 3cm 淡色疤痕')
+    expect(wrapper.text()).toContain('阿棠')
+    wrapper.unmount()
+  })
+
+  it('using a profile injects its identity block verbatim into the builder characters field', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    await flushPromises()
+
+    // Video mode, builder open, identity block pasted verbatim.
+    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
+    const field = wrapper.get('[data-testid="studio-builder-characters"]')
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterDescription(profile))
+    expect((field.element as HTMLTextAreaElement).value).toContain('Age: 28-32')
+    expect((field.element as HTMLTextAreaElement).value).toContain('Marks: 左眉 3cm 淡色疤痕')
+    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
+    expect(stored.selectedCharacterId).toBe(profile.id)
+    wrapper.unmount()
+  })
+
+  it('fills a three-view prompt into the prompt box, one view at a time', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
+    const fillButtons = wrapper.findAll('.studio-character-view .studio-history-actions button')
+    expect(fillButtons).toHaveLength(3)
+    await fillButtons[0].trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="studio-mode-image"]').attributes('aria-checked')).toBe('true')
+    const prompt = (wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value
+    expect(prompt).toContain('Rotate the camera')
+    expect(prompt).toContain('front bust-up portrait')
+    expect(prompt).toContain('IDENTITY — 阿棠')
+    expect(prompt).toContain('Age: 28-32')
+    wrapper.unmount()
+  })
+
+  it('offers only live images as canon and view attachments', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const past = new Date(Date.now() - 60000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    const dead: StudioCreation = { ...live, id: 'img_dead', media_url: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expires_at: past, expired: true }
+    const stale: StudioCreation = { ...live, id: 'img_stale', media_url: 'https://media.sujinai.com/muse/image/2026/12/stale.webp', expires_at: past, expired: false }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live, dead, stale], total: 3, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    const canonOptions = wrapper.get('#studio-character-canon').findAll('option').map((option) => option.attributes('value'))
+    expect(canonOptions).toEqual(['', 'img_live'])
+    const viewOptions = wrapper.get('#studio-character-view-front').findAll('option').map((option) => option.attributes('value'))
+    expect(viewOptions).toEqual(['', 'https://media.sujinai.com/muse/image/2026/12/live.webp'])
+    wrapper.unmount()
+  })
+
+  it('attaching images records their expiry on the profile', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('#studio-character-canon').setValue('img_live')
+    await wrapper.get('#studio-character-view-front').setValue('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
+    expect(sent.canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(sent.canonCreationId).toBe('img_live')
+    expect(sent.canonExpiresAt).toBe(future)
+    expect(sent.views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future })
+    wrapper.unmount()
+  })
+
+  it('an expired canon attachment is pruned on load and never attached as a reference', async () => {
+    const past = new Date(Date.now() - 60000).toISOString()
+    const profile = seedProfile()
+    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/dead.webp'
+    profile.canonCreationId = 'img_dead'
+    profile.canonExpiresAt = past
+    profile.views.front = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expiresAt: past }
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    await flushPromises()
+
+    // Identity block is still injected, but the dead link is not attached.
+    const field = wrapper.get('[data-testid="studio-builder-characters"]')
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterDescription(profile))
+    expect(wrapper.find('.studio-reference img').exists()).toBe(false)
+    // The editor shows the slots empty: the expired attachments are gone.
+    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
+    expect((wrapper.get('#studio-character-canon').element as HTMLSelectElement).value).toBe('')
+    expect((wrapper.get('#studio-character-view-front').element as HTMLSelectElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('logs a correction on the profile and persists it', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
+    await wrapper.get('[data-testid="studio-correction-input"]').setValue('眼睛画大了，下次把眼睛写小一点')
+    await wrapper.get('[data-testid="studio-correction-add"]').trigger('click')
+    expect(wrapper.text()).toContain('眼睛画大了，下次把眼睛写小一点')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+
+    expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
+    expect(sent.corrections).toHaveLength(1)
+    expect(sent.corrections[0].text).toBe('眼睛画大了，下次把眼睛写小一点')
+    wrapper.unmount()
+  })
+
+  it('deletes a profile and clears the selection', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.delete').trigger('click')
+    await flushPromises()
+    expect(deleteStudioCharacter).toHaveBeenCalledTimes(1)
+    expect(deleteStudioCharacter).toHaveBeenCalledWith(profile.id)
+    expect(wrapper.text()).toContain('studio.characters.empty')
+    wrapper.unmount()
+  })
+
+  it('migrates local profiles to the backend once when the backend is empty', async () => {
+    const profile = seedProfile()
+    seedStored(profile)
+    const wrapper = await openCharactersTab()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createStudioCharacter).mock.calls[0][0].name).toBe('阿棠')
+    expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('does not migrate when the backend already has profiles', async () => {
+    const backendProfile = seedProfile()
+    const localProfile = seedProfile()
+    localProfile.id = 'char_local'
+    localProfile.name = '本地旧档'
+    seedBackend([backendProfile])
+    seedStored(localProfile)
+    const wrapper = await openCharactersTab()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(wrapper.text()).not.toContain('本地旧档')
+    expect(createStudioCharacter).not.toHaveBeenCalled()
+    expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows an error with retry when loading profiles fails', async () => {
+    vi.mocked(listStudioCharacters).mockRejectedValueOnce(new Error('boom'))
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.characters').trigger('click')
+    const error = wrapper.get('[data-testid="studio-characters-error"]')
+    expect(error.text()).toContain('studio.characters.loadError')
+    vi.mocked(listStudioCharacters).mockResolvedValue([seedProfile()])
+    await error.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the editor open when saving fails', async () => {
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    vi.mocked(createStudioCharacter).mockRejectedValueOnce(new Error('boom'))
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(true)
+    // The editor is still open with the name intact: no work is lost.
+    expect((wrapper.get('[data-testid="studio-character-name"]').element as HTMLInputElement).value).toBe('阿棠')
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView prompt lint (Layer 2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+  })
+
+  function promptBox(wrapper: ReturnType<typeof mount>) {
+    return wrapper.get('[data-testid="studio-prompt"]')
+  }
+
+  function generateButton(wrapper: ReturnType<typeof mount>) {
+    return wrapper.get('[data-testid="studio-generate"]')
+  }
+
+  it('blocks generation on a high-risk prompt and names the term', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await promptBox(wrapper).setValue('私房写真，蕾丝内衣，固定机位，暖光')
+    const lint = wrapper.get('[data-testid="studio-lint"]')
+    expect(lint.text()).toContain('studio.lint.rules.highRisk')
+    expect(lint.text()).toContain('studio.lint.blocked')
+    expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('warns on a medium-severity prompt but leaves generation enabled', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await promptBox(wrapper).setValue('竹林舞剑，剑光一闪，固定机位，暖光')
+    const lint = wrapper.get('[data-testid="studio-lint"]')
+    expect(lint.text()).toContain('studio.lint.rules.moderation')
+    expect(generateButton(wrapper).attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows a pass line for a clean prompt and no lint panel', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await promptBox(wrapper).setValue('Slow push-in, warm window light, a woman reads by the window')
+    expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="studio-lint-pass"]').text()).toBe('studio.lint.pass')
+    expect(generateButton(wrapper).attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('lints a builder-assembled prompt after filling from the builder', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    await wrapper.find('.studio-builder-toggle').trigger('click')
+    await wrapper.get('[data-testid="studio-builder-characters"]').setValue('私房写真，蕾丝内衣')
+    await wrapper.find('.studio-builder-fill').trigger('click')
+    expect(wrapper.get('[data-testid="studio-lint"]').text()).toContain('studio.lint.rules.highRisk')
+    expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 })

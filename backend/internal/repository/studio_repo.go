@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -176,4 +177,91 @@ func studioNullInt(value int) sql.NullInt64 {
 		return sql.NullInt64{}
 	}
 	return sql.NullInt64{Int64: int64(value), Valid: true}
+}
+
+// Character profiles live in studio_characters: one row per profile per
+// user, the validated profile JSON in `data`. Every query is scoped by
+// user_id, so a caller can only ever touch their own rows.
+
+func (r *studioRepository) ListCharacters(ctx context.Context, userID int64) ([]*service.StudioCharacter, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT data FROM studio_characters WHERE user_id=$1 ORDER BY updated_at DESC, id ASC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*service.StudioCharacter{}
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var item service.StudioCharacter
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return nil, err
+		}
+		items = append(items, &item)
+	}
+	return items, rows.Err()
+}
+
+func (r *studioRepository) GetCharacter(ctx context.Context, userID int64, id string) (*service.StudioCharacter, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	var raw []byte
+	err := r.db.QueryRowContext(ctx, `SELECT data FROM studio_characters WHERE user_id=$1 AND id=$2`, userID, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var item service.StudioCharacter
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *studioRepository) UpsertCharacter(ctx context.Context, userID int64, item *service.StudioCharacter) error {
+	if r == nil || r.db == nil || item == nil {
+		return errors.New("studio store is not configured")
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		return err
+	}
+	createdAt, cerr := time.Parse(time.RFC3339Nano, item.CreatedAt)
+	if cerr != nil {
+		createdAt = time.Now()
+	}
+	updatedAt, uerr := time.Parse(time.RFC3339Nano, item.UpdatedAt)
+	if uerr != nil {
+		updatedAt = time.Now()
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO studio_characters (id, user_id, data, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id, id) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at`,
+		item.ID, userID, raw, createdAt, updatedAt,
+	)
+	return err
+}
+
+func (r *studioRepository) DeleteCharacter(ctx context.Context, userID int64, id string) (bool, error) {
+	if r == nil || r.db == nil {
+		return false, errors.New("studio store is not configured")
+	}
+	res, err := r.db.ExecContext(ctx, `DELETE FROM studio_characters WHERE user_id=$1 AND id=$2`, userID, id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }

@@ -26,6 +26,7 @@ describe('useStudioDraft', () => {
       duration: 8,
       selectedTemplateId: 'pov-coming-home',
       builder: emptyBuilderFields(),
+      selectedCharacterId: null,
     }
     saveStudioDraft(draft, memory)
     expect(loadStudioDraft(memory)).toEqual(draft)
@@ -43,6 +44,7 @@ describe('useStudioDraft', () => {
       duration: 10,
       selectedTemplateId: null,
       builder,
+      selectedCharacterId: null,
     }
     saveStudioDraft(draft, memory)
     expect(loadStudioDraft(memory).builder).toEqual(builder)

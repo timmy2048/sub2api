@@ -124,7 +124,55 @@ func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, acc
 }
 
 type studioStoreFake struct {
-	items []*StudioCreation
+	items      []*StudioCreation
+	characters []studioCharacterEntry
+}
+
+// studioCharacterEntry pairs a profile with its owning user: the real
+// store scopes every query by user_id, so the fake must too.
+type studioCharacterEntry struct {
+	item   *StudioCharacter
+	userID int64
+}
+
+func (s *studioStoreFake) ListCharacters(_ context.Context, userID int64) ([]*StudioCharacter, error) {
+	owned := []*StudioCharacter{}
+	for _, entry := range s.characters {
+		if entry.userID == userID && entry.item != nil {
+			owned = append(owned, entry.item)
+		}
+	}
+	return owned, nil
+}
+
+func (s *studioStoreFake) GetCharacter(_ context.Context, userID int64, id string) (*StudioCharacter, error) {
+	for _, entry := range s.characters {
+		if entry.userID == userID && entry.item != nil && entry.item.ID == id {
+			return entry.item, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *studioStoreFake) UpsertCharacter(_ context.Context, userID int64, item *StudioCharacter) error {
+	for i, entry := range s.characters {
+		if entry.userID == userID && entry.item != nil && entry.item.ID == item.ID {
+			s.characters[i].item = item
+			return nil
+		}
+	}
+	s.characters = append(s.characters, studioCharacterEntry{item: item, userID: userID})
+	return nil
+}
+
+func (s *studioStoreFake) DeleteCharacter(_ context.Context, userID int64, id string) (bool, error) {
+	for i, entry := range s.characters {
+		if entry.userID == userID && entry.item != nil && entry.item.ID == id {
+			s.characters = append(s.characters[:i], s.characters[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *studioStoreFake) Create(_ context.Context, item *StudioCreation) error {

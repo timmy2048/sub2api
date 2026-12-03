@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { parseStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 
 export interface StudioConfig {
   enabled: boolean
@@ -128,4 +129,34 @@ export async function generateStudioVideo(input: {
 export async function getStudioVideo(id: string): Promise<StudioCreation> {
   const response = await apiClient.get<StudioCreation>(`/studio/videos/${encodeURIComponent(id)}`)
   return response.data
+}
+
+/* Character profiles (Layer 2, backend storage): the profiles follow the
+ * signed-in account across browsers and devices. The server validates and
+ * normalizes each profile; the client re-parses what comes back so expired
+ * reference attachments are pruned on load, exactly as before. */
+export async function listStudioCharacters(): Promise<StudioCharacterProfile[]> {
+  const response = await apiClient.get<StudioCharacterProfile[]>('/studio/characters')
+  const items = Array.isArray(response.data) ? response.data : []
+  return items
+    .map((item) => parseStudioCharacter(item))
+    .filter((item): item is StudioCharacterProfile => item !== null)
+}
+
+export async function createStudioCharacter(profile: StudioCharacterProfile): Promise<StudioCharacterProfile> {
+  const response = await apiClient.post<StudioCharacterProfile>('/studio/characters', profile)
+  const parsed = parseStudioCharacter(response.data)
+  if (!parsed) throw new Error('invalid character profile returned by the server')
+  return parsed
+}
+
+export async function updateStudioCharacter(profile: StudioCharacterProfile): Promise<StudioCharacterProfile> {
+  const response = await apiClient.put<StudioCharacterProfile>(`/studio/characters/${encodeURIComponent(profile.id)}`, profile)
+  const parsed = parseStudioCharacter(response.data)
+  if (!parsed) throw new Error('invalid character profile returned by the server')
+  return parsed
+}
+
+export async function deleteStudioCharacter(id: string): Promise<void> {
+  await apiClient.delete(`/studio/characters/${encodeURIComponent(id)}`)
 }
