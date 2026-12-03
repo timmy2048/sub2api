@@ -630,7 +630,13 @@ function fillPromptFromBuilder() {
   draft.prompt = assembleVideoPrompt(draft.builder, draft.aspectRatio, draft.duration)
 }
 
+/* One click clears both the written prompt and the eight builder
+ * fields. The draft is watched (deep), so the persisted draft is wiped
+ * too and a reload restores empty fields, not the old text. Mode,
+ * duration, aspect ratio, reference image and selected character are
+ * untouched. */
 function clearBuilder() {
+  draft.prompt = ''
   draft.builder = emptyBuilderFields()
 }
 

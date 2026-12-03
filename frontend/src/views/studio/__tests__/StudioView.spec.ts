@@ -980,15 +980,35 @@ describe('StudioView prompt builder', () => {
     wrapper.unmount()
   })
 
-  it('clear empties the builder fields but leaves the prompt alone', async () => {
+  it('clear empties the prompt and all eight builder fields, and wipes the persisted draft', async () => {
     const wrapper = await mountInVideoMode()
     await builderToggle(wrapper).trigger('click')
     await builderField(wrapper, 'scene').setValue('A quiet lake')
+    await builderField(wrapper, 'camera').setValue('slow push-in')
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('A quiet lake at dawn')
     const clear = wrapper.find('.studio-builder-clear')
     if (!clear.exists()) throw new Error('missing clear button')
     await clear.trigger('click')
-    expect(fieldValue(wrapper, 'scene')).toBe('')
+    expect(promptValue(wrapper)).toBe('')
+    for (const field of ['scene', 'characters', 'beats', 'camera', 'lighting', 'audio', 'dialogue', 'constraints']) {
+      expect(fieldValue(wrapper, field)).toBe('')
+    }
+    // The persisted draft is wiped too: a reload restores empty fields,
+    // not the old text. Mode and the other draft settings are untouched.
+    await flushPromises()
+    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
+    expect(stored.prompt).toBe('')
+    expect(Object.values(stored.builder as Record<string, string>).every((value) => value === '')).toBe(true)
+    expect(stored.mode).toBe('video')
     wrapper.unmount()
+
+    const second = mount(StudioView)
+    await flushPromises()
+    expect(promptValue(second)).toBe('')
+    await second.get('[data-testid="studio-mode-video"]').trigger('click')
+    await builderToggle(second).trigger('click')
+    expect(fieldValue(second, 'scene')).toBe('')
+    second.unmount()
   })
 
   it('persists builder fields in the draft and restores them on the next visit', async () => {
