@@ -15,8 +15,10 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
+const authState = vi.hoisted(() => ({ isAuthenticated: false }))
+
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ isAuthenticated: false }),
+  useAuthStore: () => authState,
 }))
 
 vi.mock('@/components/layout/AppLayout.vue', () => ({
@@ -41,6 +43,7 @@ vi.mock('@/api/studio', () => ({
 
 import StudioView from '../StudioView.vue'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
+import { getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -293,5 +296,60 @@ describe('StudioView compact templates and stage frame', () => {
       expect(wrapper.find('.studio-tabs').exists()).toBe(true)
       expect(wrapper.find('.studio-filters').exists()).toBe(true)
     }
+  })
+})
+
+describe('StudioView resume polling', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(getStudioVideo).mockReset()
+    // Fake only the interval timers (polling + clock): flushPromises uses
+    // setImmediate, which must stay real or it never resolves.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    authState.isAuthenticated = false
+  })
+
+  function pendingVideo(): StudioCreation {
+    return {
+      id: 'vid_pending', kind: 'video', mode: 'generate', prompt: 'rain on a window',
+      model: 'muse-video', aspect_ratio: '9:16', duration: 7, status: 'in_progress',
+      media_url: '', cost: 0.15, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    }
+  }
+
+  it('resumes polling an in-progress video on mount and shows it when done', async () => {
+    const pending = pendingVideo()
+    const done: StudioCreation = { ...pending, status: 'completed', media_url: 'https://cdn.example/video.mp4' }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(getStudioVideo).mockResolvedValue(done)
+
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // The pending video is back on the stage, generating.
+    expect(wrapper.text()).toContain('studio.canvas.generating')
+    // One poll tick later the video is done and the stage plays it.
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(vi.mocked(getStudioVideo)).toHaveBeenCalledWith('vid_pending')
+    expect(wrapper.find('video').exists()).toBe(true)
+    expect(wrapper.find('video').attributes('src')).toBe('https://cdn.example/video.mp4')
+    wrapper.unmount()
+  })
+
+  it('leaves the stage empty when nothing is generating', async () => {
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.find('.studio-stage-copy').text()).toBe('studio.canvas.empty')
+    expect(vi.mocked(getStudioVideo)).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

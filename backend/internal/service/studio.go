@@ -5,7 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -23,6 +26,9 @@ const (
 	studioMaxVideoDuration = museVideoDurationMax
 	studioDefaultPageSize  = 24
 	studioMaxPageSize      = 60
+	// studioSyncBatch caps how many unfinished videos one background tick
+	// refreshes (same cap as the media task poller).
+	studioSyncBatch = 20
 )
 
 // StudioRequestError is a structured client error for the Creation Center.
@@ -117,6 +123,9 @@ type StudioCreationStore interface {
 	Update(ctx context.Context, item *StudioCreation) error
 	GetByUser(ctx context.Context, userID int64, id string) (*StudioCreation, error)
 	ListByUser(ctx context.Context, userID int64, limit, offset int) ([]*StudioCreation, int64, error)
+	// ListPendingVideos returns unfinished studio videos across all users,
+	// oldest first, for the background delivery worker.
+	ListPendingVideos(ctx context.Context, limit int) ([]*StudioCreation, error)
 }
 
 type studioEngine interface {
@@ -146,14 +155,70 @@ type StudioService struct {
 	prices studioPricer
 	users  studioBalance
 	now    func() time.Time
+
+	// refreshGroup dedupes concurrent RefreshVideo calls for the same video.
+	// The background worker and the frontend poll now refresh the same rows,
+	// and without this both could observe the same completion and record
+	// usage twice (or refund the same failure twice).
+	refreshGroup singleflight.Group
+	startOnce    sync.Once
+	syncInterval time.Duration
 }
 
 func NewStudioService(media *MuseMediaService, store StudioCreationStore, channels *ChannelService, users UserRepository) *StudioService {
-	return newStudioService(media, store, channels, users)
+	svc := newStudioService(media, store, channels, users)
+	svc.Start()
+	return svc
 }
 
 func newStudioService(media studioEngine, store StudioCreationStore, prices studioPricer, users studioBalance) *StudioService {
-	return &StudioService{media: media, store: store, prices: prices, users: users, now: time.Now}
+	return &StudioService{media: media, store: store, prices: prices, users: users, now: time.Now, syncInterval: 30 * time.Second}
+}
+
+// Start launches the background worker that keeps unfinished studio videos
+// moving even when the user has left the page. The frontend poll stops the
+// moment the user navigates away, so without this worker a video that
+// finished upstream would stay "in_progress" forever — and its failure
+// refund would never fire either.
+func (s *StudioService) Start() {
+	if s == nil || s.store == nil {
+		return
+	}
+	s.startOnce.Do(func() {
+		go s.syncLoop()
+	})
+}
+
+func (s *StudioService) syncLoop() {
+	interval := s.syncInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		s.syncPendingVideos(context.Background())
+	}
+}
+
+// syncPendingVideos refreshes every unfinished studio video once, reusing
+// RefreshVideo (refund on failure, usage on first completion).
+func (s *StudioService) syncPendingVideos(ctx context.Context) {
+	if s == nil || s.store == nil {
+		return
+	}
+	items, err := s.store.ListPendingVideos(ctx, studioSyncBatch)
+	if err != nil || len(items) == 0 {
+		return
+	}
+	for _, item := range items {
+		if item == nil || item.Kind != StudioKindVideo {
+			continue
+		}
+		refreshCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		_, _ = s.RefreshVideo(refreshCtx, item.UserID, item.ID)
+		cancel()
+	}
 }
 
 func (s *StudioService) PublicConfig(ctx context.Context) (StudioPublicConfig, error) {
@@ -278,6 +343,22 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 }
 
 func (s *StudioService) RefreshVideo(ctx context.Context, userID int64, id string) (*StudioCreation, error) {
+	// Concurrent refreshes of the same video (background worker vs frontend
+	// poll) share one execution: only the first records usage or refunds.
+	v, err, _ := s.refreshGroup.Do(id, func() (any, error) {
+		return s.refreshVideo(ctx, userID, id)
+	})
+	if err != nil {
+		return nil, err
+	}
+	item, _ := v.(*StudioCreation)
+	if item == nil {
+		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "video not found"}
+	}
+	return item, nil
+}
+
+func (s *StudioService) refreshVideo(ctx context.Context, userID int64, id string) (*StudioCreation, error) {
 	item, err := s.store.GetByUser(ctx, userID, id)
 	if err != nil || item == nil || item.UserID != userID || item.Kind != StudioKindVideo {
 		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "video not found"}
@@ -331,7 +412,23 @@ func (s *StudioService) List(ctx context.Context, userID int64, page, pageSize i
 		pageSize = studioMaxPageSize
 	}
 	offset := (page - 1) * pageSize
-	return s.store.ListByUser(ctx, userID, pageSize, offset)
+	items, total, err := s.store.ListByUser(ctx, userID, pageSize, offset)
+	if err != nil || len(items) == 0 {
+		return items, total, err
+	}
+	// Refresh-on-read: a user coming back after switching menus sees the
+	// true state immediately instead of a stale "in_progress" row. Best
+	// effort — a refresh failure keeps the stored row for the next read
+	// (and the background worker retries it anyway).
+	for i, item := range items {
+		if item == nil || item.Kind != StudioKindVideo || studioTerminal(item.Status) {
+			continue
+		}
+		if fresh, err := s.RefreshVideo(ctx, userID, item.ID); err == nil && fresh != nil {
+			items[i] = fresh
+		}
+	}
+	return items, total, nil
 }
 
 func (s *StudioService) price(ctx context.Context, model string) float64 {

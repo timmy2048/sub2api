@@ -65,6 +65,21 @@ func (r *studioRepository) GetByUser(ctx context.Context, userID int64, id strin
 	return item, err
 }
 
+func (r *studioRepository) ListPendingVideos(ctx context.Context, limit int) ([]*service.StudioCreation, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := r.db.QueryContext(ctx, studioSelect+` WHERE kind='video' AND status IN ('queued','in_progress') ORDER BY created_at ASC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanStudioCreations(rows)
+}
+
 func (r *studioRepository) ListByUser(ctx context.Context, userID int64, limit, offset int) ([]*service.StudioCreation, int64, error) {
 	if r == nil || r.db == nil {
 		return nil, 0, errors.New("studio store is not configured")

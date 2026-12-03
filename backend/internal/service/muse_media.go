@@ -6,9 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -397,6 +399,15 @@ func (s *MuseMediaService) GetOwnedVideo(ctx context.Context, id string, userID,
 	return task, nil
 }
 
+// isUpstreamNotFound reports whether err is a definitive upstream 404: the
+// task expired or was never created, so no retry will ever complete it.
+// Transient failures (network, 5xx, rate limits) are not 404s and must keep
+// retrying.
+func isUpstreamNotFound(err error) bool {
+	var apiErr *museAPIError
+	return errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound
+}
+
 func (s *MuseMediaService) RefreshVideo(ctx context.Context, task *MuseMediaTask) (*MuseMediaTask, error) {
 	if task == nil || task.Status == MuseTaskCompleted || task.Status == MuseTaskFailed || task.Status == MuseTaskExpired {
 		return task, nil
@@ -406,6 +417,21 @@ func (s *MuseMediaService) RefreshVideo(ctx context.Context, task *MuseMediaTask
 	}
 	upstream, err := s.settings.Client(ctx).GetVideo(ctx, task.UpstreamTaskID)
 	if err != nil {
+		if isUpstreamNotFound(err) {
+			// The upstream task is gone (expired or never existed): it can
+			// never complete, so fail it here instead of polling it
+			// forever. The studio layer observes the failure through the
+			// normal path and refunds the charged generation; API-key
+			// tasks are refunded by refundTask below.
+			task.Status = MuseTaskFailed
+			task.Error = "the upstream video task is no longer available"
+			task.UpdatedAt = s.now()
+			s.refundTask(ctx, &APIKey{ID: task.APIKeyID, UserID: task.UserID, GroupID: task.GroupID}, task)
+			if s.tasks != nil {
+				_ = s.tasks.Update(ctx, task)
+			}
+			return task, nil
+		}
 		return task, err
 	}
 	status, _ := upstream["status"].(string)
