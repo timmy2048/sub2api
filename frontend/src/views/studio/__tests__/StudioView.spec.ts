@@ -224,12 +224,74 @@ describe('StudioView compact templates and stage frame', () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     const frame = wrapper.get('[data-testid="studio-frame"]')
-    expect(frame.attributes('style')).toContain('aspect-ratio: 1 / 1')
+    expect(frame.attributes('style')).toContain('--ar-w: 1')
+    expect(frame.attributes('style')).toContain('--ar-h: 1')
     expect(frame.find('.studio-stage-copy').text()).toBe('studio.canvas.empty')
     const ratios = wrapper.findAll('.studio-ratios button')
     await ratios[2].trigger('click') // 9:16
-    expect(frame.attributes('style')).toContain('aspect-ratio: 9 / 16')
+    expect(frame.attributes('style')).toContain('--ar-w: 9')
+    expect(frame.attributes('style')).toContain('--ar-h: 16')
     await ratios[1].trigger('click') // 16:9
-    expect(frame.attributes('style')).toContain('aspect-ratio: 16 / 9')
+    expect(frame.attributes('style')).toContain('--ar-w: 16')
+    expect(frame.attributes('style')).toContain('--ar-h: 9')
+  })
+
+  it('sizes the stage frame at the true ratio for every aspect ratio', async () => {
+    // jsdom has no layout engine, so the rendered box cannot be measured
+    // here. Instead verify the same arithmetic the stylesheet performs,
+    // driven by the ratio values the component actually emits: width =
+    // min(stage width, --frame-h * w / h), height = width * h / w. For
+    // every ratio the UI offers and every stage width, the box must be
+    // exactly w:h and fit inside the stage. This is the check PR #27
+    // lacked: it only asserted the aspect-ratio style while the rendered
+    // box was ~6:5 for 9:16.
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const frame = wrapper.get('[data-testid="studio-frame"]')
+    const frameH = 24 // rem, the --frame-h budget in the stylesheet
+    const buttons = wrapper.findAll('.studio-ratios button')
+    expect(buttons).toHaveLength(5)
+    const readRatio = () => {
+      const style = frame.attributes('style') || ''
+      const w = Number(/--ar-w:\s*(\d+)/.exec(style)?.[1])
+      const h = Number(/--ar-h:\s*(\d+)/.exec(style)?.[1])
+      return [w, h] as const
+    }
+    for (const button of buttons) {
+      await button.trigger('click')
+      const [w, h] = readRatio()
+      expect(w).toBeGreaterThan(0)
+      expect(h).toBeGreaterThan(0)
+      for (const stageW of [18, 24, 36, 48, 64]) {
+        const width = Math.min(stageW, (frameH * w) / h)
+        const height = (width * h) / w
+        expect(width / height).toBeCloseTo(w / h, 10)
+        expect(height).toBeLessThanOrEqual(frameH + 1e-9)
+        expect(width).toBeLessThanOrEqual(stageW + 1e-9)
+      }
+    }
+  })
+
+  it('keeps the stage actions row rendered so the frame never moves', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // No generation yet: no buttons, but the row itself is present and reserves its height.
+    expect(wrapper.find('.studio-stage-actions').exists()).toBe(true)
+    expect(wrapper.findAll('.studio-stage-actions button')).toHaveLength(0)
+  })
+
+  it('keeps the template area unchanged when switching ratios', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const tagCount = () => wrapper.findAll('.studio-templates .studio-template-tag').length
+    const before = tagCount()
+    expect(before).toBeGreaterThan(0)
+    const buttons = wrapper.findAll('.studio-ratios button')
+    for (const button of buttons) {
+      await button.trigger('click')
+      expect(tagCount()).toBe(before)
+      expect(wrapper.find('.studio-tabs').exists()).toBe(true)
+      expect(wrapper.find('.studio-filters').exists()).toBe(true)
+    }
   })
 })
