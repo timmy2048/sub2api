@@ -21,6 +21,9 @@ export const studioCharacterViewIds: StudioCharacterViewId[] = ['front', 'threeQ
 
 export interface StudioCharacterViewRef {
   imageUrl: string
+  /* Expiry of the attached media link (from the source creation's
+   * expires_at). Absent = unknown expiry (legacy record): kept. */
+  expiresAt?: string
 }
 
 export interface StudioCharacterCorrection {
@@ -46,10 +49,12 @@ export interface StudioCharacterProfile {
   expressions: string[]
   clothing: string[]
   /* Canon close-up reference (a My Works image URL), and one attached
-   * reference image per view. URLs are the 12-hour media links; a view
-   * slot keeps working as a prompt even after its image expires. */
+   * reference image per view. URLs are the 12-hour media links; when a
+   * link expires the slot is dropped — expired references never survive
+   * as prompt-only slots, and expired works never appear in My Works. */
   canonImageUrl: string
   canonCreationId: string
+  canonExpiresAt: string
   views: Record<StudioCharacterViewId, StudioCharacterViewRef>
   /* Correction log (anchor's feedback loop, simplified): what drifted
    * and what to change next time, appended by the user. */
@@ -91,6 +96,7 @@ export function emptyStudioCharacter(): StudioCharacterProfile {
     clothing: [],
     canonImageUrl: '',
     canonCreationId: '',
+    canonExpiresAt: '',
     views: {
       front: { imageUrl: '' },
       threeQuarter: { imageUrl: '' },
@@ -104,6 +110,31 @@ export function emptyStudioCharacter(): StudioCharacterProfile {
 
 function cleanLine(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/* True when an expiry timestamp is present and already passed. Absent,
+ * empty or unparseable means unknown expiry: kept, never pruned. */
+export function isExpiredAt(expiresAt: string | undefined | null, nowMs: number = Date.now()): boolean {
+  if (!expiresAt) return false
+  const time = new Date(expiresAt).getTime()
+  return Number.isFinite(time) && time <= nowMs
+}
+
+/* Drop reference slots whose media link has expired: the canon close-up
+ * and any attached view image. Slots with no expiry info are kept. */
+export function pruneExpiredCharacterRefs(profile: StudioCharacterProfile, nowMs: number = Date.now()): void {
+  if (isExpiredAt(profile.canonExpiresAt, nowMs)) {
+    profile.canonImageUrl = ''
+    profile.canonCreationId = ''
+    profile.canonExpiresAt = ''
+  }
+  for (const id of studioCharacterViewIds) {
+    const slot = profile.views[id]
+    if (isExpiredAt(slot.expiresAt, nowMs)) {
+      slot.imageUrl = ''
+      delete slot.expiresAt
+    }
+  }
 }
 
 function cleanList(value: unknown, max: number): string[] {
@@ -127,7 +158,11 @@ export function parseStudioCharacter(value: unknown): StudioCharacterProfile | n
   if (rawViews && typeof rawViews === 'object') {
     for (const id of studioCharacterViewIds) {
       const slot = rawViews[id]
-      if (slot && typeof slot === 'object') views[id] = { imageUrl: cleanLine(slot.imageUrl) }
+      if (slot && typeof slot === 'object') {
+        const imageUrl = cleanLine(slot.imageUrl)
+        const expiresAt = cleanLine(slot.expiresAt)
+        views[id] = expiresAt ? { imageUrl, expiresAt } : { imageUrl }
+      }
     }
   }
   const corrections = Array.isArray(source.corrections)
@@ -138,7 +173,7 @@ export function parseStudioCharacter(value: unknown): StudioCharacterProfile | n
       .map((item) => ({ text: item.text.trim(), createdAt: typeof item.createdAt === 'string' ? item.createdAt : '' }))
     : []
   const now = new Date().toISOString()
-  return {
+  const profile: StudioCharacterProfile = {
     id: source.id,
     name: source.name.trim(),
     ageRange: cleanLine(source.ageRange),
@@ -154,11 +189,16 @@ export function parseStudioCharacter(value: unknown): StudioCharacterProfile | n
     clothing: cleanList(source.clothing, STUDIO_CHARACTER_MAX_CLOTHING),
     canonImageUrl: cleanLine(source.canonImageUrl),
     canonCreationId: cleanLine(source.canonCreationId),
+    canonExpiresAt: cleanLine(source.canonExpiresAt),
     views,
     corrections,
     createdAt: typeof source.createdAt === 'string' && source.createdAt ? source.createdAt : now,
     updatedAt: typeof source.updatedAt === 'string' && source.updatedAt ? source.updatedAt : now,
   }
+  /* Expired attachments vanish on load: the slot is gone, not kept as a
+   * prompt-only reference. */
+  pruneExpiredCharacterRefs(profile)
+  return profile
 }
 
 function safeStorage(): Storage | null {

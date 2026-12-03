@@ -226,24 +226,24 @@
 
           <div v-else-if="tab === 'mine'" class="studio-grid">
             <p v-if="visibleCreations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
-            <article v-for="item in visibleCreations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
-              <img v-if="item.kind === 'image' && item.media_url && !item.expired" :src="item.media_url" alt="" />
-              <button v-else-if="item.kind === 'video' && item.media_url && !item.expired" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(item)">
+            <article v-for="item in visibleCreations" :key="item.id" class="studio-card studio-history">
+              <img v-if="item.kind === 'image' && item.media_url" :src="item.media_url" alt="" />
+              <button v-else-if="item.kind === 'video' && item.media_url" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(item)">
                 <img v-if="item.reference_image_url" :src="item.reference_image_url" alt="" />
                 <span v-else class="studio-video-cover-icon" aria-hidden="true">▶</span>
                 <span class="studio-video-cover-label">{{ t('studio.actions.openToView') }}</span>
               </button>
               <div v-else class="studio-swatch" data-category="ecommerce">
-                <span>{{ statusLabel(item.expired || isPast(item) ? 'expired' : item.status) }}</span>
+                <span>{{ statusLabel(item.status) }}</span>
               </div>
               <span class="studio-card-copy">
-                <small>{{ statusLabel(item.expired || isPast(item) ? 'expired' : item.status) }}</small>
-                <em>{{ item.expired || isPast(item) ? t('studio.history.expired') : countdown(item.expires_at) }}</em>
+                <small>{{ statusLabel(item.status) }}</small>
+                <em>{{ countdown(item.expires_at) }}</em>
               </span>
               <span class="studio-history-actions">
-                <button v-if="item.media_url && !item.expired && !isPast(item)" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
-                <button v-if="item.kind === 'video' && item.media_url && !item.expired && !isPast(item)" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
-                <button v-if="item.kind === 'image' && item.media_url && !item.expired && !isPast(item)" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
+                <button v-if="item.media_url" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
+                <button v-if="item.kind === 'video' && item.media_url" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
+                <button v-if="item.kind === 'image' && item.media_url" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
             </article>
@@ -333,7 +333,7 @@
                   <button type="button" @click="fillViewPrompt(editingCharacter, view)">{{ t('studio.characters.views.fillPrompt') }}</button>
                 </span>
                 <label class="studio-field" :for="`studio-character-view-${view}`">{{ t('studio.characters.views.attach') }}</label>
-                <select :id="`studio-character-view-${view}`" v-model="editingCharacter.views[view].imageUrl">
+                <select :id="`studio-character-view-${view}`" v-model="editingCharacter.views[view].imageUrl" @change="onViewChange(view)">
                   <option value="">{{ t('studio.characters.canonNone') }}</option>
                   <option v-for="image in imageCreations" :key="image.id" :value="image.media_url || ''">{{ image.id }}</option>
                 </select>
@@ -384,7 +384,9 @@ import {
   buildCharacterDescription,
   buildThreeViewPrompt,
   emptyStudioCharacter,
+  isExpiredAt,
   loadStudioCharacters,
+  pruneExpiredCharacterRefs,
   saveStudioCharacters,
   splitLines,
   studioCharacterViewIds,
@@ -460,8 +462,13 @@ const visibleTemplates = computed(() => {
 })
 // Failed creations never appear in My Works: the record stays in the
 // database (billing/refund history), but the list only shows works the
-// user can open, download or reuse.
-const visibleCreations = computed(() => creations.value.filter((item) => item.status !== 'failed'))
+// user can open, download or reuse. Expired works disappear the same
+// way: the media link is dead, so the card goes away instead of showing
+// an expired state. `now` ticks every 30s, so a card vanishes live
+// when its link expires.
+const visibleCreations = computed(() => creations.value.filter(
+  (item) => item.status !== 'failed' && item.status !== 'expired' && !item.expired && !isPast(item),
+))
 const localeCode = computed(() => String(locale.value || 'en'))
 const busy = computed(() => submitting.value || polling.value)
 const referencePreview = computed(() => objectUrl.value || referenceUrl.value)
@@ -496,10 +503,11 @@ const generateLabel = computed(() => draft.mode === 'video'
  * Only HIGH severity blocks generation; medium/low only warn. */
 const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode))
 /* Completed images the user can attach as a canon close-up or a view
- * reference. Media links expire after 12h, so a stored URL can go stale;
- * the slot keeps working as a prompt even then. */
+ * reference. Only live links are offered: an expired image cannot be
+ * attached, and an attached link that later expires is pruned from the
+ * profile instead of lingering as a prompt-only slot. */
 const imageCreations = computed(() => creations.value.filter(
-  (item) => item.kind === 'image' && item.status === 'completed' && !!item.media_url,
+  (item) => item.kind === 'image' && item.status === 'completed' && !!item.media_url && !item.expired && !isPast(item),
 ))
 
 watch(draft, (value) => saveStudioDraft(value), { deep: true })
@@ -701,7 +709,7 @@ function useCharacter(profile: StudioCharacterProfile) {
   draft.selectedCharacterId = profile.id
   builderOpen.value = true
   clearReference()
-  if (profile.canonImageUrl) referenceUrl.value = profile.canonImageUrl
+  if (profile.canonImageUrl && !isExpiredAt(profile.canonExpiresAt)) referenceUrl.value = profile.canonImageUrl
 }
 
 function fillCharacterPrompt(profile: StudioCharacterProfile) {
@@ -735,6 +743,9 @@ function saveCharacter() {
   editing.name = editing.name.trim()
   editing.expressions = splitLines(editingExpressionsText.value, STUDIO_CHARACTER_MAX_EXPRESSIONS)
   editing.clothing = splitLines(editingClothingText.value, STUDIO_CHARACTER_MAX_CLOTHING)
+  /* A link attached earlier in this edit may have expired while the
+   * editor was open: drop it instead of saving a dead reference. */
+  pruneExpiredCharacterRefs(editing)
   editing.updatedAt = new Date().toISOString()
   const index = characters.value.findIndex((item) => item.id === editing.id)
   if (index >= 0) characters.value[index] = editing
@@ -756,6 +767,15 @@ function onCanonChange() {
   if (!editing) return
   const found = imageCreations.value.find((item) => item.id === editing.canonCreationId)
   editing.canonImageUrl = found?.media_url || ''
+  editing.canonExpiresAt = found?.expires_at || ''
+}
+
+function onViewChange(view: StudioCharacterViewId) {
+  const editing = editingCharacter.value
+  if (!editing) return
+  const url = editing.views[view].imageUrl
+  const found = url ? imageCreations.value.find((item) => (item.media_url || '') === url) : undefined
+  editing.views[view].expiresAt = found?.expires_at || ''
 }
 
 /* One three-view generation at a time: image mode, the view prompt in
@@ -766,7 +786,7 @@ function fillViewPrompt(profile: StudioCharacterProfile, view: StudioCharacterVi
   draft.prompt = buildThreeViewPrompt(profile, view)
   draft.aspectRatio = '3:4'
   clearReference()
-  if (profile.canonImageUrl) referenceUrl.value = profile.canonImageUrl
+  if (profile.canonImageUrl && !isExpiredAt(profile.canonExpiresAt)) referenceUrl.value = profile.canonImageUrl
 }
 
 function addCorrection() {
@@ -1851,10 +1871,6 @@ a:focus-visible {
 .studio-card-copy strong {
   font-weight: 580;
   letter-spacing: -0.02em;
-}
-
-.studio-history.is-expired {
-  opacity: 0.55;
 }
 
 .sr-only {

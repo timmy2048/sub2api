@@ -4,8 +4,10 @@ import {
   buildIdentityBlock,
   buildThreeViewPrompt,
   emptyStudioCharacter,
+  isExpiredAt,
   loadStudioCharacters,
   parseStudioCharacter,
+  pruneExpiredCharacterRefs,
   saveStudioCharacters,
   splitLines,
   STUDIO_CHARACTERS_KEY,
@@ -152,6 +154,104 @@ describe('studio characters storage', () => {
     saveStudioCharacters([profile], storage)
     const loaded = loadStudioCharacters(storage)
     expect(loaded[0].corrections).toEqual([{ text: '眼睛画大了，下次把眼睛写小一点', createdAt: '2026-12-03T00:00:00.000Z' }])
+  })
+})
+
+describe('studio character expiry', () => {
+  const past = new Date(Date.now() - 60000).toISOString()
+  const future = new Date(Date.now() + 3600000).toISOString()
+
+  function expiryStorage(): Storage {
+    const data = new Map<string, string>()
+    return {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => { data.set(key, value) },
+      removeItem: (key: string) => { data.delete(key) },
+      clear: () => { data.clear() },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      get length() { return data.size },
+    } as Storage
+  }
+
+  it('isExpiredAt only treats a present, parseable, past timestamp as expired', () => {
+    expect(isExpiredAt(past)).toBe(true)
+    expect(isExpiredAt(future)).toBe(false)
+    expect(isExpiredAt('')).toBe(false)
+    expect(isExpiredAt(undefined)).toBe(false)
+    expect(isExpiredAt(null)).toBe(false)
+    expect(isExpiredAt('not a date')).toBe(false)
+  })
+
+  it('parse drops an expired view attachment but keeps a live one with its expiry', () => {
+    const parsed = parseStudioCharacter({
+      ...makeProfile(),
+      views: {
+        front: { imageUrl: 'front.webp', expiresAt: past },
+        threeQuarter: { imageUrl: 'side.webp', expiresAt: future },
+        rear: { imageUrl: 'rear.webp' },
+      },
+    })
+    // Expired slot: gone entirely, not kept as a prompt-only slot.
+    expect(parsed?.views.front.imageUrl).toBe('')
+    expect(parsed?.views.front.expiresAt).toBeUndefined()
+    expect(parsed?.views.threeQuarter).toEqual({ imageUrl: 'side.webp', expiresAt: future })
+    // No expiry info (legacy): kept.
+    expect(parsed?.views.rear.imageUrl).toBe('rear.webp')
+    expect(parsed?.views.rear.expiresAt).toBeUndefined()
+  })
+
+  it('parse drops an expired canon attachment', () => {
+    const parsed = parseStudioCharacter({
+      ...makeProfile(),
+      canonImageUrl: 'canon.webp',
+      canonCreationId: 'img_dead',
+      canonExpiresAt: past,
+    })
+    expect(parsed?.canonImageUrl).toBe('')
+    expect(parsed?.canonCreationId).toBe('')
+    expect(parsed?.canonExpiresAt).toBe('')
+  })
+
+  it('parse keeps a canon attachment with no expiry info (legacy record)', () => {
+    const parsed = parseStudioCharacter({
+      ...makeProfile(),
+      canonImageUrl: 'canon.webp',
+      canonCreationId: 'img_x',
+    })
+    expect(parsed?.canonImageUrl).toBe('canon.webp')
+    expect(parsed?.canonCreationId).toBe('img_x')
+  })
+
+  it('expiresAt round-trips through localStorage', () => {
+    const profile = makeProfile()
+    profile.canonImageUrl = 'canon.webp'
+    profile.canonCreationId = 'img_live'
+    profile.canonExpiresAt = future
+    profile.views.front = { imageUrl: 'front.webp', expiresAt: future }
+    const storage = expiryStorage()
+    saveStudioCharacters([profile], storage)
+    const loaded = loadStudioCharacters(storage)
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0].canonExpiresAt).toBe(future)
+    expect(loaded[0].views.front).toEqual({ imageUrl: 'front.webp', expiresAt: future })
+  })
+
+  it('pruneExpiredCharacterRefs clears only the expired slots', () => {
+    const profile = makeProfile()
+    profile.canonImageUrl = 'canon.webp'
+    profile.canonCreationId = 'img_dead'
+    profile.canonExpiresAt = past
+    profile.views.front = { imageUrl: 'front.webp', expiresAt: past }
+    profile.views.threeQuarter = { imageUrl: 'side.webp', expiresAt: future }
+    profile.views.rear = { imageUrl: 'rear.webp' }
+    pruneExpiredCharacterRefs(profile)
+    expect(profile.canonImageUrl).toBe('')
+    expect(profile.canonCreationId).toBe('')
+    expect(profile.canonExpiresAt).toBe('')
+    expect(profile.views.front.imageUrl).toBe('')
+    expect(profile.views.front.expiresAt).toBeUndefined()
+    expect(profile.views.threeQuarter).toEqual({ imageUrl: 'side.webp', expiresAt: future })
+    expect(profile.views.rear.imageUrl).toBe('rear.webp')
   })
 })
 

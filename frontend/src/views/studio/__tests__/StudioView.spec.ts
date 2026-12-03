@@ -655,6 +655,23 @@ describe('StudioView history cards', () => {
     wrapper.unmount()
   })
 
+  it('hides expired creations from My Works', async () => {
+    const past = new Date(Date.now() - 60000).toISOString()
+    const wrapper = await mountWithHistory([
+      imageItem({ id: 'img_expired_flag', expired: true, expires_at: past }),
+      imageItem({ id: 'img_expired_time', expires_at: past }),
+      videoItem({ id: 'vid_expired_status', status: 'expired', expires_at: past }),
+      imageItem({ id: 'img_live', expires_at: new Date(Date.now() + 3600000).toISOString() }),
+    ])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(1)
+    // No expired copy anywhere: the slot is gone, not shown as expired.
+    expect(wrapper.text()).not.toContain('studio.status.expired')
+    expect(wrapper.text()).not.toContain('studio.history.expired')
+    expect(wrapper.text()).toContain('studio.status.completed')
+    wrapper.unmount()
+  })
+
   it('shows the empty state when every creation failed', async () => {
     const wrapper = await mountWithHistory([imageItem({ status: 'failed', media_url: '' })])
     expect(wrapper.findAll('.studio-history')).toHaveLength(0)
@@ -1119,6 +1136,76 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(prompt).toContain('front bust-up portrait')
     expect(prompt).toContain('IDENTITY — 阿棠')
     expect(prompt).toContain('Age: 28-32')
+    wrapper.unmount()
+  })
+
+  it('offers only live images as canon and view attachments', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const past = new Date(Date.now() - 60000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    const dead: StudioCreation = { ...live, id: 'img_dead', media_url: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expires_at: past, expired: true }
+    const stale: StudioCreation = { ...live, id: 'img_stale', media_url: 'https://media.sujinai.com/muse/image/2026/12/stale.webp', expires_at: past, expired: false }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live, dead, stale], total: 3, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    const canonOptions = wrapper.get('#studio-character-canon').findAll('option').map((option) => option.attributes('value'))
+    expect(canonOptions).toEqual(['', 'img_live'])
+    const viewOptions = wrapper.get('#studio-character-view-front').findAll('option').map((option) => option.attributes('value'))
+    expect(viewOptions).toEqual(['', 'https://media.sujinai.com/muse/image/2026/12/live.webp'])
+    wrapper.unmount()
+  })
+
+  it('attaching images records their expiry on the profile', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('#studio-character-canon').setValue('img_live')
+    await wrapper.get('#studio-character-view-front').setValue('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+
+    const stored = JSON.parse(localStorage.getItem(STUDIO_CHARACTERS_KEY) || '[]') as StudioCharacterProfile[]
+    expect(stored).toHaveLength(1)
+    expect(stored[0].canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(stored[0].canonCreationId).toBe('img_live')
+    expect(stored[0].canonExpiresAt).toBe(future)
+    expect(stored[0].views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future })
+    wrapper.unmount()
+  })
+
+  it('an expired canon attachment is pruned on load and never attached as a reference', async () => {
+    const past = new Date(Date.now() - 60000).toISOString()
+    const profile = seedProfile()
+    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/dead.webp'
+    profile.canonCreationId = 'img_dead'
+    profile.canonExpiresAt = past
+    profile.views.front = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expiresAt: past }
+    seedStored(profile)
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    await flushPromises()
+
+    // Identity block is still injected, but the dead link is not attached.
+    const field = wrapper.get('[data-testid="studio-builder-characters"]')
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterDescription(profile))
+    expect(wrapper.find('.studio-reference img').exists()).toBe(false)
+    // The editor shows the slots empty: the expired attachments are gone.
+    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
+    expect((wrapper.get('#studio-character-canon').element as HTMLSelectElement).value).toBe('')
+    expect((wrapper.get('#studio-character-view-front').element as HTMLSelectElement).value).toBe('')
     wrapper.unmount()
   })
 
