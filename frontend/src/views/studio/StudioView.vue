@@ -111,7 +111,7 @@
 
         <div class="studio-main">
           <section class="studio-stage" :aria-busy="busy">
-            <div class="studio-frame" :style="{ aspectRatio: frameRatio }" data-testid="studio-frame">
+            <div class="studio-frame" :style="{ '--ar-w': frameRatioParts[0], '--ar-h': frameRatioParts[1] }" data-testid="studio-frame">
               <div v-if="busy" class="studio-progress">
                 <p>{{ t('studio.canvas.generating') }}</p>
                 <p data-testid="studio-elapsed">{{ t('studio.canvas.elapsed', { seconds: elapsed }) }}</p>
@@ -128,11 +128,13 @@
               <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
               <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
             </div>
-            <div v-if="stage && !busy" class="studio-stage-actions">
-              <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
-              <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
-              <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
-              <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
+            <div class="studio-stage-actions">
+              <template v-if="stage && !busy">
+                <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
+                <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
+                <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
+                <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
+              </template>
             </div>
           </section>
 
@@ -258,7 +260,10 @@ const chips = [
 const imageRatios = ['1:1', '16:9', '9:16', '4:3', '3:4']
 const videoRatios = ['16:9', '9:16', '1:1']
 const ratios = computed(() => (draft.mode === 'video' ? videoRatios : imageRatios))
-const frameRatio = computed(() => draft.aspectRatio.replace(':', ' / '))
+const frameRatioParts = computed(() => {
+  const [w, h] = draft.aspectRatio.split(':').map(Number)
+  return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? [w, h] : [1, 1]
+})
 const maxDuration = computed(() => Math.min(10, Math.max(1, config.value.max_video_duration || 10)))
 const templates = loadStudioTemplates()
 const visibleTemplates = computed(() => {
@@ -861,7 +866,9 @@ a:focus-visible {
 }
 
 .studio-stage {
-  min-height: 22rem;
+  /* Fixed height for every aspect ratio: switching ratios only reshapes the
+   * inner frame, the stage box itself (and everything below it) never moves. */
+  height: 30rem;
   border-radius: 1.25rem;
   display: grid;
   align-content: center;
@@ -878,16 +885,19 @@ a:focus-visible {
   border-radius: 0.8rem;
 }
 
-/* The stage frame mirrors the selected aspect ratio (inline `aspect-ratio`),
- * so the user sees the output shape before generating. Width is capped and
- * height follows the ratio; `max-height` clamps tall ratios and the browser
- * shrinks the width to keep the ratio. */
+/* The stage frame mirrors the selected aspect ratio exactly. Sizing is
+ * width-first: width = min(available width, height-budget x ratio) and the
+ * height follows from `aspect-ratio`, so no max-* clamp can break the ratio.
+ * (PR #27 used width:100% + max-height:30rem + aspect-ratio: the derived
+ * height was clamped to 30rem without shrinking the width, so 9:16 rendered
+ * as a ~6:5 landscape box. That pattern must not come back.) */
 .studio-frame {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 100%;
-  max-width: 36rem;
-  max-height: 30rem;
+  --frame-h: 24rem; /* 30rem stage - 2rem padding - 0.8rem gap - ~2.4rem actions row, rounded down so a wrapped actions row still fits */
+  width: min(100%, calc(var(--frame-h) * var(--ar-w) / var(--ar-h)));
+  aspect-ratio: var(--ar-w) / var(--ar-h);
   border: 1px dashed rgba(24, 24, 27, 0.25);
   border-radius: 0.9rem;
   padding: 1rem;
@@ -923,6 +933,14 @@ a:focus-visible {
   justify-content: center;
 }
 
+/* The stage actions row is always rendered (empty until a generation
+ * completes) so the frame never moves when the buttons appear. */
+.studio-stage-actions {
+  width: 100%;
+  min-height: 2.4rem;
+  align-items: center;
+}
+
 .studio-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
@@ -935,11 +953,15 @@ a:focus-visible {
 
 /* Templates are compact tags, not cards: no template ships a real preview
  * image, so the large empty "样式预览" block only stole room from the stage.
- * Each tag keeps category, title and subtitle, and still fills the prompt. */
+ * Each tag keeps category, title and subtitle, and still fills the prompt.
+ * The min-height keeps the template area from collapsing when a category
+ * filters to fewer tags (sized for the desktop two-row tag grid); together
+ * with the fixed-height stage above, switching ratios moves nothing below. */
 .studio-templates,
 .studio-templates.is-showcase {
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: 0.5rem;
+  min-height: 9rem;
 }
 
 .studio-template-tag {
