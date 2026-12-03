@@ -130,7 +130,6 @@ export default {
       retry: '重試',
       correctionsCount: '修正記錄 {count} 條',
       canonNone: '不關聯',
-      customAdd: '新增',
       customRemove: '移除 {item}',
       canonEmpty: '還沒有可關聯的圖片：先去生成一張，完成後回來選。',
       lockedOptions: {
