@@ -153,7 +153,7 @@ export function parseStudioCharacter(value: unknown): StudioCharacterProfile | n
   const source = value as Partial<StudioCharacterProfile>
   if (typeof source.id !== 'string' || !source.id) return null
   if (typeof source.name !== 'string' || !source.name.trim()) return null
-  const views = { front: { imageUrl: '' }, threeQuarter: { imageUrl: '' }, rear: { imageUrl: '' } }
+  const views: Record<StudioCharacterViewId, StudioCharacterViewRef> = { front: { imageUrl: '' }, threeQuarter: { imageUrl: '' }, rear: { imageUrl: '' } }
   const rawViews = source.views as Partial<Record<StudioCharacterViewId, Partial<StudioCharacterViewRef>>> | undefined
   if (rawViews && typeof rawViews === 'object') {
     for (const id of studioCharacterViewIds) {
