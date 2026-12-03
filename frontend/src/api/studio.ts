@@ -12,7 +12,7 @@ export interface StudioConfig {
 export interface StudioCreation {
   id: string
   kind: 'image' | 'video'
-  mode: 'generate' | 'edit'
+  mode: 'generate' | 'edit' | 'image_to_video'
   prompt: string
   model: string
   aspect_ratio: string
@@ -21,6 +21,7 @@ export interface StudioCreation {
   media_url: string
   cost: number
   error_message: string
+  reference_image_url?: string
   created_at: string
   expires_at?: string | null
   expired: boolean
@@ -94,11 +95,32 @@ export async function generateStudioVideo(input: {
   prompt: string
   aspectRatio: string
   duration: number
+  referenceFile?: File | null
+  referenceUrl?: string
 }): Promise<StudioCreation> {
+  if (input.referenceFile) {
+    const form = new FormData()
+    form.append('prompt', input.prompt)
+    form.append('aspect_ratio', input.aspectRatio)
+    form.append('duration', String(input.duration))
+    form.append('image', input.referenceFile)
+    const response = await apiClient.post<StudioCreation>('/studio/videos', form, {
+      timeout: 60000,
+      transformRequest: [(data: FormData, headers) => {
+        if (headers) {
+          delete headers['Content-Type']
+          delete headers['content-type']
+        }
+        return data
+      }],
+    })
+    return response.data
+  }
   const response = await apiClient.post<StudioCreation>('/studio/videos', {
     prompt: input.prompt,
     aspect_ratio: input.aspectRatio,
     duration: input.duration,
+    reference_image_url: input.referenceUrl || undefined,
   }, { timeout: 60000 })
   return response.data
 }

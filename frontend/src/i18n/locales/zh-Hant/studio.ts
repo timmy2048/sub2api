@@ -24,6 +24,10 @@ export default {
     referenceHint: '拖入圖片即可編輯，也可以留空。',
     referenceRemove: '移除參考圖',
     editing: '這次會依參考圖進行編輯。',
+    firstFrame: '首幀圖',
+    firstFrameHint: '拖入一張圖作為影片首幀，也可以留空。',
+    firstFrameNote: '這次會以這張圖為首幀生成影片。',
+    promptPlaceholderI2V: '只寫圖裡沒有的東西：動作、運鏡、時間、變化。',
     aspect: '畫幅',
     duration: '時長',
     durationValue: '{seconds} 秒',
@@ -57,6 +61,7 @@ export default {
       regenerate: '重新生成',
       reuse: '沿用參數',
       edit: '編輯這張圖',
+      videoFromImage: '用這張圖生成影片',
     },
     status: {
       queued: '排隊中',

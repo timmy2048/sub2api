@@ -24,6 +24,10 @@ export default {
     referenceHint: '拖入图片即可编辑，也可以留空。',
     referenceRemove: '移除参考图',
     editing: '这次会按参考图进行编辑。',
+    firstFrame: '首帧图',
+    firstFrameHint: '拖入一张图作为视频首帧，也可以留空。',
+    firstFrameNote: '这次会以这张图为首帧生成视频。',
+    promptPlaceholderI2V: '只写图里没有的东西：动作、运镜、时间、变化。',
     aspect: '画幅',
     duration: '时长',
     durationValue: '{seconds} 秒',
@@ -57,6 +61,7 @@ export default {
       regenerate: '重新生成',
       reuse: '复用参数',
       edit: '编辑这张图',
+      videoFromImage: '用这张图生成视频',
     },
     status: {
       queued: '排队中',

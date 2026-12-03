@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -259,6 +260,85 @@ func TestStudioVideoFailureRefundsBalance(t *testing.T) {
 	require.Empty(t, media.usage)
 }
 
+func TestStudioVideoWithReferenceImageUsesImageToVideoMode(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	item, err := svc.CreateVideo(context.Background(), 7, map[string]any{
+		"prompt":              "mist drifts, slow push-in",
+		"duration":            7,
+		"aspect_ratio":        "16:9",
+		"reference_image_url": "https://media.sujinai.com/muse/image/2026/12/abc.webp",
+	})
+	require.NoError(t, err)
+	require.Equal(t, StudioModeImageToVideo, item.Mode)
+	require.Equal(t, "https://media.sujinai.com/muse/image/2026/12/abc.webp", item.ReferenceImageURL)
+	require.Equal(t, MuseTaskQueued, item.Status)
+	// The reference flows into the media body so createVideo forwards it
+	// to upstream as images; the price is the flat video price.
+	require.Len(t, media.bodies, 1)
+	require.Equal(t, "https://media.sujinai.com/muse/image/2026/12/abc.webp", media.bodies[0]["image"])
+	require.Equal(t, 1, users.deducts)
+	require.Zero(t, users.refunds)
+	require.Len(t, store.items, 1)
+	require.Equal(t, StudioModeImageToVideo, store.items[0].Mode)
+	require.Equal(t, "https://media.sujinai.com/muse/image/2026/12/abc.webp", store.items[0].ReferenceImageURL)
+}
+
+func TestStudioVideoWithUploadedReferenceImage(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	svc := newStudioService(media, &studioStoreFake{}, studioPriceFake{video: 0.15}, users)
+	item, err := svc.CreateVideo(context.Background(), 7, map[string]any{
+		"prompt":       "mist drifts, slow push-in",
+		"duration":     7,
+		"aspect_ratio": "16:9",
+		"images":       []any{"data:image/png;base64,iVBORw0KGgo="},
+	})
+	require.NoError(t, err)
+	require.Equal(t, StudioModeImageToVideo, item.Mode)
+	// An uploaded first frame travels as a data URL and is not persisted
+	// as a reference URL — there is nothing reusable to record.
+	require.Empty(t, item.ReferenceImageURL)
+	require.Len(t, media.bodies, 1)
+	require.NotEmpty(t, media.bodies[0]["images"])
+	require.Equal(t, 1, users.deducts)
+	require.Zero(t, users.refunds)
+}
+
+func TestStudioVideoWithoutReferenceStaysGenerate(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	svc := newStudioService(media, &studioStoreFake{}, studioPriceFake{video: 0.15}, users)
+	item, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+	require.Equal(t, StudioModeGenerate, item.Mode)
+	require.Empty(t, item.ReferenceImageURL)
+	require.Equal(t, MuseTaskQueued, item.Status)
+}
+
+func TestStudioVideoReferenceFailureRefundsAndKeepsMode(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true, videoErr: errors.New("engine unavailable")}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	item, err := svc.CreateVideo(context.Background(), 7, map[string]any{
+		"prompt":              "mist drifts, slow push-in",
+		"duration":            7,
+		"aspect_ratio":        "16:9",
+		"reference_image_url": "https://media.sujinai.com/muse/image/2026/12/abc.webp",
+	})
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskFailed, item.Status)
+	require.Equal(t, StudioModeImageToVideo, item.Mode)
+	require.Equal(t, "https://media.sujinai.com/muse/image/2026/12/abc.webp", item.ReferenceImageURL)
+	require.Equal(t, 1, users.deducts)
+	require.Equal(t, 1, users.refunds)
+	require.Len(t, store.items, 1)
+	require.True(t, store.items[0].Refunded)
+}
+
 func TestStudioImageSuccessRecordsUsage(t *testing.T) {
 	users := &studioBalanceFake{balance: 1}
 	media := &studioMediaFake{
@@ -456,10 +536,17 @@ func TestStudioRefreshVideoConcurrentCallsRecordOnce(t *testing.T) {
 	// frontend poll) must share one execution: exactly one usage record on
 	// completion, exactly one refund on failure.
 	refreshConcurrently := func(svc *StudioService, media *studioMediaFake, id string) {
-		entered := make(chan struct{}, 2)
+		// Count entries with an atomic counter, not the signal channel:
+		// receiving from the channel to synchronize would drain the very
+		// entry the assertion counts, so a correct single execution
+		// (exactly one entry) used to read back as zero.
+		var entries atomic.Int32
+		entered := make(chan struct{})
 		release := make(chan struct{})
 		media.refreshEnter = func() {
-			entered <- struct{}{}
+			if entries.Add(1) == 1 {
+				close(entered)
+			}
 			<-release
 		}
 		called := make(chan struct{}, 2)
@@ -491,7 +578,7 @@ func TestStudioRefreshVideoConcurrentCallsRecordOnce(t *testing.T) {
 		}
 		close(release)
 		wg.Wait()
-		require.Len(t, entered, 1, "the refresh must run exactly once")
+		require.Equal(t, int32(1), entries.Load(), "the refresh must run exactly once")
 	}
 
 	svc, users, media, _, created := newService()
