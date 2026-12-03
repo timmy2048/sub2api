@@ -301,6 +301,17 @@ onMounted(async () => {
   }
   if (authenticated.value) {
     await loadHistory()
+    // A video left generating when the user switched menus keeps its place
+    // on the stage: resume polling it so the finished video lands when the
+    // user comes back instead of sitting on "in_progress" forever.
+    const pending = creations.value.find(
+      (item) => item.kind === 'video' && (item.status === 'in_progress' || item.status === 'queued'),
+    )
+    if (pending) {
+      stage.value = pending
+      startElapsed()
+      await pollVideo(pending.id)
+    }
   }
 })
 

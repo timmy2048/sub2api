@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,16 +61,18 @@ type studioUsageCall struct {
 }
 
 type studioMediaFake struct {
-	imageErr error
-	videoErr error
-	image    *MuseImageResult
-	task     *MuseMediaTask
-	refresh  *MuseMediaTask
-	bodies   []map[string]any
-	edits    []bool
-	usage    []studioUsageCall
-	enabled  bool
-	hours    int
+	imageErr     error
+	videoErr     error
+	image        *MuseImageResult
+	task         *MuseMediaTask
+	refresh      *MuseMediaTask
+	refreshErr   error
+	refreshEnter func()
+	bodies       []map[string]any
+	edits        []bool
+	usage        []studioUsageCall
+	enabled      bool
+	hours        int
 }
 
 func (f *studioMediaFake) RetentionHours(context.Context) int {
@@ -106,7 +109,10 @@ func (f *studioMediaFake) CreateStudioVideo(_ context.Context, _ int64, body map
 }
 
 func (f *studioMediaFake) RefreshStudioVideo(context.Context, int64, string) (*MuseMediaTask, error) {
-	return f.refresh, nil
+	if f.refreshEnter != nil {
+		f.refreshEnter()
+	}
+	return f.refresh, f.refreshErr
 }
 
 func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
@@ -158,6 +164,19 @@ func (s *studioStoreFake) ListByUser(_ context.Context, userID int64, limit, off
 		end = len(owned)
 	}
 	return owned[offset:end], int64(len(owned)), nil
+}
+
+func (s *studioStoreFake) ListPendingVideos(_ context.Context, limit int) ([]*StudioCreation, error) {
+	var pending []*StudioCreation
+	for _, item := range s.items {
+		if item.Kind == StudioKindVideo && !studioTerminal(item.Status) {
+			pending = append(pending, item)
+		}
+	}
+	if limit > 0 && len(pending) > limit {
+		pending = pending[:limit]
+	}
+	return pending, nil
 }
 
 func TestStudioPublicConfigReadsChannelPrices(t *testing.T) {
@@ -373,4 +392,169 @@ func TestStudioListNewestFirstAndExpired(t *testing.T) {
 	require.True(t, expired.Expired)
 	require.Empty(t, expired.MediaURL)
 	require.Equal(t, MuseTaskExpired, expired.Status)
+}
+
+func TestStudioSyncPendingVideosCompletesStuckVideo(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	// A video submitted and then abandoned (user switched menus): the row
+	// sits in_progress with the $0.15 already charged.
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskQueued, created.Status)
+	require.Empty(t, media.usage)
+
+	// Upstream already finished it (the media poller completed the media
+	// task); only the studio row is stale.
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: created.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+	svc.syncPendingVideos(context.Background())
+
+	require.Equal(t, MuseTaskCompleted, created.Status)
+	require.Equal(t, "https://cdn.example/video.mp4", created.MediaURL)
+	require.Equal(t, "muse/video/key.mp4", created.R2Key)
+	require.Len(t, media.usage, 1)
+	require.Equal(t, created.RequestID, media.usage[0].requestID)
+	// The charge stands; no refund for a delivered video.
+	require.Zero(t, users.refunds)
+}
+
+func TestStudioRefreshVideoTransientErrorKeepsPending(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true, refreshErr: errors.New("connection reset by peer")}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+
+	// A transient upstream failure must not fail the video, refund it, or
+	// record usage: the next refresh retries.
+	again, err := svc.RefreshVideo(context.Background(), 7, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, MuseTaskQueued, again.Status)
+	require.False(t, again.Refunded)
+	require.Zero(t, users.refunds)
+	require.Empty(t, media.usage)
+}
+
+func TestStudioRefreshVideoConcurrentCallsRecordOnce(t *testing.T) {
+	newService := func() (*StudioService, *studioBalanceFake, *studioMediaFake, *studioStoreFake, *StudioCreation) {
+		users := &studioBalanceFake{balance: 2}
+		media := &studioMediaFake{enabled: true}
+		store := &studioStoreFake{}
+		svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+		created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+		require.NoError(t, err)
+		return svc, users, media, store, created
+	}
+	// Two refreshes overlapping on the same video (background worker vs
+	// frontend poll) must share one execution: exactly one usage record on
+	// completion, exactly one refund on failure.
+	refreshConcurrently := func(svc *StudioService, media *studioMediaFake, id string) {
+		entered := make(chan struct{}, 2)
+		release := make(chan struct{})
+		media.refreshEnter = func() {
+			entered <- struct{}{}
+			<-release
+		}
+		called := make(chan struct{}, 2)
+		var wg sync.WaitGroup
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				called <- struct{}{}
+				_, _ = svc.RefreshVideo(context.Background(), 7, id)
+			}()
+		}
+		// First call is inside the refresh; second call has started (and is
+		// parked on the first one). Only then release both.
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for the first refresh to start")
+		}
+		select {
+		case <-called:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for the second refresh to start")
+		}
+		select {
+		case <-called:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for both refreshes to start")
+		}
+		close(release)
+		wg.Wait()
+		require.Len(t, entered, 1, "the refresh must run exactly once")
+	}
+
+	svc, users, media, _, created := newService()
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: created.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+	refreshConcurrently(svc, media, created.ID)
+	require.Len(t, media.usage, 1)
+	require.Zero(t, users.refunds)
+
+	svc, users, media, _, created = newService()
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskFailed, RequestID: created.RequestID, PriceUSD: 0.15, Error: "upstream failed",
+	}
+	refreshConcurrently(svc, media, created.ID)
+	require.Equal(t, 1, users.refunds)
+	require.Empty(t, media.usage)
+}
+
+func TestStudioListRefreshesPendingVideos(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+
+	// A returning user lists history: the pending video is refreshed inline
+	// instead of showing a stale "in_progress".
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: created.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+	items, total, err := svc.List(context.Background(), 7, 1, 24)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	require.Len(t, items, 1)
+	require.Equal(t, MuseTaskCompleted, items[0].Status)
+	require.Equal(t, "https://cdn.example/video.mp4", items[0].MediaURL)
+	require.Len(t, media.usage, 1)
+}
+
+func TestStudioBackgroundWorkerSyncsPendingVideos(t *testing.T) {
+	users := &studioBalanceFake{balance: 2}
+	media := &studioMediaFake{enabled: true}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{video: 0.15}, users)
+	created, err := svc.CreateVideo(context.Background(), 7, map[string]any{"prompt": "slow push-in", "duration": 5, "aspect_ratio": "16:9"})
+	require.NoError(t, err)
+	media.refresh = &MuseMediaTask{
+		ID: created.ID, UserID: 7, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: created.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+
+	svc.syncInterval = 5 * time.Millisecond
+	svc.Start()
+	svc.Start() // second Start is a no-op
+	require.Eventually(t, func() bool {
+		return created.Status == MuseTaskCompleted && len(media.usage) == 1
+	}, 5*time.Second, 10*time.Millisecond)
 }
