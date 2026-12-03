@@ -60,6 +60,24 @@
             >{{ t(chip.label) }}</button>
           </div>
 
+          <template v-if="draft.mode === 'image'">
+            <p class="studio-field">{{ builderFieldLabel('camera') }}</p>
+            <div v-for="group in visibleCameraGroups" :key="group.id" class="studio-camera-group">
+              <p class="studio-camera-group-label">{{ cameraGroupLabel(group.id) }}</p>
+              <div class="studio-camera-chips">
+                <button
+                  v-for="item in group.items"
+                  :key="item.en"
+                  type="button"
+                  :title="item.note"
+                  :aria-pressed="isImageCameraChipActive(item)"
+                  :class="{ 'is-selected': isImageCameraChipActive(item) }"
+                  @click="toggleImageCameraChip(item)"
+                >{{ cameraChipLabel(item) }}</button>
+              </div>
+            </div>
+          </template>
+
           <template v-if="draft.mode === 'video'">
             <div class="studio-builder">
               <button type="button" class="studio-builder-toggle" :aria-expanded="builderOpen" @click="builderOpen = !builderOpen">
@@ -78,7 +96,7 @@
                     :placeholder="builderFieldPlaceholder(key)"
                   />
                   <template v-if="key === 'camera'">
-                    <div v-for="group in studioCameraVocabulary" :key="group.id" class="studio-camera-group">
+                    <div v-for="group in visibleCameraGroups" :key="group.id" class="studio-camera-group">
                       <p class="studio-camera-group-label">{{ cameraGroupLabel(group.id) }}</p>
                       <div class="studio-camera-chips">
                         <button
@@ -193,8 +211,8 @@
 
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
-            <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
             <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="openCharactersTab">{{ t('studio.tabs.characters') }}</button>
+            <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
           </div>
 
           <div v-if="tab === 'templates'" class="studio-filters">
@@ -305,12 +323,60 @@
                 <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
               </div>
               <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-locked">{{ t('studio.characters.fields.locked') }}</label>
-                <textarea id="studio-character-locked" v-model="editingCharacter.locked" rows="2" :placeholder="t('studio.characters.placeholders.locked')" />
+                <p class="studio-field">{{ t('studio.characters.fields.locked') }}</p>
+                <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.locked')">
+                  <button
+                    v-for="option in studioCharacterLockedOptions"
+                    :key="option.id"
+                    type="button"
+                    :data-testid="`studio-locked-chip-${option.id}`"
+                    :aria-pressed="isLockedOptionSelected(option)"
+                    :class="{ 'is-selected': isLockedOptionSelected(option) }"
+                    @click="toggleLockedOption(option)"
+                  >{{ t(`studio.characters.lockedOptions.${option.id}`) }}</button>
+                </div>
+                <div v-if="lockedCustomItems().length > 0" class="studio-chips">
+                  <button
+                    v-for="item in lockedCustomItems()"
+                    :key="item"
+                    type="button"
+                    data-testid="studio-locked-custom-tag"
+                    :aria-label="t('studio.characters.customRemove', { item })"
+                    @click="removeLockedItem(item)"
+                  >{{ item }} ×</button>
+                </div>
+                <div class="studio-character-correction-add">
+                  <input v-model="newLockedCustomText" type="text" data-testid="studio-locked-custom-input" :placeholder="t('studio.characters.placeholders.lockedCustom')" @keyup.enter="addLockedCustom" />
+                  <button type="button" data-testid="studio-locked-custom-add" @click="addLockedCustom">{{ t('studio.characters.customAdd') }}</button>
+                </div>
               </div>
               <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-free">{{ t('studio.characters.fields.free') }}</label>
-                <textarea id="studio-character-free" v-model="editingCharacter.free" rows="2" :placeholder="t('studio.characters.placeholders.free')" />
+                <p class="studio-field">{{ t('studio.characters.fields.free') }}</p>
+                <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.free')">
+                  <button
+                    v-for="option in studioCharacterFreeOptions"
+                    :key="option.id"
+                    type="button"
+                    :data-testid="`studio-free-chip-${option.id}`"
+                    :aria-pressed="isFreeOptionSelected(option)"
+                    :class="{ 'is-selected': isFreeOptionSelected(option) }"
+                    @click="toggleFreeOption(option)"
+                  >{{ t(`studio.characters.freeOptions.${option.id}`) }}</button>
+                </div>
+                <div v-if="freeCustomItems().length > 0" class="studio-chips">
+                  <button
+                    v-for="item in freeCustomItems()"
+                    :key="item"
+                    type="button"
+                    data-testid="studio-free-custom-tag"
+                    :aria-label="t('studio.characters.customRemove', { item })"
+                    @click="removeFreeItem(item)"
+                  >{{ item }} ×</button>
+                </div>
+                <div class="studio-character-correction-add">
+                  <input v-model="newFreeCustomText" type="text" data-testid="studio-free-custom-input" :placeholder="t('studio.characters.placeholders.freeCustom')" @keyup.enter="addFreeCustom" />
+                  <button type="button" data-testid="studio-free-custom-add" @click="addFreeCustom">{{ t('studio.characters.customAdd') }}</button>
+                </div>
               </div>
               <div class="studio-builder-field">
                 <label class="studio-field" for="studio-character-expressions">{{ t('studio.characters.fields.expressions') }}</label>
@@ -321,11 +387,24 @@
                 <textarea id="studio-character-clothing" v-model="editingClothingText" rows="3" :placeholder="t('studio.characters.placeholders.clothing')" />
               </div>
               <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-canon">{{ t('studio.characters.fields.canon') }}</label>
-                <select id="studio-character-canon" v-model="editingCharacter.canonCreationId" @change="onCanonChange">
-                  <option value="">{{ t('studio.characters.canonNone') }}</option>
-                  <option v-for="image in imageCreations" :key="image.id" :value="image.id">{{ image.id }}</option>
-                </select>
+                <p class="studio-field">{{ t('studio.characters.fields.canon') }}</p>
+                <p v-if="imageCreations.length === 0" class="studio-note">{{ t('studio.characters.canonEmpty') }}</p>
+                <div v-else class="studio-image-pick" role="radiogroup" :aria-label="t('studio.characters.fields.canon')">
+                  <button type="button" class="studio-image-pick-none" data-testid="studio-canon-none" role="radio" :aria-checked="!editingCharacter.canonCreationId" :class="{ 'is-selected': !editingCharacter.canonCreationId }" @click="selectCanon(null)">{{ t('studio.characters.canonNone') }}</button>
+                  <button
+                    v-for="image in imageCreations"
+                    :key="image.id"
+                    type="button"
+                    class="studio-image-pick-item"
+                    :data-testid="`studio-canon-pick-${image.id}`"
+                    role="radio"
+                    :aria-checked="editingCharacter.canonCreationId === image.id"
+                    :class="{ 'is-selected': editingCharacter.canonCreationId === image.id }"
+                    @click="selectCanon(image)"
+                  >
+                    <img :src="image.media_url || ''" alt="" />
+                  </button>
+                </div>
               </div>
 
               <p class="studio-field">{{ t('studio.characters.views.title') }}</p>
@@ -336,11 +415,23 @@
                 <span class="studio-history-actions">
                   <button type="button" @click="fillViewPrompt(editingCharacter, view)">{{ t('studio.characters.views.fillPrompt') }}</button>
                 </span>
-                <label class="studio-field" :for="`studio-character-view-${view}`">{{ t('studio.characters.views.attach') }}</label>
-                <select :id="`studio-character-view-${view}`" v-model="editingCharacter.views[view].imageUrl" @change="onViewChange(view)">
-                  <option value="">{{ t('studio.characters.canonNone') }}</option>
-                  <option v-for="image in imageCreations" :key="image.id" :value="image.media_url || ''">{{ image.id }}</option>
-                </select>
+                <p class="studio-field">{{ t('studio.characters.views.attach') }}</p>
+                <div class="studio-image-pick" role="radiogroup" :aria-label="t('studio.characters.views.attach')">
+                  <button type="button" class="studio-image-pick-none" :data-testid="`studio-view-none-${view}`" role="radio" :aria-checked="!editingCharacter.views[view].imageUrl" :class="{ 'is-selected': !editingCharacter.views[view].imageUrl }" @click="selectViewImage(view, null)">{{ t('studio.characters.canonNone') }}</button>
+                  <button
+                    v-for="image in imageCreations"
+                    :key="image.id"
+                    type="button"
+                    class="studio-image-pick-item"
+                    :data-testid="`studio-view-pick-${view}-${image.id}`"
+                    role="radio"
+                    :aria-checked="editingCharacter.views[view].imageUrl === image.media_url"
+                    :class="{ 'is-selected': editingCharacter.views[view].imageUrl === image.media_url }"
+                    @click="selectViewImage(view, image)"
+                  >
+                    <img :src="image.media_url || ''" alt="" />
+                  </button>
+                </div>
               </div>
 
               <p class="studio-field">{{ t('studio.characters.corrections.title') }}</p>
@@ -394,13 +485,19 @@ import {
   clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
+  joinLockedFreeItems,
   loadStudioCharacters,
   parseStudioCharacter,
+  partitionLockedFreeItems,
   pruneExpiredCharacterRefs,
   splitLines,
+  splitLockedFreeItems,
+  studioCharacterFreeOptions,
+  studioCharacterLockedOptions,
   studioCharacterViewIds,
   STUDIO_CHARACTER_MAX_CLOTHING,
   STUDIO_CHARACTER_MAX_EXPRESSIONS,
+  type StudioCharacterLockedFreeOption,
   type StudioCharacterProfile,
   type StudioCharacterViewId,
 } from '@/config/studioCharacters'
@@ -438,6 +535,8 @@ const editingCharacter = ref<StudioCharacterProfile | null>(null)
 const editingExpressionsText = ref('')
 const editingClothingText = ref('')
 const newCorrectionText = ref('')
+const newLockedCustomText = ref('')
+const newFreeCustomText = ref('')
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
 const submitting = ref(false)
@@ -616,6 +715,17 @@ function builderFieldPlaceholder(key: keyof typeof draft.builder): string {
   }
 }
 
+/* Camera vocabulary by mode: a still image cannot use camera movement,
+ * so the movements group is hidden in image mode while the other four
+ * groups stay. Video mode shows all five groups, unchanged. The
+ * builder itself is video-only; image mode gets its own chip block
+ * below (bound to the prompt, like the style chips). */
+const visibleCameraGroups = computed(() =>
+  draft.mode === 'image'
+    ? studioCameraVocabulary.filter((group) => group.id !== 'movements')
+    : studioCameraVocabulary,
+)
+
 function cameraGroupLabel(id: (typeof studioCameraVocabulary)[number]['id']): string {
   switch (id) {
     case 'shotSizes': return t('studio.builder.cameraGroups.shotSizes')
@@ -639,6 +749,18 @@ function isCameraChipActive(item: StudioCameraVocabItem): boolean {
 
 function toggleCameraChip(item: StudioCameraVocabItem) {
   draft.builder.camera = toggleSegment(draft.builder.camera, item.en)
+}
+
+/* Image mode has no builder: its camera chips write straight into the
+ * prompt, like the style chips above. Movement terms are never offered
+ * there (see visibleCameraGroups), but text already in the prompt is
+ * never stripped on a mode switch. */
+function isImageCameraChipActive(item: StudioCameraVocabItem): boolean {
+  return hasSegment(draft.prompt, item.en)
+}
+
+function toggleImageCameraChip(item: StudioCameraVocabItem): void {
+  draft.prompt = toggleSegment(draft.prompt, item.en)
 }
 
 function fillPromptFromBuilder() {
@@ -792,6 +914,8 @@ function newCharacter() {
   editingExpressionsText.value = ''
   editingClothingText.value = ''
   newCorrectionText.value = ''
+  newLockedCustomText.value = ''
+  newFreeCustomText.value = ''
 }
 
 function editCharacter(profile: StudioCharacterProfile) {
@@ -799,6 +923,8 @@ function editCharacter(profile: StudioCharacterProfile) {
   editingExpressionsText.value = profile.expressions.join('\n')
   editingClothingText.value = profile.clothing.join('\n')
   newCorrectionText.value = ''
+  newLockedCustomText.value = ''
+  newFreeCustomText.value = ''
 }
 
 function cancelCharacterEdit() {
@@ -806,6 +932,8 @@ function cancelCharacterEdit() {
   editingExpressionsText.value = ''
   editingClothingText.value = ''
   newCorrectionText.value = ''
+  newLockedCustomText.value = ''
+  newFreeCustomText.value = ''
 }
 
 async function saveCharacter(): Promise<void> {
@@ -831,6 +959,8 @@ async function saveCharacter(): Promise<void> {
     editingExpressionsText.value = ''
     editingClothingText.value = ''
     newCorrectionText.value = ''
+    newLockedCustomText.value = ''
+    newFreeCustomText.value = ''
   } catch {
     /* Keep the editor open so no work is lost; the error shows in the tab. */
     charactersError.value = 'studio.characters.saveError'
@@ -850,20 +980,24 @@ async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
   if (editingCharacter.value?.id === profile.id) cancelCharacterEdit()
 }
 
-function onCanonChange() {
+/* Thumbnail pickers for the canon close-up and the per-view reference.
+ * A native <select> cannot show images, so candidates render as a
+ * thumbnail grid — image only, no text. The bound values are
+ * unchanged: canon keeps the image id, a view keeps the media_url,
+ * and the expiry is recorded alongside. */
+function selectCanon(image: StudioCreation | null): void {
   const editing = editingCharacter.value
   if (!editing) return
-  const found = imageCreations.value.find((item) => item.id === editing.canonCreationId)
-  editing.canonImageUrl = found?.media_url || ''
-  editing.canonExpiresAt = found?.expires_at || ''
+  editing.canonCreationId = image?.id || ''
+  editing.canonImageUrl = image?.media_url || ''
+  editing.canonExpiresAt = image?.expires_at || ''
 }
 
-function onViewChange(view: StudioCharacterViewId) {
+function selectViewImage(view: StudioCharacterViewId, image: StudioCreation | null): void {
   const editing = editingCharacter.value
   if (!editing) return
-  const url = editing.views[view].imageUrl
-  const found = url ? imageCreations.value.find((item) => (item.media_url || '') === url) : undefined
-  editing.views[view].expiresAt = found?.expires_at || ''
+  editing.views[view].imageUrl = image?.media_url || ''
+  editing.views[view].expiresAt = image?.expires_at || ''
 }
 
 /* One three-view generation at a time: image mode, the view prompt in
@@ -883,6 +1017,81 @@ function addCorrection() {
   if (!editing || !text) return
   editing.corrections.push({ text, createdAt: new Date().toISOString() })
   newCorrectionText.value = ''
+}
+
+/* LOCKED / FREE chip fields. The profile string stays the source of
+ * truth (、-joined); chips and custom tags only rewrite it, so a
+ * load → save round-trip never loses a legacy item. */
+function lockedItems(): string[] {
+  return editingCharacter.value ? splitLockedFreeItems(editingCharacter.value.locked) : []
+}
+
+function freeItems(): string[] {
+  return editingCharacter.value ? splitLockedFreeItems(editingCharacter.value.free) : []
+}
+
+function lockedCustomItems(): string[] {
+  return partitionLockedFreeItems(editingCharacter.value?.locked ?? '', studioCharacterLockedOptions).custom
+}
+
+function freeCustomItems(): string[] {
+  return partitionLockedFreeItems(editingCharacter.value?.free ?? '', studioCharacterFreeOptions).custom
+}
+
+function isLockedOptionSelected(option: StudioCharacterLockedFreeOption): boolean {
+  return lockedItems().includes(option.term)
+}
+
+function isFreeOptionSelected(option: StudioCharacterLockedFreeOption): boolean {
+  return freeItems().includes(option.term)
+}
+
+function toggleLockedOption(option: StudioCharacterLockedFreeOption): void {
+  const editing = editingCharacter.value
+  if (!editing) return
+  const items = lockedItems()
+  editing.locked = joinLockedFreeItems(
+    items.includes(option.term) ? items.filter((item) => item !== option.term) : [...items, option.term],
+  )
+}
+
+function toggleFreeOption(option: StudioCharacterLockedFreeOption): void {
+  const editing = editingCharacter.value
+  if (!editing) return
+  const items = freeItems()
+  editing.free = joinLockedFreeItems(
+    items.includes(option.term) ? items.filter((item) => item !== option.term) : [...items, option.term],
+  )
+}
+
+function addLockedCustom(): void {
+  const editing = editingCharacter.value
+  const text = newLockedCustomText.value.trim()
+  if (!editing || !text) return
+  const items = lockedItems()
+  if (!items.includes(text)) editing.locked = joinLockedFreeItems([...items, text])
+  newLockedCustomText.value = ''
+}
+
+function addFreeCustom(): void {
+  const editing = editingCharacter.value
+  const text = newFreeCustomText.value.trim()
+  if (!editing || !text) return
+  const items = freeItems()
+  if (!items.includes(text)) editing.free = joinLockedFreeItems([...items, text])
+  newFreeCustomText.value = ''
+}
+
+function removeLockedItem(item: string): void {
+  const editing = editingCharacter.value
+  if (!editing) return
+  editing.locked = joinLockedFreeItems(lockedItems().filter((entry) => entry !== item))
+}
+
+function removeFreeItem(item: string): void {
+  const editing = editingCharacter.value
+  if (!editing) return
+  editing.free = joinLockedFreeItems(freeItems().filter((entry) => entry !== item))
 }
 
 function sourceLabel(source: StudioTemplateSource): string {
@@ -1329,6 +1538,34 @@ async function regenerate() {
 :global(.dark) .is-selected {
   border-color: #f4f4f5;
   background: rgba(255, 255, 255, 0.06);
+}
+
+/* Thumbnail pickers for the canon close-up and per-view references:
+ * a grid of image + prompt snippet + created time. Selected state
+ * reuses the global .is-selected rule, so dark mode stays correct. */
+.studio-image-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.studio-image-pick-none,
+.studio-image-pick-item {
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 0.8rem;
+  padding: 0.45rem;
+  text-align: left;
+  font: inherit;
+}
+
+.studio-image-pick-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 0.5rem;
 }
 
 /* Selected option buttons (mode, aspect ratio, style chips, category, tabs): the plain
@@ -1789,13 +2026,16 @@ a:focus-visible {
 
 /* History cards show every work at one uniform media size: the no-cover
  * placeholder's size (full card width x 8.5rem). Images and video covers
- * are cropped to fit (object-fit: cover); opening or downloading still
- * uses the original file at its real aspect ratio. The stage frame is
- * not affected: it keeps showing the current generation's true ratio. */
+ * are cropped to fit from the top (object-fit: cover; object-position:
+ * top) so a portrait image keeps its head instead of losing it to a
+ * centered crop; opening or downloading still uses the original file at
+ * its real aspect ratio. The stage frame is not affected: it keeps
+ * showing the current generation's true ratio. */
 .studio-history > img {
   width: 100%;
   height: 8.5rem;
   object-fit: cover;
+  object-position: top;
 }
 
 .studio-history .studio-video-cover {
@@ -1806,6 +2046,7 @@ a:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top;
 }
 
 .studio-video-cover-icon {

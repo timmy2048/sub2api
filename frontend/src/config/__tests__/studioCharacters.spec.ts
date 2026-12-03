@@ -6,11 +6,16 @@ import {
   clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
+  joinLockedFreeItems,
   loadStudioCharacters,
   parseStudioCharacter,
+  partitionLockedFreeItems,
   pruneExpiredCharacterRefs,
   saveStudioCharacters,
   splitLines,
+  splitLockedFreeItems,
+  studioCharacterFreeOptions,
+  studioCharacterLockedOptions,
   STUDIO_CHARACTERS_KEY,
   type StudioCharacterProfile,
 } from '../studioCharacters'
@@ -269,5 +274,52 @@ describe('splitLines', () => {
   it('splits one-per-line input, trims, drops empties, caps the count', () => {
     expect(splitLines('平静\n\n 好奇 \n微笑\n', 6)).toEqual(['平静', '好奇', '微笑'])
     expect(splitLines('a\nb\nc\nd', 2)).toEqual(['a', 'b'])
+  })
+})
+
+describe('LOCKED / FREE chip items', () => {
+  it('splits on 、 only, trims, drops empties and duplicates', () => {
+    expect(splitLockedFreeItems('脸型、 左眉疤痕 、、发型、脸型')).toEqual(['脸型', '左眉疤痕', '发型'])
+    expect(splitLockedFreeItems('')).toEqual([])
+    expect(splitLockedFreeItems('表情、姿势')).toEqual(['表情', '姿势'])
+  })
+
+  it('keeps other punctuation inside one item so legacy text survives', () => {
+    // A legacy item written with commas must not be torn apart.
+    expect(splitLockedFreeItems('左眉疤痕，长3cm、发型')).toEqual(['左眉疤痕，长3cm', '发型'])
+    expect(joinLockedFreeItems(splitLockedFreeItems('左眉疤痕，长3cm、发型'))).toBe('左眉疤痕，长3cm、发型')
+  })
+
+  it('joins items with 、', () => {
+    expect(joinLockedFreeItems(['脸型', '发型'])).toBe('脸型、发型')
+    expect(joinLockedFreeItems([])).toBe('')
+  })
+
+  it('partitions a stored string into known chips and custom items', () => {
+    expect(partitionLockedFreeItems('脸型、左眉疤痕、发型、服装', studioCharacterLockedOptions)).toEqual({
+      selected: ['脸型', '发型'],
+      custom: ['左眉疤痕', '服装'],
+    })
+    expect(partitionLockedFreeItems('表情、姿势', studioCharacterFreeOptions)).toEqual({
+      selected: ['表情', '姿势'],
+      custom: [],
+    })
+    expect(partitionLockedFreeItems('', studioCharacterLockedOptions)).toEqual({ selected: [], custom: [] })
+  })
+
+  it('round-trips a legacy free-text value without losing anything', () => {
+    const legacy = '脸型、眼睛颜色、左眉疤痕、发型、服装'
+    expect(joinLockedFreeItems(splitLockedFreeItems(legacy))).toBe(legacy)
+    const { selected, custom } = partitionLockedFreeItems(legacy, studioCharacterLockedOptions)
+    expect([...selected, ...custom].sort()).toEqual(splitLockedFreeItems(legacy).sort())
+  })
+
+  it('chip option terms are unique within each list', () => {
+    for (const options of [studioCharacterLockedOptions, studioCharacterFreeOptions]) {
+      const terms = options.map((option) => option.term)
+      expect(new Set(terms).size).toBe(terms.length)
+      const ids = options.map((option) => option.id)
+      expect(new Set(ids).size).toBe(ids.length)
+    }
   })
 })

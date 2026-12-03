@@ -336,3 +336,76 @@ export function splitLines(text: string, max: number): string[] {
     .filter((line) => line.length > 0)
     .slice(0, max)
 }
+
+/* LOCKED / FREE chip options. The stored value is the plain Chinese
+ * term; the profile string joins items with 、 (the old placeholder's
+ * convention). The editor shows the options as toggleable chips plus
+ * a custom input, and composes the same string — no backend change,
+ * no migration. The displayed chip label is translated via
+ * studio.characters.lockedOptions.<id> / freeOptions.<id>; the term
+ * itself is what gets stored. */
+export interface StudioCharacterLockedFreeOption {
+  id: string
+  term: string
+}
+
+export const studioCharacterLockedOptions: StudioCharacterLockedFreeOption[] = [
+  { id: 'faceShape', term: '脸型' },
+  { id: 'eyeShape', term: '眼睛形状' },
+  { id: 'eyeColor', term: '眼睛颜色' },
+  { id: 'nose', term: '鼻子' },
+  { id: 'mouth', term: '嘴' },
+  { id: 'marks', term: '特征标记' },
+  { id: 'hairstyle', term: '发型' },
+  { id: 'hairColor', term: '发色' },
+  { id: 'skin', term: '肤色' },
+  { id: 'build', term: '体型' },
+  { id: 'ageRange', term: '年龄区间' },
+]
+
+export const studioCharacterFreeOptions: StudioCharacterLockedFreeOption[] = [
+  { id: 'expression', term: '表情' },
+  { id: 'clothing', term: '服装' },
+  { id: 'pose', term: '姿势' },
+  { id: 'headAngle', term: '头角度' },
+  { id: 'background', term: '背景' },
+  { id: 'lighting', term: '光线' },
+  { id: 'camera', term: '镜头' },
+  { id: 'action', term: '动作' },
+]
+
+/* Split a LOCKED / FREE string into items. Only 、 separates: any
+ * other punctuation stays inside one item, so legacy free text
+ * round-trips untouched. Duplicates collapse, order is kept. */
+export function splitLockedFreeItems(value: string): string[] {
+  const seen = new Set<string>()
+  const items: string[] = []
+  for (const part of value.split('、')) {
+    const item = part.trim()
+    if (item && !seen.has(item)) {
+      seen.add(item)
+      items.push(item)
+    }
+  }
+  return items
+}
+
+export function joinLockedFreeItems(items: string[]): string {
+  return items.join('、')
+}
+
+/* Partition a stored string into the known chips it contains and the
+ * custom items left over. Custom items keep their original order. */
+export function partitionLockedFreeItems(
+  value: string,
+  options: StudioCharacterLockedFreeOption[],
+): { selected: string[]; custom: string[] } {
+  const terms = new Set(options.map((option) => option.term))
+  const selected: string[] = []
+  const custom: string[] = []
+  for (const item of splitLockedFreeItems(value)) {
+    if (terms.has(item)) selected.push(item)
+    else custom.push(item)
+  }
+  return { selected, custom }
+}
