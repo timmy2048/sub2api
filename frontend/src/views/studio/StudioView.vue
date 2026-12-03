@@ -38,6 +38,16 @@
             :placeholder="promptPlaceholder"
           />
 
+          <div v-if="lintResult.issues.length > 0" class="studio-lint" data-testid="studio-lint">
+            <p class="studio-lint-title">{{ t('studio.lint.title') }}</p>
+            <p v-for="issue in lintResult.issues" :key="`${issue.rule}-${issue.term}`" :class="`studio-lint-${issue.severity}`">
+              <span>{{ lintIssueText(issue) }}</span>
+              <span class="studio-lint-suggestion">{{ lintIssueSuggestion(issue) }}</span>
+            </p>
+            <p v-if="lintResult.blocked" class="studio-lint-blocked">{{ t('studio.lint.blocked') }}</p>
+          </div>
+          <p v-else-if="draft.prompt.trim()" class="studio-lint-pass" data-testid="studio-lint-pass">{{ t('studio.lint.pass') }}</p>
+
           <p class="studio-field">{{ t('studio.chipsLabel') }}</p>
           <div class="studio-chips">
             <button
@@ -140,7 +150,7 @@
             />
           </template>
 
-          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy" @click="generate">
+          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy || lintResult.blocked" @click="generate">
             {{ generateLabel }}
           </button>
           <p class="studio-note">{{ authenticated ? t('studio.refundNote') : t('studio.signInGenerate') }}</p>
@@ -184,9 +194,10 @@
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
             <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
+            <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="tab = 'characters'">{{ t('studio.tabs.characters') }}</button>
           </div>
 
-          <div v-if="tab !== 'mine'" class="studio-filters">
+          <div v-if="tab === 'templates'" class="studio-filters">
             <button type="button" :class="{ 'is-selected': category === 'all' }" @click="category = 'all'">{{ t('studio.categories.all') }}</button>
             <button type="button" :class="{ 'is-selected': category === 'ecommerce' }" @click="category = 'ecommerce'">{{ t('studio.categories.ecommerce') }}</button>
             <button type="button" :class="{ 'is-selected': category === 'cinematic' }" @click="category = 'cinematic'">{{ t('studio.categories.cinematic') }}</button>
@@ -195,7 +206,7 @@
             <button type="button" :class="{ 'is-selected': category === 'nature' }" @click="category = 'nature'">{{ t('studio.categories.nature') }}</button>
           </div>
 
-          <div v-if="tab !== 'mine'" class="studio-grid studio-templates">
+          <div v-if="tab === 'templates'" class="studio-grid studio-templates">
             <button
               v-for="item in visibleTemplates"
               :key="item.id"
@@ -213,7 +224,7 @@
             </button>
           </div>
 
-          <div v-else class="studio-grid">
+          <div v-else-if="tab === 'mine'" class="studio-grid">
             <p v-if="visibleCreations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
             <article v-for="item in visibleCreations" :key="item.id" class="studio-card studio-history" :class="{ 'is-expired': item.expired || isPast(item) }">
               <img v-if="item.kind === 'image' && item.media_url && !item.expired" :src="item.media_url" alt="" />
@@ -236,6 +247,114 @@
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
             </article>
+          </div>
+
+          <div v-else class="studio-characters">
+            <p class="studio-note studio-characters-honesty" data-testid="studio-characters-honesty">{{ t('studio.characters.honesty') }}</p>
+            <p v-if="characters.length === 0 && !editingCharacter" class="studio-stage-copy">{{ t('studio.characters.empty') }}</p>
+            <div v-for="profile in characters" :key="profile.id" class="studio-card studio-character-card">
+              <span class="studio-card-copy">
+                <strong>{{ profile.name }}</strong>
+                <em>{{ characterSummary(profile) }}</em>
+                <small v-if="profile.corrections.length > 0">{{ t('studio.characters.correctionsCount', { count: profile.corrections.length }) }}</small>
+                <small v-if="draft.selectedCharacterId === profile.id">{{ t('studio.characters.inUse') }}</small>
+              </span>
+              <span class="studio-history-actions">
+                <button type="button" @click="useCharacter(profile)">{{ t('studio.characters.use') }}</button>
+                <button type="button" @click="editCharacter(profile)">{{ t('studio.characters.edit') }}</button>
+                <button type="button" @click="deleteCharacter(profile)">{{ t('studio.characters.delete') }}</button>
+              </span>
+            </div>
+            <button v-if="!editingCharacter" type="button" class="studio-character-new" data-testid="studio-character-new" @click="newCharacter">{{ t('studio.characters.new') }}</button>
+
+            <div v-if="editingCharacter" class="studio-character-editor">
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-name">{{ t('studio.characters.fields.name') }}</label>
+                <input id="studio-character-name" data-testid="studio-character-name" v-model="editingCharacter.name" type="text" :placeholder="t('studio.characters.placeholders.name')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-age">{{ t('studio.characters.fields.ageRange') }}</label>
+                <input id="studio-character-age" v-model="editingCharacter.ageRange" type="text" :placeholder="t('studio.characters.placeholders.ageRange')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-build">{{ t('studio.characters.fields.build') }}</label>
+                <textarea id="studio-character-build" v-model="editingCharacter.build" rows="2" :placeholder="t('studio.characters.placeholders.build')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-face">{{ t('studio.characters.fields.face') }}</label>
+                <textarea id="studio-character-face" v-model="editingCharacter.face" rows="2" :placeholder="t('studio.characters.placeholders.face')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-hair">{{ t('studio.characters.fields.hair') }}</label>
+                <textarea id="studio-character-hair" v-model="editingCharacter.hair" rows="2" :placeholder="t('studio.characters.placeholders.hair')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-marks">{{ t('studio.characters.fields.marks') }}</label>
+                <textarea id="studio-character-marks" v-model="editingCharacter.marks" rows="2" :placeholder="t('studio.characters.placeholders.marks')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-skin">{{ t('studio.characters.fields.skin') }}</label>
+                <textarea id="studio-character-skin" v-model="editingCharacter.skin" rows="2" :placeholder="t('studio.characters.placeholders.skin')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-wardrobe">{{ t('studio.characters.fields.wardrobe') }}</label>
+                <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-locked">{{ t('studio.characters.fields.locked') }}</label>
+                <textarea id="studio-character-locked" v-model="editingCharacter.locked" rows="2" :placeholder="t('studio.characters.placeholders.locked')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-free">{{ t('studio.characters.fields.free') }}</label>
+                <textarea id="studio-character-free" v-model="editingCharacter.free" rows="2" :placeholder="t('studio.characters.placeholders.free')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-expressions">{{ t('studio.characters.fields.expressions') }}</label>
+                <textarea id="studio-character-expressions" v-model="editingExpressionsText" rows="3" :placeholder="t('studio.characters.placeholders.expressions')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-clothing">{{ t('studio.characters.fields.clothing') }}</label>
+                <textarea id="studio-character-clothing" v-model="editingClothingText" rows="3" :placeholder="t('studio.characters.placeholders.clothing')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-canon">{{ t('studio.characters.fields.canon') }}</label>
+                <select id="studio-character-canon" v-model="editingCharacter.canonCreationId" @change="onCanonChange">
+                  <option value="">{{ t('studio.characters.canonNone') }}</option>
+                  <option v-for="image in imageCreations" :key="image.id" :value="image.id">{{ image.id }}</option>
+                </select>
+              </div>
+
+              <p class="studio-field">{{ t('studio.characters.views.title') }}</p>
+              <p class="studio-note">{{ t('studio.characters.views.note') }}</p>
+              <div v-for="view in studioCharacterViewIds" :key="view" class="studio-character-view">
+                <p class="studio-camera-group-label">{{ characterViewLabel(view) }}</p>
+                <textarea :value="buildThreeViewPrompt(editingCharacter, view)" rows="3" readonly />
+                <span class="studio-history-actions">
+                  <button type="button" @click="fillViewPrompt(editingCharacter, view)">{{ t('studio.characters.views.fillPrompt') }}</button>
+                </span>
+                <label class="studio-field" :for="`studio-character-view-${view}`">{{ t('studio.characters.views.attach') }}</label>
+                <select :id="`studio-character-view-${view}`" v-model="editingCharacter.views[view].imageUrl">
+                  <option value="">{{ t('studio.characters.canonNone') }}</option>
+                  <option v-for="image in imageCreations" :key="image.id" :value="image.media_url || ''">{{ image.id }}</option>
+                </select>
+              </div>
+
+              <p class="studio-field">{{ t('studio.characters.corrections.title') }}</p>
+              <p v-if="editingCharacter.corrections.length === 0" class="studio-note">{{ t('studio.characters.corrections.empty') }}</p>
+              <ul v-else class="studio-character-corrections">
+                <li v-for="(correction, index) in editingCharacter.corrections" :key="index">{{ correction.text }}</li>
+              </ul>
+              <div class="studio-character-correction-add">
+                <input v-model="newCorrectionText" type="text" data-testid="studio-correction-input" :placeholder="t('studio.characters.corrections.placeholder')" />
+                <button type="button" data-testid="studio-correction-add" @click="addCorrection">{{ t('studio.characters.corrections.add') }}</button>
+              </div>
+
+              <div class="studio-builder-actions">
+                <button type="button" class="studio-builder-fill" data-testid="studio-character-save" :disabled="!editingCharacter.name.trim()" @click="saveCharacter">{{ t('studio.characters.save') }}</button>
+                <button type="button" class="studio-builder-clear" @click="cancelCharacterEdit">{{ t('studio.characters.cancel') }}</button>
+                <button type="button" class="studio-builder-clear" @click="fillCharacterPrompt(editingCharacter)">{{ t('studio.characters.fillPrompt') }}</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -261,6 +380,20 @@ import {
 import { loadStudioTemplates, studioTemplateFieldKeys, studioTemplateText, type StudioCategory, type StudioTemplate, type StudioTemplateSource } from '@/config/studioTemplates'
 import { studioCameraVocabulary, type StudioCameraVocabItem } from '@/config/studioCameraVocabulary'
 import { assembleVideoPrompt, emptyBuilderFields, hasBuilderContent, hasSegment, toggleSegment } from '@/config/studioPromptBuilder'
+import {
+  buildCharacterDescription,
+  buildThreeViewPrompt,
+  emptyStudioCharacter,
+  loadStudioCharacters,
+  saveStudioCharacters,
+  splitLines,
+  studioCharacterViewIds,
+  STUDIO_CHARACTER_MAX_CLOTHING,
+  STUDIO_CHARACTER_MAX_EXPRESSIONS,
+  type StudioCharacterProfile,
+  type StudioCharacterViewId,
+} from '@/config/studioCharacters'
+import { lintPrompt, type StudioLintIssue } from '@/config/studioPromptLint'
 import { loadStudioDraft, saveStudioDraft, type StudioDraft } from '@/composables/useStudioDraft'
 import { useAuthStore } from '@/stores/auth'
 
@@ -279,9 +412,14 @@ const config = ref<StudioConfig>({
   retention_hours: 12,
   max_video_duration: 10,
 })
-const tab = ref<'templates' | 'mine'>('templates')
+const tab = ref<'templates' | 'mine' | 'characters'>('templates')
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
+const characters = ref<StudioCharacterProfile[]>(loadStudioCharacters())
+const editingCharacter = ref<StudioCharacterProfile | null>(null)
+const editingExpressionsText = ref('')
+const editingClothingText = ref('')
+const newCorrectionText = ref('')
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
 const submitting = ref(false)
@@ -354,8 +492,18 @@ const activePrice = computed(() => draft.mode === 'video' ? config.value.video_p
 const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
   : t('studio.generateImage', { price: formatUSD(activePrice.value) }))
+/* Prompt lint (Layer 2): runs on the prompt box text in both modes.
+ * Only HIGH severity blocks generation; medium/low only warn. */
+const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode))
+/* Completed images the user can attach as a canon close-up or a view
+ * reference. Media links expire after 12h, so a stored URL can go stale;
+ * the slot keeps working as a prompt even then. */
+const imageCreations = computed(() => creations.value.filter(
+  (item) => item.kind === 'image' && item.status === 'completed' && !!item.media_url,
+))
 
 watch(draft, (value) => saveStudioDraft(value), { deep: true })
+watch(characters, (value) => saveStudioCharacters(value), { deep: true })
 watch(() => draft.mode, (mode) => {
   if (!ratios.value.includes(draft.aspectRatio)) {
     draft.aspectRatio = mode === 'video' ? '16:9' : '1:1'
@@ -476,6 +624,157 @@ function fillPromptFromBuilder() {
 
 function clearBuilder() {
   draft.builder = emptyBuilderFields()
+}
+
+/* Lint issue text: static t() keys per rule family (like
+ * builderFieldLabel) so the locale-completeness test verifies them. */
+function lintIssueText(issue: StudioLintIssue): string {
+  switch (issue.rule) {
+    case 'highRisk': return t('studio.lint.rules.highRisk', { term: issue.term })
+    case 'moderation': return t('studio.lint.rules.moderation', { term: issue.term, className: lintClassLabel(issue.detail) })
+    case 'trap': return t('studio.lint.rules.trap', { term: issue.term })
+    case 'cameraBanned': return t('studio.lint.rules.cameraBanned', { term: issue.term })
+    case 'craft': return t('studio.lint.rules.craft', { term: issue.term, rule: issue.detail })
+    case 'structure': return t('studio.lint.rules.structure', { missing: lintMissingLabel(issue.detail) })
+  }
+}
+
+function lintIssueSuggestion(issue: StudioLintIssue): string {
+  switch (issue.rule) {
+    case 'highRisk': return t('studio.lint.suggestions.highRisk')
+    case 'moderation': return t('studio.lint.suggestions.moderation')
+    case 'trap': return t('studio.lint.suggestions.trap')
+    case 'cameraBanned': return t('studio.lint.suggestions.cameraBanned')
+    case 'craft': return lintCraftSuggestion(issue.detail)
+    case 'structure': return t('studio.lint.suggestions.structure')
+  }
+}
+
+function lintCraftSuggestion(ruleId: string): string {
+  switch (ruleId) {
+    case 'R2': return t('studio.lint.suggestions.craftR2')
+    case 'R3': return t('studio.lint.suggestions.craftR3')
+    case 'R6': return t('studio.lint.suggestions.craftR6')
+    case 'R11': return t('studio.lint.suggestions.craftR11')
+    default: return t('studio.lint.suggestions.craft')
+  }
+}
+
+function lintClassLabel(classId: string): string {
+  switch (classId) {
+    case 'weapon': return t('studio.lint.classes.weapon')
+    case 'injury': return t('studio.lint.classes.injury')
+    case 'crime': return t('studio.lint.classes.crime')
+    case 'minor': return t('studio.lint.classes.minor')
+    case 'institution': return t('studio.lint.classes.institution')
+    case 'substance': return t('studio.lint.classes.substance')
+    case 'horror': return t('studio.lint.classes.horror')
+    case 'identity_and_symbols': return t('studio.lint.classes.identityAndSymbols')
+    default: return classId
+  }
+}
+
+function lintMissingLabel(detail: string): string {
+  return detail === 'lighting' ? t('studio.lint.missing.lighting') : t('studio.lint.missing.camera')
+}
+
+/* Character profiles (Layer 2): stored in localStorage, no backend.
+ * Using a profile injects its identity block VERBATIM into the video
+ * builder's characters field and attaches the canon close-up as the
+ * first-frame reference when one is set. */
+function characterSummary(profile: StudioCharacterProfile): string {
+  const parts = [profile.ageRange, profile.build, profile.face].map((part) => part.trim()).filter(Boolean)
+  return parts.join(' · ')
+}
+
+function characterViewLabel(view: StudioCharacterViewId): string {
+  switch (view) {
+    case 'front': return t('studio.characters.views.front')
+    case 'threeQuarter': return t('studio.characters.views.threeQuarter')
+    case 'rear': return t('studio.characters.views.rear')
+  }
+}
+
+function useCharacter(profile: StudioCharacterProfile) {
+  draft.mode = 'video'
+  draft.builder.characters = buildCharacterDescription(profile)
+  draft.selectedCharacterId = profile.id
+  builderOpen.value = true
+  clearReference()
+  if (profile.canonImageUrl) referenceUrl.value = profile.canonImageUrl
+}
+
+function fillCharacterPrompt(profile: StudioCharacterProfile) {
+  draft.prompt = buildCharacterDescription(profile)
+}
+
+function newCharacter() {
+  editingCharacter.value = emptyStudioCharacter()
+  editingExpressionsText.value = ''
+  editingClothingText.value = ''
+  newCorrectionText.value = ''
+}
+
+function editCharacter(profile: StudioCharacterProfile) {
+  editingCharacter.value = JSON.parse(JSON.stringify(profile)) as StudioCharacterProfile
+  editingExpressionsText.value = profile.expressions.join('\n')
+  editingClothingText.value = profile.clothing.join('\n')
+  newCorrectionText.value = ''
+}
+
+function cancelCharacterEdit() {
+  editingCharacter.value = null
+  editingExpressionsText.value = ''
+  editingClothingText.value = ''
+  newCorrectionText.value = ''
+}
+
+function saveCharacter() {
+  const editing = editingCharacter.value
+  if (!editing || !editing.name.trim()) return
+  editing.name = editing.name.trim()
+  editing.expressions = splitLines(editingExpressionsText.value, STUDIO_CHARACTER_MAX_EXPRESSIONS)
+  editing.clothing = splitLines(editingClothingText.value, STUDIO_CHARACTER_MAX_CLOTHING)
+  editing.updatedAt = new Date().toISOString()
+  const index = characters.value.findIndex((item) => item.id === editing.id)
+  if (index >= 0) characters.value[index] = editing
+  else characters.value.push(editing)
+  editingCharacter.value = null
+  editingExpressionsText.value = ''
+  editingClothingText.value = ''
+  newCorrectionText.value = ''
+}
+
+function deleteCharacter(profile: StudioCharacterProfile) {
+  characters.value = characters.value.filter((item) => item.id !== profile.id)
+  if (draft.selectedCharacterId === profile.id) draft.selectedCharacterId = null
+  if (editingCharacter.value?.id === profile.id) cancelCharacterEdit()
+}
+
+function onCanonChange() {
+  const editing = editingCharacter.value
+  if (!editing) return
+  const found = imageCreations.value.find((item) => item.id === editing.canonCreationId)
+  editing.canonImageUrl = found?.media_url || ''
+}
+
+/* One three-view generation at a time: image mode, the view prompt in
+ * the prompt box, the canon close-up as the reference when one is set. */
+function fillViewPrompt(profile: StudioCharacterProfile, view: StudioCharacterViewId) {
+  draft.mode = 'image'
+  draft.selectedTemplateId = null
+  draft.prompt = buildThreeViewPrompt(profile, view)
+  draft.aspectRatio = '3:4'
+  clearReference()
+  if (profile.canonImageUrl) referenceUrl.value = profile.canonImageUrl
+}
+
+function addCorrection() {
+  const editing = editingCharacter.value
+  const text = newCorrectionText.value.trim()
+  if (!editing || !text) return
+  editing.corrections.push({ text, createdAt: new Date().toISOString() })
+  newCorrectionText.value = ''
 }
 
 function sourceLabel(source: StudioTemplateSource): string {
@@ -1096,6 +1395,142 @@ a:focus-visible {
 
 .studio-builder-field textarea {
   min-height: 4rem;
+}
+
+/* Character profiles (Layer 2): list, editor, three-view slots. */
+.studio-characters {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.studio-characters-honesty {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.8rem;
+  background: rgba(120, 53, 15, 0.08);
+}
+
+.studio-character-card {
+  cursor: default;
+}
+
+.studio-character-new {
+  justify-self: start;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 0.8rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+.studio-character-editor {
+  display: grid;
+  gap: 0.2rem;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  border-radius: 0.9rem;
+  padding: 0.2rem 0.8rem 0.8rem;
+}
+
+.studio-character-editor input[type='text'],
+.studio-character-editor select {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  padding: 0.75rem 0.8rem;
+}
+
+.studio-character-editor select {
+  padding: 0.55rem 0.8rem;
+}
+
+.studio-character-view textarea {
+  min-height: 4rem;
+  font-size: 0.8125rem;
+}
+
+.studio-character-corrections {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.1rem;
+  font-size: 0.8125rem;
+  color: #71717a;
+}
+
+.studio-character-correction-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.studio-character-correction-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.studio-character-correction-add button {
+  flex: 0 0 auto;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 0.8rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+/* Prompt lint (Layer 2): high blocks generation, medium warns, low is a
+ * hint. Only the message text is coloured; the suggestion stays muted. */
+.studio-lint {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.8rem;
+  background: rgba(24, 24, 27, 0.04);
+  font-size: 0.8125rem;
+}
+
+:global(.dark) .studio-lint {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.studio-lint p {
+  margin: 0;
+}
+
+.studio-lint-title {
+  font-weight: 600;
+}
+
+.studio-lint-high {
+  color: #b91c1c;
+}
+
+.studio-lint-medium {
+  color: #92400e;
+}
+
+.studio-lint-low {
+  color: #71717a;
+}
+
+.studio-lint-suggestion {
+  display: block;
+  color: #71717a;
+}
+
+.studio-lint-blocked {
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+.studio-lint-pass {
+  margin: 0.55rem 0 0;
+  color: #15803d;
+  font-size: 0.8125rem;
 }
 
 .studio-camera-group-label {
