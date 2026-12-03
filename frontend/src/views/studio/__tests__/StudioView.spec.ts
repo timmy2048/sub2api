@@ -106,18 +106,19 @@ describe('StudioView template filtering', () => {
     await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
     expect(wrapper.get('[data-testid="studio-mode-video"]').classes()).toContain('is-selected')
     expect(wrapper.get('[data-testid="studio-mode-image"]').classes()).not.toContain('is-selected')
-    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(7)
-    expect(wrapper.text()).toContain('Luxury Perfume Studio Spin')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(11)
+    expect(wrapper.text()).toContain('UGC Ad: First Impressions')
     expect(wrapper.text()).not.toContain('Minimalist Sneaker Hero Shot')
   })
 
   it('resets the category filter when the new mode has no templates in it', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
-    await filterButton(wrapper, 'studio.categories.portrait').trigger('click')
-    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(2)
     await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
-    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(7)
+    await filterButton(wrapper, 'studio.categories.cinematic').trigger('click')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(3)
+    await wrapper.get('[data-testid="studio-mode-image"]').trigger('click')
+    expect(wrapper.findAll('.studio-grid .studio-card')).toHaveLength(5)
     expect(filterButton(wrapper, 'studio.categories.all').classes()).toContain('is-selected')
   })
 
@@ -771,6 +772,157 @@ describe('StudioView image to video', () => {
       duration: 5,
       referenceFile: file,
     }))
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView prompt builder', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+  })
+
+  async function mountInVideoMode() {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    return wrapper
+  }
+
+  function builderToggle(wrapper: ReturnType<typeof mount>) {
+    const found = wrapper.find('.studio-builder-toggle')
+    if (!found.exists()) throw new Error('missing builder toggle')
+    return found
+  }
+
+  function builderField(wrapper: ReturnType<typeof mount>, key: string) {
+    return wrapper.get(`[data-testid="studio-builder-${key}"]`)
+  }
+
+  function fieldValue(wrapper: ReturnType<typeof mount>, key: string): string {
+    return (builderField(wrapper, key).element as HTMLTextAreaElement).value
+  }
+
+  function promptValue(wrapper: ReturnType<typeof mount>) {
+    return (wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value
+  }
+
+  function fillButton(wrapper: ReturnType<typeof mount>) {
+    const found = wrapper.find('.studio-builder-fill')
+    if (!found.exists()) throw new Error('missing fill button')
+    return found
+  }
+
+  it('hides the builder in image mode and shows its toggle in video mode', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.find('.studio-builder-toggle').exists()).toBe(false)
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    expect(wrapper.find('.studio-builder-toggle').exists()).toBe(true)
+    expect(wrapper.find('.studio-builder-body').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('disables fill when every builder field is empty', async () => {
+    const wrapper = await mountInVideoMode()
+    await builderToggle(wrapper).trigger('click')
+    expect(fillButton(wrapper).attributes('disabled')).toBeDefined()
+    await builderField(wrapper, 'scene').setValue('A quiet lake')
+    expect(fillButton(wrapper).attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('fills the prompt from the builder fields in compile order', async () => {
+    const wrapper = await mountInVideoMode()
+    const ratios = wrapper.findAll('.studio-ratios button')
+    await ratios[1].trigger('click') // 9:16
+    await builderToggle(wrapper).trigger('click')
+    await builderField(wrapper, 'scene').setValue('A bamboo forest at dusk')
+    await builderField(wrapper, 'characters').setValue('A swordswoman in grey robes')
+    await builderField(wrapper, 'camera').setValue('slow push-in')
+    await fillButton(wrapper).trigger('click')
+    expect(promptValue(wrapper)).toBe(
+      'Vertical 9:16 video, 5 seconds. A bamboo forest at dusk. A swordswoman in grey robes. Camera: slow push-in.',
+    )
+    wrapper.unmount()
+  })
+
+  it('toggles a camera chip into the camera field and back out', async () => {
+    const wrapper = await mountInVideoMode()
+    await builderToggle(wrapper).trigger('click')
+    const chips = wrapper.findAll('.studio-camera-chips button')
+    expect(chips.length).toBe(37)
+    const pushIn = chips.find((chip) => chip.text() === 'slow push-in')
+    if (!pushIn) throw new Error('missing slow push-in chip')
+    await pushIn.trigger('click')
+    expect(fieldValue(wrapper, 'camera')).toBe('slow push-in')
+    expect(pushIn.classes()).toContain('is-selected')
+    expect(pushIn.attributes('aria-pressed')).toBe('true')
+    await pushIn.trigger('click')
+    expect(fieldValue(wrapper, 'camera')).toBe('')
+    expect(pushIn.classes()).not.toContain('is-selected')
+    wrapper.unmount()
+  })
+
+  it('clicking a video template fills the builder fields and assembles the prompt', async () => {
+    const wrapper = await mountInVideoMode()
+    await wrapper.findAll('.studio-templates .studio-template-tag')[0].trigger('click')
+    expect(promptValue(wrapper)).toContain('Vertical 9:16 video, 10 seconds.')
+    expect(promptValue(wrapper)).toContain('A bright home desk in the morning')
+    await builderToggle(wrapper).trigger('click')
+    expect(fieldValue(wrapper, 'scene')).toContain('bright home desk')
+    expect(fieldValue(wrapper, 'characters')).toContain('late 20s')
+    wrapper.unmount()
+  })
+
+  it('filling from the builder after applying a template leaves the prompt unchanged', async () => {
+    const wrapper = await mountInVideoMode()
+    await wrapper.findAll('.studio-templates .studio-template-tag')[0].trigger('click')
+    const before = promptValue(wrapper)
+    await builderToggle(wrapper).trigger('click')
+    await fillButton(wrapper).trigger('click')
+    expect(promptValue(wrapper)).toBe(before)
+    wrapper.unmount()
+  })
+
+  it('clear empties the builder fields but leaves the prompt alone', async () => {
+    const wrapper = await mountInVideoMode()
+    await builderToggle(wrapper).trigger('click')
+    await builderField(wrapper, 'scene').setValue('A quiet lake')
+    const clear = wrapper.find('.studio-builder-clear')
+    if (!clear.exists()) throw new Error('missing clear button')
+    await clear.trigger('click')
+    expect(fieldValue(wrapper, 'scene')).toBe('')
+    wrapper.unmount()
+  })
+
+  it('persists builder fields in the draft and restores them on the next visit', async () => {
+    const first = mount(StudioView)
+    await flushPromises()
+    await first.get('[data-testid="studio-mode-video"]').trigger('click')
+    await builderToggle(first).trigger('click')
+    await builderField(first, 'scene').setValue('A bamboo forest at dusk')
+    await flushPromises()
+    first.unmount()
+
+    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
+    expect(stored.builder.scene).toBe('A bamboo forest at dusk')
+
+    const second = mount(StudioView)
+    await flushPromises()
+    await second.get('[data-testid="studio-mode-video"]').trigger('click')
+    await builderToggle(second).trigger('click')
+    expect(fieldValue(second, 'scene')).toBe('A bamboo forest at dusk')
+    second.unmount()
+  })
+
+  it('marks video templates with their verification source', async () => {
+    const wrapper = await mountInVideoMode()
+    expect(wrapper.findAll('.studio-templates .studio-template-tag')).toHaveLength(11)
+    const sources = wrapper.findAll('.studio-template-source').map((el) => el.text())
+    expect(sources).toHaveLength(11)
+    expect(sources).toContain('studio.builder.source.museTested')
+    expect(sources).toContain('studio.builder.source.seedanceAdapted')
     wrapper.unmount()
   })
 })

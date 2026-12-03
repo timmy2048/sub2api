@@ -1,16 +1,41 @@
 [
   {
-    "id": "luxury-perfume-spin",
-    "kind": "video",
+    "aspectRatio": "9:16",
     "category": "ecommerce",
-    "enabled": true,
+    "duration": 10,
+    "fields": {
+      "audio": "Room tone, soft packaging rustle, a small click as the case opens, her voice; no music.",
+      "beats": "Shot 1, 0-3s: Medium close-up, she holds the earbud case up to the camera and opens it with one hand, eyebrows raised. Shot 2, 3-7s: Close-up of her hands placing an earbud in her ear, then a medium shot of her tapping it once and nodding as sound starts. Shot 3, 7-10s: Medium close-up, she smiles at the camera and holds the open case beside her face, the earbuds clearly visible.",
+      "camera": "Handheld vertical 9:16, medium close-up with a slight push-in; natural, unpolished creator framing, camera at eye level.",
+      "characters": "A woman in her late 20s, shoulder-length brown hair, plain cream sweater, sitting at a light wood desk, facing the camera.",
+      "constraints": "No on-screen text, no logos other than the product itself, no jump cuts, no beauty filter smoothing, no background music.",
+      "dialogue": "\"Okay, this actually surprised me.\" — upbeat, natural, like talking to a friend. (Dialogue language: user fills in.)",
+      "lighting": "Bright soft daylight from a window on the left, clean and even, no harsh shadows.",
+      "scene": "A bright home desk in the morning: a young creator unboxes and tries a pair of matte black wireless earbuds for the first time."
+    },
+    "id": "ugc-ad-first-impressions",
+    "kind": "video",
     "order": 10,
-    "title": { "en": "Luxury Perfume Studio Spin", "zh": "奢侈香水棚拍旋转", "zh-Hant": "奢華香水棚拍旋轉" },
-    "subtitle": { "en": "Glass, gold light, a slow turntable", "zh": "玻璃、金光、缓慢转台", "zh-Hant": "玻璃、金光、緩慢轉台" },
-    "prompt": "Luxury perfume bottle on a matte limestone plinth, a single ribbon of gold light, slow 360 studio turntable, commercial product lighting, crisp reflections in the glass, shallow depth of field, no text, no logo",
-    "aspectRatio": "16:9",
-    "duration": 8,
-    "tags": ["product", "luxury", "turntable"],
+    "prompt": "Vertical 9:16 video, 10 seconds. A bright home desk in the morning: a young creator unboxes and tries a pair of matte black wireless earbuds for the first time. The creator: a woman in her late 20s, shoulder-length brown hair, plain cream sweater, sitting at a light wood desk, facing the camera. Shot 1, 0-3s: Medium close-up, she holds the earbud case up to the camera and opens it with one hand, eyebrows raised. Shot 2, 3-7s: Close-up of her hands placing an earbud in her ear, then a medium shot of her tapping it once and nodding as sound starts. Shot 3, 7-10s: Medium close-up, she smiles at the camera and holds the open case beside her face, the earbuds clearly visible. Camera: handheld vertical 9:16, medium close-up with a slight push-in; natural, unpolished creator framing, camera at eye level. Lighting: bright soft daylight from a window on the left, clean and even, no harsh shadows. Sound: room tone, soft packaging rustle, a small click as the case opens, her voice; no music. Dialogue: \"Okay, this actually surprised me.\" — upbeat, natural, like talking to a friend. No on-screen text, no logos other than the product itself, no jump cuts, no beauty filter smoothing, no background music.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "A creator-style hook, quick demo, and payoff in 10 seconds",
+      "zh": "创作者风格：开场钩子、快速演示、收尾亮点，10 秒完成",
+      "zh-Hant": "創作者風格：開場鉤子、快速演示、收尾亮點，10 秒完成"
+    },
+    "tags": [
+      "ugc",
+      "ad",
+      "ecommerce",
+      "unboxing",
+      "creator"
+    ],
+    "title": {
+      "en": "UGC Ad: First Impressions",
+      "zh": "UGC 广告：第一印象",
+      "zh-Hant": "UGC 廣告：第一印象"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
@@ -20,12 +45,102 @@
     "category": "ecommerce",
     "enabled": true,
     "order": 20,
-    "title": { "en": "Minimalist Sneaker Hero Shot", "zh": "极简球鞋主图", "zh-Hant": "極簡球鞋主圖" },
-    "subtitle": { "en": "Soft shadow, one shoe, quiet set", "zh": "柔和阴影，一只鞋，安静背景", "zh-Hant": "柔和陰影，一隻鞋，安靜背景" },
+    "title": {
+      "en": "Minimalist Sneaker Hero Shot",
+      "zh": "极简球鞋主图",
+      "zh-Hant": "極簡球鞋主圖"
+    },
+    "subtitle": {
+      "en": "Soft shadow, one shoe, quiet set",
+      "zh": "柔和阴影，一只鞋，安静背景",
+      "zh-Hant": "柔和陰影，一隻鞋，安靜背景"
+    },
     "prompt": "Single premium sneaker centered on a seamless warm-gray cyclorama, soft overhead key and a thin rim light, commercial product lighting, tack-sharp stitching, gentle contact shadow, editorial catalog hero, no text",
     "aspectRatio": "1:1",
     "duration": 0,
-    "tags": ["footwear", "catalog", "hero"],
+    "tags": [
+      "footwear",
+      "catalog",
+      "hero"
+    ],
+    "previewUrl": "",
+    "posterUrl": ""
+  },
+  {
+    "aspectRatio": "16:9",
+    "category": "ecommerce",
+    "duration": 10,
+    "fields": {
+      "audio": "Water pouring, a soft ceramic clink as the mug is set down, faint room tone; no music, no voice.",
+      "beats": "Shot 1, 0-3s: Wide shot of the mug on the pale wood counter, steam starting to rise as water pours in from frame right. Shot 2, 3-7s: Slow push-in to a close-up as a hand lifts the mug by its handle and turns it once, showing the speckled glaze. Shot 3, 7-10s: Macro close-up of the mug set back down, steam curling up, the glaze catching the window light.",
+      "camera": "Locked tripod, slow push-in, ending in a macro close-up; single controlled move, no handheld shake.",
+      "characters": "No people. The product is a matte cream ceramic mug with a speckled glaze and a single small handle; a hand enters frame only to pour and to lift the mug.",
+      "constraints": "Preserve the mug's shape, colour, glaze, and handle exactly; no logo changes, no text, no extra products, no hands lingering in frame, no music.",
+      "dialogue": "",
+      "lighting": "Soft morning window light from the left, warm and clean, gentle highlights on the glaze.",
+      "scene": "A quiet kitchen counter in the morning: a matte cream ceramic mug sits beside a glass kettle as hot water is poured into it and steam rises."
+    },
+    "id": "product-hero-the-pour",
+    "kind": "video",
+    "order": 20,
+    "prompt": "16:9 video, 10 seconds. A quiet kitchen counter in the morning: a matte cream ceramic mug sits beside a glass kettle as hot water is poured into it and steam rises. The product is a matte cream ceramic mug with a speckled glaze and a single small handle; a hand enters frame only to pour and to lift the mug. Shot 1, 0-3s: Wide shot of the mug on the pale wood counter, steam starting to rise as water pours in from frame right. Shot 2, 3-7s: Slow push-in to a close-up as a hand lifts the mug by its handle and turns it once, showing the speckled glaze. Shot 3, 7-10s: Macro close-up of the mug set back down, steam curling up, the glaze catching the window light. Camera: locked tripod, slow push-in, ending in a macro close-up; single controlled move, no handheld shake. Lighting: soft morning window light from the left, warm and clean, gentle highlights on the glaze. Sound: water pouring, a soft ceramic clink as the mug is set down, faint room tone; no music, no voice. Preserve the mug's shape, colour, glaze, and handle exactly; no logo changes, no text, no extra products, no hands lingering in frame, no music.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "One product, one material change, one controlled camera move",
+      "zh": "一个产品、一次材质变化、一次克制的运镜",
+      "zh-Hant": "一個產品、一次材質變化、一次克制的運鏡"
+    },
+    "tags": [
+      "product",
+      "ecommerce",
+      "hero-shot",
+      "food-drink"
+    ],
+    "title": {
+      "en": "Product Hero: The Pour",
+      "zh": "产品主角：倒一杯",
+      "zh-Hant": "產品主角：倒一杯"
+    },
+    "enabled": true,
+    "previewUrl": "",
+    "posterUrl": ""
+  },
+  {
+    "aspectRatio": "16:9",
+    "category": "short_video",
+    "duration": 10,
+    "fields": {
+      "audio": "Rain on the glass door, her boots on the carpet, the murmur of the phone line, his voice dropping; no music, no subtitles.",
+      "beats": "Shot 1, 0-3s: Wide shot from the back of the shop toward the glass front door: the woman pushes the door open, steps inside dripping, and stops on the mat; from just off frame right the manager's voice says, \"We're by appointment only, ma'am.\" She turns her head toward the voice, calm, almost amused, and says nothing. Shot 2, 3-7s: Medium shot from the counter side: she walks across the carpet to the white display chaise, sits down facing the counter, crosses one muddy boot over the other, and looks slowly along the shelves while the two assistants exchange a glance. Shot 3, 7-10s: Close shot of the manager from the chaise side, a phone at his ear, listening; embarrassed, his polite smile fades and he swallows, then he says quietly, \"Yes, sir. The new owner is... standing in the shop now.\" His eyes go past the camera to her and stay there.",
+      "camera": "Wide master from the back of the shop, then medium from the counter side, then close on the manager from the chaise side; static frames, cuts on the turn.",
+      "characters": "The woman: thirties, dark hair tied back, white overalls stained with paint, tan work boots. The manager: fifties, grey suit, steel-rimmed glasses. Two assistants in black behind the counter.",
+      "constraints": "No music, no subtitles, no reveal card, no narration; the woman never speaks; the manager is the only speaking face on screen.",
+      "dialogue": "\"We're by appointment only, ma'am.\" — manager, polite and thin, from off frame. \"Yes, sir. The new owner is... standing in the shop now.\" — manager, quiet, embarrassed. The woman never speaks. (Dialogue language: user fills in.)",
+      "lighting": "Soft grey daylight from the front window, warm spotlights on the shelves, same light in every shot.",
+      "scene": "A hushed luxury boutique on a rainy afternoon: cream carpet, glass shelves of shoes along the left wall, the counter on the right."
+    },
+    "id": "short-drama-by-appointment-only",
+    "kind": "video",
+    "order": 30,
+    "prompt": "16:9 video, 10 seconds. A hushed luxury boutique on a rainy afternoon: cream carpet, glass shelves of shoes along the left wall, the counter on the right. The woman: thirties, dark hair tied back, white overalls stained with paint, tan work boots. The manager: fifties, grey suit, steel-rimmed glasses. Two assistants in black behind the counter. Shot 1, 0-3s: Wide shot from the back of the shop toward the glass front door: the woman pushes the door open, steps inside dripping, and stops on the mat; from just off frame right the manager's voice says, \"We're by appointment only, ma'am.\" She turns her head toward the voice, calm, almost amused, and says nothing. Shot 2, 3-7s: Medium shot from the counter side: she walks across the carpet to the white display chaise, sits down facing the counter, crosses one muddy boot over the other, and looks slowly along the shelves while the two assistants exchange a glance. Shot 3, 7-10s: Close shot of the manager from the chaise side, a phone at his ear, listening; embarrassed, his polite smile fades and he swallows, then he says quietly, \"Yes, sir. The new owner is... standing in the shop now.\" His eyes go past the camera to her and stay there. Camera: wide master from the back of the shop, then medium from the counter side, then close on the manager from the chaise side; static frames, cuts on the turn. Lighting: soft grey daylight from the front window, warm spotlights on the shelves, same light in every shot. Sound: rain on the glass door, her boots on the carpet, the murmur of the phone line, his voice dropping; no music, no subtitles. No music, no subtitles, no reveal card, no narration; the woman never speaks; the manager is the only speaking face on screen.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "A short-drama reversal: the woman turned away at the door owns the shop",
+      "zh": "短剧反转：被拦在门外的女人，才是这家店的主人",
+      "zh-Hant": "短劇反轉：被攔在門外的女人，才是這家店的主人"
+    },
+    "tags": [
+      "short-drama",
+      "reversal",
+      "cinematic",
+      "dialogue"
+    ],
+    "title": {
+      "en": "By Appointment Only",
+      "zh": "只接待预约客",
+      "zh-Hant": "只接待預約客"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
@@ -35,87 +150,219 @@
     "category": "ecommerce",
     "enabled": true,
     "order": 30,
-    "title": { "en": "Skincare Serum Drop Macro", "zh": "精华液滴微距", "zh-Hant": "精華液滴微距" },
-    "subtitle": { "en": "A suspended drop, glass and water", "zh": "悬停液滴、玻璃与水", "zh-Hant": "懸停液滴、玻璃與水" },
+    "title": {
+      "en": "Skincare Serum Drop Macro",
+      "zh": "精华液滴微距",
+      "zh-Hant": "精華液滴微距"
+    },
+    "subtitle": {
+      "en": "A suspended drop, glass and water",
+      "zh": "悬停液滴、玻璃与水",
+      "zh-Hant": "懸停液滴、玻璃與水"
+    },
     "prompt": "Macro of a clear glass dropper releasing one serum bead above a pale water surface, studio macro, cool daylight, microscopic highlights, commercial product lighting, clean clinical beauty, no label text",
     "aspectRatio": "4:3",
     "duration": 0,
-    "tags": ["beauty", "macro", "liquid"],
+    "tags": [
+      "beauty",
+      "macro",
+      "liquid"
+    ],
     "previewUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "artisan-coffee-commercial",
+    "aspectRatio": "9:16",
+    "category": "portrait",
+    "duration": 10,
+    "fields": {
+      "audio": "Quiet room tone, her voice clear and close; no music.",
+      "beats": "Shot 1, 0-3s: Locked medium close-up, she looks into the camera and greets the viewer with a small smile. Shot 2, 3-7s: Same framing, she delivers the main point with one small hand gesture, head steady, eyes on the lens. Shot 3, 7-10s: Same framing, she lands the closing line, nods once, and holds a warm smile.",
+      "camera": "Locked medium close-up, straight-on to camera, eye level; not a selfie, no phone or camera visible in frame; minimal head motion.",
+      "characters": "Xiaoxiao: a woman in her early 20s, shoulder-length black hair, soft grey sweater, sitting on a sofa and looking straight into the lens.",
+      "constraints": "No face-lock or likeness claims: this is a generated presenter, not a real person. No subtitles, no jump cuts, no heavy skin smoothing, no camera or phone in frame.",
+      "dialogue": "\"Hi, I'm Xiaoxiao — here's the one thing I wish someone had told me.\" — warm, clear, conversational, with lip-sync to the line. (Dialogue language: user fills in; replace the example line with your own script.)",
+      "lighting": "Warm lamplight from behind and to one side, soft on the face, cosy night interior.",
+      "scene": "A cosy bedroom at night: a young woman sits on a sofa facing the camera, a warm lamp glowing behind her."
+    },
+    "id": "talking-head-xiaoxiao",
     "kind": "video",
-    "category": "ecommerce",
-    "enabled": true,
     "order": 40,
-    "title": { "en": "Artisan Coffee Commercial", "zh": "精品咖啡广告", "zh-Hant": "精品咖啡廣告" },
-    "subtitle": { "en": "Steam, ceramic, morning pour", "zh": "热气、陶瓷、晨间手冲", "zh-Hant": "熱氣、陶瓷、晨間手沖" },
-    "prompt": "Artisan pour-over coffee in a handmade ceramic cup, steam catching a side window, slow push-in, warm commercial product lighting, linen table, shallow depth of field, quiet breakfast commercial, no text",
-    "aspectRatio": "16:9",
-    "duration": 6,
-    "tags": ["beverage", "steam", "morning"],
+    "prompt": "Vertical 9:16 video, 10 seconds. A cosy bedroom at night: a young woman sits on a sofa facing the camera, a warm lamp glowing behind her. Xiaoxiao: a woman in her early 20s, shoulder-length black hair, soft grey sweater, sitting on a sofa and looking straight into the lens. Shot 1, 0-3s: Locked medium close-up, she looks into the camera and greets the viewer with a small smile. Shot 2, 3-7s: Same framing, she delivers the main point with one small hand gesture, head steady, eyes on the lens. Shot 3, 7-10s: Same framing, she lands the closing line, nods once, and holds a warm smile. Camera: locked medium close-up, straight-on to camera, eye level; not a selfie, no phone or camera visible in frame; minimal head motion. Lighting: warm lamplight from behind and to one side, soft on the face, cosy night interior. Sound: quiet room tone, her voice clear and close; no music. Dialogue: \"Hi, I'm Xiaoxiao — here's the one thing I wish someone had told me.\" — warm, clear, conversational, with lip-sync to the line. No face-lock or likeness claims: this is a generated presenter, not a real person. No subtitles, no jump cuts, no heavy skin smoothing, no camera or phone in frame.",
+    "source": "muse-tested",
+    "subtitle": {
+      "en": "A pure-text talking head: one presenter, straight to camera, no face-lock tricks",
+      "zh": "纯文本口播：一位主播直视镜头，不靠锁脸指令",
+      "zh-Hant": "純文本口播：一位主播直視鏡頭，不靠鎖臉指令"
+    },
+    "tags": [
+      "talking-head",
+      "presenter",
+      "portrait",
+      "explainer"
+    ],
+    "title": {
+      "en": "Talking Head: Xiaoxiao's Take",
+      "zh": "口播：晓晓说",
+      "zh-Hant": "口播：曉曉說"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "cinematic-night-drive",
+    "aspectRatio": "9:16",
+    "category": "short_video",
+    "duration": 10,
+    "fields": {
+      "audio": "Soft footsteps, the door latch, her voice close and quiet; no music.",
+      "beats": "Shot 1, 0-3s: First-person view: the front door pushes open, warm hallway light spills out, and she turns toward the camera from the kitchen doorway. Shot 2, 3-7s: First-person view, slow step forward: she walks toward the camera, reaches out one hand, and takes the camera-holder's hand. Shot 3, 7-10s: First-person view, close: she leans in, smiles, and whispers the line, her face filling the frame.",
+      "camera": "Strict first-person throughout: the camera is the boyfriend's eyes. Handheld phone feel, gentle natural sway, eye level.",
+      "characters": "The girlfriend: a woman in her late 20s, long dark hair, oversized cream knit sweater, standing in the warm hallway light and turning toward the camera.",
+      "constraints": "STRICT FIRST-PERSON, AS ITS OWN RULE: the camera is the boyfriend's eyes; he never appears on screen. Only a hand or forearm may occasionally appear at the edge of the frame. No shoulders, no reflection, no shadow of the camera-holder, no third-person cutaway.",
+      "dialogue": "\"You're finally home.\" — soft, teasing, close to the camera. (Dialogue language: user fills in.)",
+      "lighting": "Warm hallway lamplight, soft and golden against the cool night blue at the door.",
+      "scene": "A warm apartment entryway at night: the front door opens onto a softly lit hall, and the girlfriend turns from the kitchen doorway."
+    },
+    "id": "pov-coming-home",
     "kind": "video",
-    "category": "cinematic",
-    "enabled": true,
     "order": 50,
-    "title": { "en": "Night Drive, City Edge", "zh": "城市边缘夜驶", "zh-Hant": "城市邊緣夜駛" },
-    "subtitle": { "en": "Wet asphalt and a long lens", "zh": "湿沥青与长焦", "zh-Hant": "濕瀝青與長焦" },
-    "prompt": "Cinematic night drive along a quiet elevated road, wet asphalt reflections, distant city bokeh, slow push-in from the passenger seat, cinematic lighting, anamorphic flare kept subtle, no readable signs",
-    "aspectRatio": "16:9",
-    "duration": 8,
-    "tags": ["night", "car", "bokeh"],
+    "prompt": "Vertical 9:16 video, 10 seconds. Strict first-person: the camera is the boyfriend's eyes, and he never appears on screen. A warm apartment entryway at night: the front door opens onto a softly lit hall, and the girlfriend turns from the kitchen doorway. The girlfriend: a woman in her late 20s, long dark hair, oversized cream knit sweater, standing in the warm hallway light and turning toward the camera. Shot 1, 0-3s: First-person view: the front door pushes open, warm hallway light spills out, and she turns toward the camera from the kitchen doorway. Shot 2, 3-7s: First-person view, slow step forward: she walks toward the camera, reaches out one hand, and takes the camera-holder's hand. Shot 3, 7-10s: First-person view, close: she leans in, smiles, and whispers, \"You're finally home.\" — soft, teasing, close to the camera. Camera: strict first-person throughout, handheld phone feel, gentle natural sway, eye level. Lighting: warm hallway lamplight, soft and golden against the cool night blue at the door. Sound: soft footsteps, the door latch, her voice close and quiet; no music. STRICT FIRST-PERSON, AS ITS OWN RULE: the camera is the boyfriend's eyes; he never appears on screen. Only a hand or forearm may occasionally appear at the edge of the frame. No shoulders, no reflection, no shadow of the camera-holder, no third-person cutaway.",
+    "source": "muse-tested",
+    "subtitle": {
+      "en": "Strict first-person: the camera is the boyfriend's eyes, and he never appears",
+      "zh": "严格第一人称：镜头就是男友的眼睛，他本人绝不入镜",
+      "zh-Hant": "嚴格第一人稱：鏡頭就是男友的眼睛，他本人絕不入鏡"
+    },
+    "tags": [
+      "pov",
+      "lifestyle",
+      "first-person",
+      "romance"
+    ],
+    "title": {
+      "en": "POV: Coming Home",
+      "zh": "第一人称：回家",
+      "zh-Hant": "第一人稱：回家"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "cinematic-rain-window",
-    "kind": "video",
+    "aspectRatio": "9:16",
     "category": "cinematic",
-    "enabled": true,
+    "duration": 10,
+    "fields": {
+      "audio": "Birdsong, soft footsteps on stone, distant voices, faint water lapping; no music, no dialogue.",
+      "beats": "Shot 1, 0-3s: Wide shot of the misty bridge over the lake, Mason small in frame walking toward the camera through the fog. Shot 2, 3-7s: Medium shot, slow push-in at 35mm as he walks along the bridge railing, looking out over the water. Shot 3, 7-10s: Close shot, he stops, turns toward the lake, and looks out; the mist drifts past him.",
+      "camera": "Slow push-in, 35mm feel, steady and unhurried; wide to medium to close, one location, no cuts to another place.",
+      "characters": "Mason: a 22-year-old Chinese male university student, short black hair, denim jacket over a white T-shirt, black backpack.",
+      "constraints": "No text, no subtitles, no music, no selfie framing, no other person in the foreground; the same person, same denim jacket, white T-shirt, and black backpack in every shot.",
+      "dialogue": "",
+      "lighting": "Soft morning mist light, pale and diffused, low contrast, gentle grey-green tones.",
+      "scene": "West Lake in Hangzhou on a misty morning: the Broken Bridge over still water, soft fog, a few early walkers in the distance."
+    },
+    "id": "travel-hangzhou-morning-mist",
+    "kind": "video",
     "order": 60,
-    "title": { "en": "Rain on the Window", "zh": "窗上的雨", "zh-Hant": "窗上的雨" },
-    "subtitle": { "en": "Interior hush, street glow", "zh": "室内安静，街灯微光", "zh-Hant": "室內安靜，街燈微光" },
-    "prompt": "Cinematic interior looking through rain on a tall window, a single practical lamp, street glow beyond the glass, slow push-in, cinematic lighting, fine grain, shallow depth of field, no people, no text",
+    "prompt": "Vertical 9:16 video, 10 seconds. West Lake in Hangzhou on a misty morning: the Broken Bridge over still water, soft fog, a few early walkers in the distance. Mason: a 22-year-old Chinese male university student, short black hair, denim jacket over a white T-shirt, black backpack. Shot 1, 0-3s: Wide shot of the misty bridge over the lake, Mason small in frame walking toward the camera through the fog. Shot 2, 3-7s: Medium shot, slow push-in at 35mm as he walks along the bridge railing, looking out over the water. Shot 3, 7-10s: Close shot, he stops, turns toward the lake, and looks out; the mist drifts past him. Camera: slow push-in, 35mm feel, steady and unhurried; wide to medium to close, one location, no cuts to another place. Lighting: soft morning mist light, pale and diffused, low contrast, gentle grey-green tones. Sound: birdsong, soft footsteps on stone, distant voices, faint water lapping; no music, no dialogue. No text, no subtitles, no music, no selfie framing, no other person in the foreground; the same person, same denim jacket, white T-shirt, and black backpack in every shot.",
+    "source": "muse-tested",
+    "subtitle": {
+      "en": "A travel vignette: one morning, one bridge, one traveller",
+      "zh": "旅行小品：一个清晨、一座桥、一个旅人",
+      "zh-Hant": "旅行小品：一個清晨、一座橋、一個旅人"
+    },
+    "tags": [
+      "travel",
+      "cinematic",
+      "vlog",
+      "city"
+    ],
+    "title": {
+      "en": "Hangzhou in the Morning Mist",
+      "zh": "杭州晨雾",
+      "zh-Hant": "杭州晨霧"
+    },
+    "enabled": true,
+    "previewUrl": "",
+    "posterUrl": ""
+  },
+  {
     "aspectRatio": "16:9",
-    "duration": 7,
-    "tags": ["rain", "interior", "mood"],
-    "previewUrl": "",
-    "posterUrl": ""
-  },
-  {
-    "id": "vertical-street-style",
+    "category": "cinematic",
+    "duration": 10,
+    "fields": {
+      "audio": "Wind through bamboo, rustling leaves, the clean whoosh of the sword, soft footsteps on fallen leaves; no music, no dialogue.",
+      "beats": "Shot 1, 0-3s: Medium shot, slow dolly-in as she raises the sword and draws a slow flourishing circle, robes settling. Shot 2, 3-7s: Tracking shot into an orbit around her as she spins low, sword sweeping level, bamboo leaves scattering. Shot 3, 7-10s: Slow push-in to a close shot as she rises from the low stance into a final thrust, sword extended, and holds the pose as leaves drift down.",
+      "camera": "Dolly-in, then tracking into an orbit, then a slow push-in; smooth, deliberate, cinematic; one continuous flow of swordwork.",
+      "characters": "A wuxia swordswoman in her late 20s, long black hair in a topknot, flowing pale grey robes with a dark sash, holding a slender straight sword.",
+      "constraints": "No text, no subtitles, no music, no wirework look, no extra people, no modern objects; sword stays in her hand throughout; robes and hair stay consistent.",
+      "dialogue": "",
+      "lighting": "Dappled green-grey forest light, low saturation, cool cyan-grey grade, soft mist.",
+      "scene": "A bamboo forest at dusk: tall green stalks, drifting leaves, soft mist between the trunks."
+    },
+    "id": "cinematic-sword-dance-bamboo",
     "kind": "video",
-    "category": "short_video",
-    "enabled": true,
     "order": 70,
-    "title": { "en": "Vertical Street Style", "zh": "竖屏街头风格", "zh-Hant": "直式街頭風格" },
-    "subtitle": { "en": "9:16, one coat, walking light", "zh": "9:16，一件外套，行走光线", "zh-Hant": "9:16，一件外套，行走光線" },
-    "prompt": "Vertical 9:16 fashion short of a tailored coat walking through late-afternoon side streets, golden hour, slow push-in, shallow depth of field, clean silhouette, no logos, no readable text",
-    "aspectRatio": "9:16",
-    "duration": 8,
-    "tags": ["vertical", "fashion", "street"],
+    "prompt": "16:9 video, 10 seconds. A bamboo forest at dusk: tall green stalks, drifting leaves, soft mist between the trunks. A wuxia swordswoman in her late 20s, long black hair in a topknot, flowing pale grey robes with a dark sash, holding a slender straight sword. Shot 1, 0-3s: Medium shot, slow dolly-in as she raises the sword and draws a slow flourishing circle, robes settling. Shot 2, 3-7s: Tracking shot into an orbit around her as she spins low, sword sweeping level, bamboo leaves scattering. Shot 3, 7-10s: Slow push-in to a close shot as she rises from the low stance into a final thrust, sword extended, and holds the pose as leaves drift down. Camera: dolly-in, then tracking into an orbit, then a slow push-in; smooth, deliberate, cinematic; one continuous flow of swordwork. Lighting: dappled green-grey forest light, low saturation, cool cyan-grey grade, soft mist. Sound: wind through bamboo, rustling leaves, the clean whoosh of the sword, soft footsteps on fallen leaves; no music, no dialogue. No text, no subtitles, no music, no wirework look, no extra people, no modern objects; sword stays in her hand throughout; robes and hair stay consistent.",
+    "source": "muse-tested",
+    "subtitle": {
+      "en": "Wuxia cinema: dense swordwork the model actually held",
+      "zh": "武侠电影感：高密度剑招，模型hold得住",
+      "zh-Hant": "武俠電影感：高密度劍招，模型hold得住"
+    },
+    "tags": [
+      "cinematic",
+      "wuxia",
+      "action",
+      "martial-arts"
+    ],
+    "title": {
+      "en": "Sword Dance in the Bamboo Forest",
+      "zh": "竹林舞剑",
+      "zh-Hant": "竹林舞劍"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "vertical-product-unbox",
-    "kind": "video",
-    "category": "short_video",
-    "enabled": true,
-    "order": 80,
-    "title": { "en": "Vertical Product Reveal", "zh": "竖屏产品开场", "zh-Hant": "直式產品開場" },
-    "subtitle": { "en": "Hands-free, lid lifts, hold", "zh": "无手出镜，开盖，停住", "zh-Hant": "無手出鏡，開蓋，停住" },
-    "prompt": "Vertical 9:16 product reveal, a matte box lid lifts on its own to show a small object on black foam, commercial product lighting, slow push-in, studio macro detail at the end, no hands, no text",
     "aspectRatio": "9:16",
-    "duration": 6,
-    "tags": ["vertical", "reveal", "product"],
+    "category": "portrait",
+    "duration": 10,
+    "fields": {
+      "audio": "Train hum, rhythmic track sound, muffled station announcement, quiet carriage; no music, no dialogue.",
+      "beats": "Shot 1, 0-3s: Medium shot of the carriage interior, the man seated opposite, looking down at his phone. Shot 2, 3-7s: Slow push-in to a closer shot: the watch, the bag on his lap, his crossed legs, his eyes lifting from the phone. Shot 3, 7-10s: Close shot, his eyes meet the camera for a beat, then he looks away toward the window as the train slows.",
+      "camera": "Static medium shot opening, then a slow push-in; 9:16 vertical, steady, observational, no handheld shake.",
+      "characters": "A man in his early 30s sitting opposite the camera: black face mask, black shirt, dark jeans, a leather watch on his left wrist, a black leather bag on his lap, legs crossed at the knee.",
+      "constraints": "No text, no subtitles, no music, no eye contact held too long, no camera visible; the carriage floor is deep grey with no blue tint; the same mask, shirt, watch, and bag in every shot.",
+      "dialogue": "",
+      "lighting": "Cool even fluorescent carriage light, clean and realistic.",
+      "scene": "A Tokyo metro car in the daytime: clean grey interior, rows of seats, passengers sitting opposite each other, the city sliding past the windows."
+    },
+    "id": "urban-portrait-tokyo-metro",
+    "kind": "video",
+    "order": 80,
+    "prompt": "Vertical 9:16 video, 10 seconds. A Tokyo metro car in the daytime: clean grey interior, rows of seats, passengers sitting opposite each other, the city sliding past the windows. A man in his early 30s sitting opposite the camera: black face mask, black shirt, dark jeans, a leather watch on his left wrist, a black leather bag on his lap, legs crossed at the knee. Shot 1, 0-3s: Medium shot of the carriage interior, the man seated opposite, looking down at his phone. Shot 2, 3-7s: Slow push-in to a closer shot: the watch, the bag on his lap, his crossed legs, his eyes lifting from the phone. Shot 3, 7-10s: Close shot, his eyes meet the camera for a beat, then he looks away toward the window as the train slows. Camera: static medium shot opening, then a slow push-in; 9:16 vertical, steady, observational, no handheld shake. Lighting: cool even fluorescent carriage light, clean and realistic. Sound: train hum, rhythmic track sound, muffled station announcement, quiet carriage; no music, no dialogue. No text, no subtitles, no music, no eye contact held too long, no camera visible; the carriage floor is deep grey with no blue tint; the same mask, shirt, watch, and bag in every shot.",
+    "source": "muse-tested",
+    "subtitle": {
+      "en": "A realistic 9:16 slice of life: glances across a subway car",
+      "zh": "写实 9:16 生活切片：车厢里对面的目光",
+      "zh-Hant": "寫實 9:16 生活切片：車廂裡對面的目光"
+    },
+    "tags": [
+      "portrait",
+      "realistic",
+      "urban",
+      "slice-of-life"
+    ],
+    "title": {
+      "en": "Tokyo Metro: The Passenger Opposite",
+      "zh": "东京地铁：对面的乘客",
+      "zh-Hant": "東京地鐵：對面的乘客"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
@@ -125,12 +372,103 @@
     "category": "portrait",
     "enabled": true,
     "order": 90,
-    "title": { "en": "Editorial Portrait", "zh": "杂志人像", "zh-Hant": "雜誌人像" },
-    "subtitle": { "en": "Window light, quiet expression", "zh": "窗光，安静表情", "zh-Hant": "窗光，安靜表情" },
+    "title": {
+      "en": "Editorial Portrait",
+      "zh": "杂志人像",
+      "zh-Hant": "雜誌人像"
+    },
+    "subtitle": {
+      "en": "Window light, quiet expression",
+      "zh": "窗光，安静表情",
+      "zh-Hant": "窗光，安靜表情"
+    },
     "prompt": "Editorial portrait of an adult in a charcoal knit, three-quarter view, large north window, soft falloff, shallow depth of field, fine skin texture kept natural, magazine quiet, no text, no jewelry logos",
     "aspectRatio": "3:4",
     "duration": 0,
-    "tags": ["portrait", "window", "editorial"],
+    "tags": [
+      "portrait",
+      "window",
+      "editorial"
+    ],
+    "previewUrl": "",
+    "posterUrl": ""
+  },
+  {
+    "aspectRatio": "16:9",
+    "category": "nature",
+    "duration": 10,
+    "fields": {
+      "audio": "Wind, the rope creaking, the two shouts, the wave's impact, water draining through the planks, his coughing; no music, no subtitles.",
+      "beats": "Shot 1, 0-3s: Wide shot from the landward end of the pier looking out: the boat lifts and slams with each swell, the wave building behind it, Tom leaning back against the rope with both hands, boots sliding on the wet planks. Shot 2, 3-7s: Medium shot at deck height from the side of the pier: Tom braces both boots against a cleat, arms shaking with the strain, the rope creaking; from the dark behind the camera a voice shouts, \"Let it go, Tom! It's only a boat!\" He keeps his eyes on the rope, his grip tightens, and without turning his head he shouts back, angry and close to tears, \"It's my father's!\" Shot 3, 7-10s: Low angle from the pier planks in front of him, the boat's bow behind him: the wave breaks over the end of the pier and buries him in white water; when the water drains through the planks he is still there, bent double and coughing, both hands on the rope, the rope taut, the boat still there behind him.",
+      "camera": "Wide from the landward end, then medium at deck height from the side, then low on the planks looking up; real speed, no slow motion.",
+      "characters": "Tom: a man in his forties, short beard streaked grey, yellow oilskin with the hood down, black rubber boots, at the end of the pier with the rope in both hands, facing the boat.",
+      "constraints": "No slow motion, no music, no subtitles, no rescue, no second face on screen while anyone speaks; the rope stays taut and the boat stays in frame at the end.",
+      "dialogue": "\"Let it go, Tom! It's only a boat!\" — unseen voice from behind the camera, shouting over the wind. \"It's my father's!\" — Tom, angry and close to tears, without turning his head. (Dialogue language: user fills in.)",
+      "lighting": "One orange sodium lamp on its post at the end of the pier, black water beyond, nothing else; same lamp in every shot.",
+      "scene": "A wooden pier at night in a storm: a small fishing boat strains at a single mooring rope off the far end, rain driven sideways, a wave building higher than the mast."
+    },
+    "id": "nature-storm-hold-the-line",
+    "kind": "video",
+    "order": 90,
+    "prompt": "16:9 video, 10 seconds. A wooden pier at night in a storm: a small fishing boat strains at a single mooring rope off the far end, rain driven sideways, a wave building higher than the mast. Tom: a man in his forties, short beard streaked grey, yellow oilskin with the hood down, black rubber boots, at the end of the pier with the rope in both hands, facing the boat. Shot 1, 0-3s: Wide shot from the landward end of the pier looking out: the boat lifts and slams with each swell, the wave building behind it, Tom leaning back against the rope with both hands, boots sliding on the wet planks. Shot 2, 3-7s: Medium shot at deck height from the side of the pier: Tom braces both boots against a cleat, arms shaking with the strain, the rope creaking; from the dark behind the camera a voice shouts, \"Let it go, Tom! It's only a boat!\" He keeps his eyes on the rope, his grip tightens, and without turning his head he shouts back, angry and close to tears, \"It's my father's!\" Shot 3, 7-10s: Low angle from the pier planks in front of him, the boat's bow behind him: the wave breaks over the end of the pier and buries him in white water; when the water drains through the planks he is still there, bent double and coughing, both hands on the rope, the rope taut, the boat still there behind him. Camera: wide from the landward end, then medium at deck height from the side, then low on the planks looking up; real speed, no slow motion. Lighting: one orange sodium lamp on its post at the end of the pier, black water beyond, nothing else; same lamp in every shot. Sound: wind, the rope creaking, the two shouts, the wave's impact, water draining through the planks, his coughing; no music, no subtitles. No slow motion, no music, no subtitles, no rescue, no second face on screen while anyone speaks; the rope stays taut and the boat stays in frame at the end.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "Man against the sea: one rope, one storm, one night",
+      "zh": "人与海：一根绳、一场风暴、一夜",
+      "zh-Hant": "人與海：一根繩、一場風暴、一夜"
+    },
+    "tags": [
+      "nature",
+      "cinematic",
+      "storm",
+      "drama",
+      "dialogue"
+    ],
+    "title": {
+      "en": "Hold the Line",
+      "zh": "守住这根绳",
+      "zh-Hant": "守住這根繩"
+    },
+    "enabled": true,
+    "previewUrl": "",
+    "posterUrl": ""
+  },
+  {
+    "aspectRatio": "16:9",
+    "category": "cinematic",
+    "duration": 10,
+    "fields": {
+      "audio": "Rain, crowd murmur, the dry snap of the mitt, then rain and the pitcher's breathing only; no music, no dialogue, no subtitles.",
+      "beats": "Shot 1, 0-3s: Medium shot from the home plate side: the pitcher breathes hard through his shoulders, looks up at the rain falling from his cap brim, tired but unflinching, while the crowd stirs in the painted background and flags flutter. Shot 2, 3-7s: Medium shot from the home plate side, camera locked: the wind-up to release in full animation, the arm's path a single smear, raindrops trailing the arm's motion. Shot 3, 7-10s: Medium shot from behind the catcher: the batter swings and misses, and as the ball lands in the mitt the whole frame flips to a black-and-white inverted impact frame.",
+      "camera": "Medium shots throughout, camera locked against the painted background; the motion is in the drawn animation, not the camera.",
+      "characters": "The pitcher: muddy white uniform, navy cap, rain falling from the cap brim, on the mound facing home plate. The batter: white helmet, grey uniform, in the batter's box facing the mound.",
+      "constraints": "Hand-drawn 2D cel over watercolour in every shot, never photoreal or 3D; no dialogue, no team pile-on, no named tournament, no slow motion; the crowd and flags keep small living motion, never frozen.",
+      "dialogue": "",
+      "lighting": "Flat overcast light, wet earth reflections, limited palette, film grain texture; same flat light in every shot.",
+      "scene": "A rain-soaked baseball stadium in flat overcast light: the mound facing home plate, the catcher behind the plate, the batter in the box, the crowd behind. Hand-drawn 2D cel animation over watercolour backgrounds throughout."
+    },
+    "id": "sports-anime-last-pitch",
+    "kind": "video",
+    "order": 100,
+    "prompt": "Hand-drawn 2D cel animation, cel characters over watercolour backgrounds, dense linework, limited palette, film grain. 16:9 video, 10 seconds. A rain-soaked baseball stadium in flat overcast light: the mound facing home plate, the catcher behind the plate, the batter in the box, the crowd behind. The pitcher: muddy white uniform, navy cap, rain falling from the cap brim, on the mound facing home plate. The batter: white helmet, grey uniform, in the batter's box facing the mound. Shot 1, 0-3s: Medium shot from the home plate side: the pitcher breathes hard through his shoulders, looks up at the rain falling from his cap brim, tired but unflinching, while the crowd stirs in the painted background and flags flutter. Shot 2, 3-7s: Medium shot from the home plate side, camera locked: the wind-up to release in full animation, the arm's path a single smear, raindrops trailing the arm's motion. Shot 3, 7-10s: Medium shot from behind the catcher: the batter swings and misses, and as the ball lands in the mitt the whole frame flips to a black-and-white inverted impact frame. Camera: medium shots throughout, camera locked against the painted background; the motion is in the drawn animation, not the camera. Lighting: flat overcast light, wet earth reflections, limited palette, film grain texture; same flat light in every shot. Sound: rain, crowd murmur, the dry snap of the mitt, then rain and the pitcher's breathing only; no music, no dialogue, no subtitles. Hand-drawn 2D cel over watercolour in every shot, never photoreal or 3D; no dialogue, no team pile-on, no named tournament, no slow motion; the crowd and flags keep small living motion, never frozen.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "Hand-drawn anime: the final pitch of the final, in the rain",
+      "zh": "手绘动画：决赛最后一球，雨中",
+      "zh-Hant": "手繪動畫：決賽最後一球，雨中"
+    },
+    "tags": [
+      "sports",
+      "anime",
+      "2d-animation",
+      "baseball"
+    ],
+    "title": {
+      "en": "The Last Pitch",
+      "zh": "最后一球",
+      "zh-Hant": "最後一球"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
@@ -140,27 +478,63 @@
     "category": "portrait",
     "enabled": true,
     "order": 100,
-    "title": { "en": "Soft Studio Headshot", "zh": "柔光棚拍头像", "zh-Hant": "柔光棚拍頭像" },
-    "subtitle": { "en": "Grey sweep, gentle catchlight", "zh": "灰背景，柔和眼神光", "zh-Hant": "灰背景，柔和眼神光" },
+    "title": {
+      "en": "Soft Studio Headshot",
+      "zh": "柔光棚拍头像",
+      "zh-Hant": "柔光棚拍頭像"
+    },
+    "subtitle": {
+      "en": "Grey sweep, gentle catchlight",
+      "zh": "灰背景，柔和眼神光",
+      "zh-Hant": "灰背景，柔和眼神光"
+    },
     "prompt": "Studio headshot on a mid-grey seamless, large softbox, gentle catchlights, shoulders relaxed, shallow depth of field, natural color, commercial portrait restraint, no text",
     "aspectRatio": "3:4",
     "duration": 0,
-    "tags": ["headshot", "studio", "grey"],
+    "tags": [
+      "headshot",
+      "studio",
+      "grey"
+    ],
     "previewUrl": "",
     "posterUrl": ""
   },
   {
-    "id": "cyberpunk-alley",
-    "kind": "video",
-    "category": "scifi",
-    "enabled": true,
-    "order": 110,
-    "title": { "en": "Rain Alley, After Hours", "zh": "雨巷，深夜之后", "zh-Hant": "雨巷，深夜之後" },
-    "subtitle": { "en": "Steel, mist, one cyan practical", "zh": "钢铁、雾、一盏青灯", "zh-Hant": "鋼鐵、霧、一盞青燈" },
-    "prompt": "Sci-fi alley after rain, brushed metal walls, a single cyan practical and warm sodium spill, slow push-in through mist, cinematic lighting, grounded materials, no hologram text, no logos",
     "aspectRatio": "16:9",
-    "duration": 8,
-    "tags": ["scifi", "rain", "alley"],
+    "category": "short_video",
+    "duration": 10,
+    "fields": {
+      "audio": "Soft footsteps, faint room tone, a distant city murmur at the window; ambient sound only, no music, no voiceover.",
+      "beats": "One continuous forward take, 0-10s: 0-3s, the camera glides forward through the entryway, the hallway opening onto the living room; 3-7s, it moves steadily across the living room past the sofa and dining table, the light changing as it crosses the room; 7-10s, it arrives at the large window, sheer curtains glowing, and settles on the view and the sunlit floor.",
+      "camera": "Single continuous take, steady forward gimbal path at eye level, slow and even, no cuts, no pan away from the path.",
+      "characters": "No people. The home is the subject: pale walls, light wood floors, a low grey sofa, a wooden dining table, sheer curtains at the window.",
+      "constraints": "No people, no text, no subtitles, no music, no voiceover, no cuts, no fisheye distortion; keep straight lines straight; do not add furniture that is not in the room.",
+      "dialogue": "",
+      "lighting": "Natural daylight throughout, changing per zone: cooler in the entryway, warm and bright at the window.",
+      "scene": "A bright modern apartment in the daytime: a pale entryway, an open living room with light wood floors, and a large window at the far end."
+    },
+    "id": "real-estate-home-tour",
+    "kind": "video",
+    "order": 110,
+    "prompt": "16:9 video, 10 seconds. A bright modern apartment in the daytime: a pale entryway, an open living room with light wood floors, and a large window at the far end. No people. The home is the subject: pale walls, light wood floors, a low grey sofa, a wooden dining table, sheer curtains at the window. One continuous forward take, 0-10s: 0-3s, the camera glides forward through the entryway, the hallway opening onto the living room; 3-7s, it moves steadily across the living room past the sofa and dining table, the light changing as it crosses the room; 7-10s, it arrives at the large window, sheer curtains glowing, and settles on the view and the sunlit floor. Camera: single continuous take, steady forward gimbal path at eye level, slow and even, no cuts, no pan away from the path. Lighting: natural daylight throughout, changing per zone: cooler in the entryway, warm and bright at the window. Sound: soft footsteps, faint room tone, a distant city murmur at the window; ambient sound only, no music, no voiceover. No people, no text, no subtitles, no music, no voiceover, no cuts, no fisheye distortion; keep straight lines straight; do not add furniture that is not in the room.",
+    "source": "seedance-adapted-unverified",
+    "subtitle": {
+      "en": "One continuous walkthrough: entry, living room, and the window light",
+      "zh": "一镜到底看房：玄关、客厅、窗边的光",
+      "zh-Hant": "一鏡到底看房：玄關、客廳、窗邊的光"
+    },
+    "tags": [
+      "real-estate",
+      "home-tour",
+      "interior",
+      "walkthrough"
+    ],
+    "title": {
+      "en": "Home Tour: A Light-Filled Apartment",
+      "zh": "看房巡游：阳光满屋的公寓",
+      "zh-Hant": "看房巡遊：陽光滿屋的公寓"
+    },
+    "enabled": true,
     "previewUrl": "",
     "posterUrl": ""
   },
@@ -170,12 +544,24 @@
     "category": "nature",
     "enabled": true,
     "order": 120,
-    "title": { "en": "Serene Alpine Dawn", "zh": "安静的高山黎明", "zh-Hant": "安靜的高山黎明" },
-    "subtitle": { "en": "Still water, first light", "zh": "静水，第一缕光", "zh-Hant": "靜水，第一縷光" },
+    "title": {
+      "en": "Serene Alpine Dawn",
+      "zh": "安静的高山黎明",
+      "zh-Hant": "安靜的高山黎明"
+    },
+    "subtitle": {
+      "en": "Still water, first light",
+      "zh": "静水，第一缕光",
+      "zh-Hant": "靜水，第一縷光"
+    },
     "prompt": "Serene alpine lake at dawn, still water mirroring a pale ridge, golden hour just touching the snow, long lens compression, fine atmospheric haze, no people, no structures, no text",
     "aspectRatio": "16:9",
     "duration": 0,
-    "tags": ["landscape", "dawn", "still"],
+    "tags": [
+      "landscape",
+      "dawn",
+      "still"
+    ],
     "previewUrl": "",
     "posterUrl": ""
   }
