@@ -38,6 +38,10 @@ vi.mock('@/api/studio', () => ({
   generateStudioImage: vi.fn(),
   generateStudioVideo: vi.fn(),
   getStudioVideo: vi.fn(),
+  listStudioCharacters: vi.fn(),
+  createStudioCharacter: vi.fn(),
+  updateStudioCharacter: vi.fn(),
+  deleteStudioCharacter: vi.fn(),
   isInsufficientBalance: (error: { status?: number; reason?: string }) => error?.status === 402 || error?.reason === 'INSUFFICIENT_BALANCE',
 }))
 
@@ -46,7 +50,7 @@ import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
 import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 import zhStudio from '@/i18n/locales/zh/studio'
-import { generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
+import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioCreations, updateStudioCharacter, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -1049,6 +1053,14 @@ describe('StudioView character profiles (Layer 2)', () => {
     authState.isAuthenticated = true
     vi.mocked(listStudioCreations).mockReset()
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    vi.mocked(listStudioCharacters).mockReset()
+    vi.mocked(listStudioCharacters).mockResolvedValue([])
+    vi.mocked(createStudioCharacter).mockReset()
+    vi.mocked(createStudioCharacter).mockImplementation(async (profile) => profile)
+    vi.mocked(updateStudioCharacter).mockReset()
+    vi.mocked(updateStudioCharacter).mockImplementation(async (profile) => profile)
+    vi.mocked(deleteStudioCharacter).mockReset()
+    vi.mocked(deleteStudioCharacter).mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -1067,6 +1079,13 @@ describe('StudioView character profiles (Layer 2)', () => {
     profile.free = '表情、姿势'
     profile.expressions = ['平静', '好奇']
     return profile
+  }
+
+  /* Profiles live on the backend now: seed the mocked list endpoint
+   * instead of localStorage. localStorage is only seeded in the
+   * migration tests below. */
+  function seedBackend(profiles: StudioCharacterProfile[]) {
+    vi.mocked(listStudioCharacters).mockResolvedValue(profiles)
   }
 
   function seedStored(profile: StudioCharacterProfile) {
@@ -1102,7 +1121,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     wrapper.unmount()
   })
 
-  it('creates a profile from the editor and persists it to localStorage', async () => {
+  it('creates a profile from the editor and persists it to the backend', async () => {
     const wrapper = await openCharactersTab()
     expect(wrapper.text()).toContain('studio.characters.empty')
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
@@ -1113,18 +1132,18 @@ describe('StudioView character profiles (Layer 2)', () => {
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
-    const stored = JSON.parse(localStorage.getItem(STUDIO_CHARACTERS_KEY) || '[]') as StudioCharacterProfile[]
-    expect(stored).toHaveLength(1)
-    expect(stored[0].name).toBe('阿棠')
-    expect(stored[0].ageRange).toBe('28-32')
-    expect(stored[0].marks).toBe('左眉 3cm 淡色疤痕')
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
+    expect(sent.name).toBe('阿棠')
+    expect(sent.ageRange).toBe('28-32')
+    expect(sent.marks).toBe('左眉 3cm 淡色疤痕')
     expect(wrapper.text()).toContain('阿棠')
     wrapper.unmount()
   })
 
   it('using a profile injects its identity block verbatim into the builder characters field', async () => {
     const profile = seedProfile()
-    seedStored(profile)
+    seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.use').trigger('click')
     await flushPromises()
@@ -1142,7 +1161,7 @@ describe('StudioView character profiles (Layer 2)', () => {
 
   it('fills a three-view prompt into the prompt box, one view at a time', async () => {
     const profile = seedProfile()
-    seedStored(profile)
+    seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
     const fillButtons = wrapper.findAll('.studio-character-view .studio-history-actions button')
@@ -1197,12 +1216,12 @@ describe('StudioView character profiles (Layer 2)', () => {
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
-    const stored = JSON.parse(localStorage.getItem(STUDIO_CHARACTERS_KEY) || '[]') as StudioCharacterProfile[]
-    expect(stored).toHaveLength(1)
-    expect(stored[0].canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(stored[0].canonCreationId).toBe('img_live')
-    expect(stored[0].canonExpiresAt).toBe(future)
-    expect(stored[0].views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future })
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
+    expect(sent.canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(sent.canonCreationId).toBe('img_live')
+    expect(sent.canonExpiresAt).toBe(future)
+    expect(sent.views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future })
     wrapper.unmount()
   })
 
@@ -1213,7 +1232,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     profile.canonCreationId = 'img_dead'
     profile.canonExpiresAt = past
     profile.views.front = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expiresAt: past }
-    seedStored(profile)
+    seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.use').trigger('click')
     await flushPromises()
@@ -1231,7 +1250,7 @@ describe('StudioView character profiles (Layer 2)', () => {
 
   it('logs a correction on the profile and persists it', async () => {
     const profile = seedProfile()
-    seedStored(profile)
+    seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
     await wrapper.get('[data-testid="studio-correction-input"]').setValue('眼睛画大了，下次把眼睛写小一点')
@@ -1240,20 +1259,76 @@ describe('StudioView character profiles (Layer 2)', () => {
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
-    const stored = JSON.parse(localStorage.getItem(STUDIO_CHARACTERS_KEY) || '[]') as StudioCharacterProfile[]
-    expect(stored[0].corrections).toHaveLength(1)
-    expect(stored[0].corrections[0].text).toBe('眼睛画大了，下次把眼睛写小一点')
+    expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
+    expect(sent.corrections).toHaveLength(1)
+    expect(sent.corrections[0].text).toBe('眼睛画大了，下次把眼睛写小一点')
     wrapper.unmount()
   })
 
   it('deletes a profile and clears the selection', async () => {
     const profile = seedProfile()
-    seedStored(profile)
+    seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.delete').trigger('click')
     await flushPromises()
-    expect(JSON.parse(localStorage.getItem(STUDIO_CHARACTERS_KEY) || '[]')).toEqual([])
+    expect(deleteStudioCharacter).toHaveBeenCalledTimes(1)
+    expect(deleteStudioCharacter).toHaveBeenCalledWith(profile.id)
     expect(wrapper.text()).toContain('studio.characters.empty')
+    wrapper.unmount()
+  })
+
+  it('migrates local profiles to the backend once when the backend is empty', async () => {
+    const profile = seedProfile()
+    seedStored(profile)
+    const wrapper = await openCharactersTab()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createStudioCharacter).mock.calls[0][0].name).toBe('阿棠')
+    expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('does not migrate when the backend already has profiles', async () => {
+    const backendProfile = seedProfile()
+    const localProfile = seedProfile()
+    localProfile.id = 'char_local'
+    localProfile.name = '本地旧档'
+    seedBackend([backendProfile])
+    seedStored(localProfile)
+    const wrapper = await openCharactersTab()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(wrapper.text()).not.toContain('本地旧档')
+    expect(createStudioCharacter).not.toHaveBeenCalled()
+    expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows an error with retry when loading profiles fails', async () => {
+    vi.mocked(listStudioCharacters).mockRejectedValueOnce(new Error('boom'))
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.characters').trigger('click')
+    const error = wrapper.get('[data-testid="studio-characters-error"]')
+    expect(error.text()).toContain('studio.characters.loadError')
+    vi.mocked(listStudioCharacters).mockResolvedValue([seedProfile()])
+    await error.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('阿棠')
+    expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the editor open when saving fails', async () => {
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    vi.mocked(createStudioCharacter).mockRejectedValueOnce(new Error('boom'))
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(true)
+    // The editor is still open with the name intact: no work is lost.
+    expect((wrapper.get('[data-testid="studio-character-name"]').element as HTMLInputElement).value).toBe('阿棠')
     wrapper.unmount()
   })
 })

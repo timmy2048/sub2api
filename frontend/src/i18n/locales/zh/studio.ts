@@ -124,6 +124,10 @@ export default {
       cancel: '取消',
       fillPrompt: '填入提示词',
       inUse: '当前使用的人物',
+      loadError: '人物档案加载失败，请重试。',
+      saveError: '保存失败，请重试。',
+      deleteError: '删除失败，请重试。',
+      retry: '重试',
       correctionsCount: '修正记录 {count} 条',
       canonNone: '不关联',
       fields: {

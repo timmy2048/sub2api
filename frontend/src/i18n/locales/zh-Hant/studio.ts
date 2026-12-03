@@ -124,6 +124,10 @@ export default {
       cancel: '取消',
       fillPrompt: '填入提示詞',
       inUse: '當前使用的人物',
+      loadError: '人物檔案載入失敗，請重試。',
+      saveError: '儲存失敗，請重試。',
+      deleteError: '刪除失敗，請重試。',
+      retry: '重試',
       correctionsCount: '修正記錄 {count} 條',
       canonNone: '不關聯',
       fields: {

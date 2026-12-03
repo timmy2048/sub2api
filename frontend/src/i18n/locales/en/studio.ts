@@ -124,6 +124,10 @@ export default {
       cancel: 'Cancel',
       fillPrompt: 'Fill prompt',
       inUse: 'Character in use',
+      loadError: 'Failed to load character profiles. Please try again.',
+      saveError: 'Failed to save the character. Please try again.',
+      deleteError: 'Failed to delete the character. Please try again.',
+      retry: 'Retry',
       correctionsCount: '{count} corrections logged',
       canonNone: 'None',
       fields: {

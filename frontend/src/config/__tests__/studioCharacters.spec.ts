@@ -3,6 +3,7 @@ import {
   buildCharacterDescription,
   buildIdentityBlock,
   buildThreeViewPrompt,
+  clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
   loadStudioCharacters,
@@ -154,6 +155,15 @@ describe('studio characters storage', () => {
     saveStudioCharacters([profile], storage)
     const loaded = loadStudioCharacters(storage)
     expect(loaded[0].corrections).toEqual([{ text: '眼睛画大了，下次把眼睛写小一点', createdAt: '2026-12-03T00:00:00.000Z' }])
+  })
+
+  it('clearStoredStudioCharacters removes the legacy local key', () => {
+    const storage = memoryStorage()
+    saveStudioCharacters([makeProfile()], storage)
+    expect(storage.getItem(STUDIO_CHARACTERS_KEY)).not.toBeNull()
+    clearStoredStudioCharacters(storage)
+    expect(storage.getItem(STUDIO_CHARACTERS_KEY)).toBeNull()
+    expect(loadStudioCharacters(storage)).toEqual([])
   })
 })
 

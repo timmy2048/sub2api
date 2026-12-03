@@ -194,7 +194,7 @@
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
             <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
-            <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="tab = 'characters'">{{ t('studio.tabs.characters') }}</button>
+            <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="openCharactersTab">{{ t('studio.tabs.characters') }}</button>
           </div>
 
           <div v-if="tab === 'templates'" class="studio-filters">
@@ -251,7 +251,11 @@
 
           <div v-else class="studio-characters">
             <p class="studio-note studio-characters-honesty" data-testid="studio-characters-honesty">{{ t('studio.characters.honesty') }}</p>
-            <p v-if="characters.length === 0 && !editingCharacter" class="studio-stage-copy">{{ t('studio.characters.empty') }}</p>
+            <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
+              {{ t(charactersError) }}
+              <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
+            </p>
+            <p v-if="characters.length === 0 && !editingCharacter && !charactersError" class="studio-stage-copy">{{ t('studio.characters.empty') }}</p>
             <div v-for="profile in characters" :key="profile.id" class="studio-card studio-character-card">
               <span class="studio-card-copy">
                 <strong>{{ profile.name }}</strong>
@@ -368,12 +372,16 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import {
+  createStudioCharacter,
+  deleteStudioCharacter,
   generateStudioImage,
   generateStudioVideo,
   getStudioConfig,
   getStudioVideo,
   isInsufficientBalance,
+  listStudioCharacters,
   listStudioCreations,
+  updateStudioCharacter,
   type StudioConfig,
   type StudioCreation,
 } from '@/api/studio'
@@ -383,11 +391,12 @@ import { assembleVideoPrompt, emptyBuilderFields, hasBuilderContent, hasSegment,
 import {
   buildCharacterDescription,
   buildThreeViewPrompt,
+  clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
   loadStudioCharacters,
+  parseStudioCharacter,
   pruneExpiredCharacterRefs,
-  saveStudioCharacters,
   splitLines,
   studioCharacterViewIds,
   STUDIO_CHARACTER_MAX_CLOTHING,
@@ -417,7 +426,14 @@ const config = ref<StudioConfig>({
 const tab = ref<'templates' | 'mine' | 'characters'>('templates')
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
-const characters = ref<StudioCharacterProfile[]>(loadStudioCharacters())
+/* Character profiles live on the backend (studio_characters, one row per
+ * profile per user) and follow the account across browsers and devices.
+ * They load from the API; localStorage is only read once, to migrate
+ * profiles created before the backend existed. */
+const characters = ref<StudioCharacterProfile[]>([])
+const charactersLoaded = ref(false)
+const charactersLoading = ref(false)
+const charactersError = ref('')
 const editingCharacter = ref<StudioCharacterProfile | null>(null)
 const editingExpressionsText = ref('')
 const editingClothingText = ref('')
@@ -511,7 +527,6 @@ const imageCreations = computed(() => creations.value.filter(
 ))
 
 watch(draft, (value) => saveStudioDraft(value), { deep: true })
-watch(characters, (value) => saveStudioCharacters(value), { deep: true })
 watch(() => draft.mode, (mode) => {
   if (!ratios.value.includes(draft.aspectRatio)) {
     draft.aspectRatio = mode === 'video' ? '16:9' : '1:1'
@@ -530,6 +545,7 @@ onMounted(async () => {
   }
   if (authenticated.value) {
     await loadHistory()
+    await loadCharacters()
     // A video left generating when the user switched menus keeps its place
     // on the stage: resume polling it so the finished video lands when the
     // user comes back instead of sitting on "in_progress" forever.
@@ -692,10 +708,59 @@ function lintMissingLabel(detail: string): string {
   return detail === 'lighting' ? t('studio.lint.missing.lighting') : t('studio.lint.missing.camera')
 }
 
-/* Character profiles (Layer 2): stored in localStorage, no backend.
- * Using a profile injects its identity block VERBATIM into the video
- * builder's characters field and attaches the canon close-up as the
- * first-frame reference when one is set. */
+/* Character profiles (Layer 2): stored on the backend, one row per
+ * profile per user, so they follow the account across browsers and
+ * devices. Using a profile injects its identity block VERBATIM into the
+ * video builder's characters field and attaches the canon close-up as
+ * the first-frame reference when one is set. */
+async function loadCharacters(): Promise<void> {
+  if (!authenticated.value || charactersLoading.value) return
+  charactersLoading.value = true
+  charactersError.value = ''
+  /* The API layer already parses what it returns, but parsing again here
+   * keeps the expiry rule true at the point of use: an expired reference
+   * is pruned on load no matter which layer handed the profile over. */
+  const parsed = (items: StudioCharacterProfile[]): StudioCharacterProfile[] => items
+    .map((item) => parseStudioCharacter(item))
+    .filter((item): item is StudioCharacterProfile => item !== null)
+  try {
+    const remote = parsed(await listStudioCharacters())
+    if (!charactersLoaded.value) {
+      /* One-time migration: profiles created before the backend existed
+       * live in the localStorage key. If the backend has nothing yet,
+       * upload them once, then delete the key. If the backend already
+       * has profiles, the local leftovers are stale and stay unread. */
+      const local = loadStudioCharacters()
+      if (remote.length === 0 && local.length > 0) {
+        const migrated: StudioCharacterProfile[] = []
+        for (const profile of local) {
+          migrated.push(await createStudioCharacter(profile))
+        }
+        characters.value = parsed(migrated)
+        clearStoredStudioCharacters()
+        charactersLoaded.value = true
+        return
+      }
+    }
+    characters.value = remote
+    charactersLoaded.value = true
+  } catch {
+    /* No localStorage fallback: the backend is the only source of truth,
+     * so a failed load is an error state with a retry, never a silent
+     * split-brain between two copies. */
+    charactersError.value = 'studio.characters.loadError'
+  } finally {
+    charactersLoading.value = false
+  }
+}
+
+/* Opening the tab loads the profiles if the mount load did not run (for
+ * example the view mounted before login) or has not finished yet. */
+async function openCharactersTab(): Promise<void> {
+  tab.value = 'characters'
+  if (!charactersLoaded.value && !charactersError.value) await loadCharacters()
+}
+
 function characterSummary(profile: StudioCharacterProfile): string {
   const parts = [profile.ageRange, profile.build, profile.face].map((part) => part.trim()).filter(Boolean)
   return parts.join(' · ')
@@ -743,7 +808,7 @@ function cancelCharacterEdit() {
   newCorrectionText.value = ''
 }
 
-function saveCharacter() {
+async function saveCharacter(): Promise<void> {
   const editing = editingCharacter.value
   if (!editing || !editing.name.trim()) return
   editing.name = editing.name.trim()
@@ -753,17 +818,34 @@ function saveCharacter() {
    * editor was open: drop it instead of saving a dead reference. */
   pruneExpiredCharacterRefs(editing)
   editing.updatedAt = new Date().toISOString()
-  const index = characters.value.findIndex((item) => item.id === editing.id)
-  if (index >= 0) characters.value[index] = editing
-  else characters.value.push(editing)
-  editingCharacter.value = null
-  editingExpressionsText.value = ''
-  editingClothingText.value = ''
-  newCorrectionText.value = ''
+  const exists = characters.value.some((item) => item.id === editing.id)
+  try {
+    const saved = exists
+      ? await updateStudioCharacter(editing)
+      : await createStudioCharacter(editing)
+    const index = characters.value.findIndex((item) => item.id === saved.id)
+    if (index >= 0) characters.value[index] = saved
+    else characters.value.push(saved)
+    charactersError.value = ''
+    editingCharacter.value = null
+    editingExpressionsText.value = ''
+    editingClothingText.value = ''
+    newCorrectionText.value = ''
+  } catch {
+    /* Keep the editor open so no work is lost; the error shows in the tab. */
+    charactersError.value = 'studio.characters.saveError'
+  }
 }
 
-function deleteCharacter(profile: StudioCharacterProfile) {
+async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
+  try {
+    await deleteStudioCharacter(profile.id)
+  } catch {
+    charactersError.value = 'studio.characters.deleteError'
+    return
+  }
   characters.value = characters.value.filter((item) => item.id !== profile.id)
+  charactersError.value = ''
   if (draft.selectedCharacterId === profile.id) draft.selectedCharacterId = null
   if (editingCharacter.value?.id === profile.id) cancelCharacterEdit()
 }

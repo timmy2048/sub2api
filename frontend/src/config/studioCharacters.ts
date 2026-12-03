@@ -7,9 +7,14 @@
  * Adapted to Muse: no @Image syntax, no Seedance model IDs, no combined
  * three-panel sheet — continuity wins, so the three views are THREE
  * SEPARATE generations, one angle each, from the canon close-up.
- * First version stores profiles in browser localStorage only; there is
- * no backend, no migration. The identity block is pasted VERBATIM into
- * the prompt (builder characters field / prompt box) on every use.
+ * First version stored profiles in browser localStorage only. Profiles now
+ * live on the backend (studio_characters, one row per profile per user) and
+ * follow the account across browsers and devices. localStorage is only
+ * read once, to migrate profiles created before the backend existed: if
+ * the backend list is empty and the local key still holds profiles, they
+ * are uploaded once and the key is deleted. After that the key is never
+ * read again. The identity block is pasted VERBATIM into the prompt
+ * (builder characters field / prompt box) on every use.
  *
  * Honesty line, enforced by the UI: Muse video does not lock a person's
  * likeness. Verbatim reuse + three-view references make the face hold
@@ -230,6 +235,18 @@ export function saveStudioCharacters(profiles: StudioCharacterProfile[], storage
     storage.setItem(STUDIO_CHARACTERS_KEY, JSON.stringify(profiles))
   } catch {
     /* Storage full or unavailable: profiles stay in memory for the session. */
+  }
+}
+
+/* Delete the legacy local key after a successful one-time migration to
+ * the backend. Kept separate from load/save so the migration step is
+ * explicit and only runs once the backend holds the profiles. */
+export function clearStoredStudioCharacters(storage: Storage | null = safeStorage()): void {
+  if (!storage) return
+  try {
+    storage.removeItem(STUDIO_CHARACTERS_KEY)
+  } catch {
+    /* A stale key that cannot be removed is harmless: it is never read again. */
   }
 }
 

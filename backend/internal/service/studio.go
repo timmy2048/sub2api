@@ -129,7 +129,9 @@ func (c *StudioCreation) Public(now time.Time) StudioCreationPublic {
 	}
 }
 
-// StudioCreationStore persists Creation Center history.
+// StudioCreationStore persists Creation Center history and character
+// profiles. Every method is scoped by user_id: a caller only ever reads
+// or writes their own rows.
 type StudioCreationStore interface {
 	Create(ctx context.Context, item *StudioCreation) error
 	Update(ctx context.Context, item *StudioCreation) error
@@ -138,6 +140,17 @@ type StudioCreationStore interface {
 	// ListPendingVideos returns unfinished studio videos across all users,
 	// oldest first, for the background delivery worker.
 	ListPendingVideos(ctx context.Context, limit int) ([]*StudioCreation, error)
+
+	// Character profiles, one row per profile per user.
+	ListCharacters(ctx context.Context, userID int64) ([]*StudioCharacter, error)
+	// GetCharacter returns nil, nil when the profile does not exist for
+	// this user.
+	GetCharacter(ctx context.Context, userID int64, id string) (*StudioCharacter, error)
+	// UpsertCharacter inserts or replaces the caller's profile.
+	UpsertCharacter(ctx context.Context, userID int64, item *StudioCharacter) error
+	// DeleteCharacter removes the caller's profile; the bool reports
+	// whether a row was actually deleted.
+	DeleteCharacter(ctx context.Context, userID int64, id string) (bool, error)
 }
 
 type studioEngine interface {
