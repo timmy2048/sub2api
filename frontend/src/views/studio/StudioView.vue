@@ -335,19 +335,16 @@
                     @click="toggleLockedOption(option)"
                   >{{ t(`studio.characters.lockedOptions.${option.id}`) }}</button>
                 </div>
-                <div v-if="lockedCustomItems().length > 0" class="studio-chips">
+                <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.locked')">
                   <button
-                    v-for="item in lockedCustomItems()"
+                    v-for="item in lockedItems()"
                     :key="item"
                     type="button"
-                    data-testid="studio-locked-custom-tag"
+                    data-testid="studio-locked-tag"
                     :aria-label="t('studio.characters.customRemove', { item })"
                     @click="removeLockedItem(item)"
                   >{{ item }} ×</button>
-                </div>
-                <div class="studio-character-correction-add">
                   <input v-model="newLockedCustomText" type="text" data-testid="studio-locked-custom-input" :placeholder="t('studio.characters.placeholders.lockedCustom')" @keyup.enter="addLockedCustom" />
-                  <button type="button" data-testid="studio-locked-custom-add" @click="addLockedCustom">{{ t('studio.characters.customAdd') }}</button>
                 </div>
               </div>
               <div class="studio-builder-field">
@@ -363,19 +360,16 @@
                     @click="toggleFreeOption(option)"
                   >{{ t(`studio.characters.freeOptions.${option.id}`) }}</button>
                 </div>
-                <div v-if="freeCustomItems().length > 0" class="studio-chips">
+                <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.free')">
                   <button
-                    v-for="item in freeCustomItems()"
+                    v-for="item in freeItems()"
                     :key="item"
                     type="button"
-                    data-testid="studio-free-custom-tag"
+                    data-testid="studio-free-tag"
                     :aria-label="t('studio.characters.customRemove', { item })"
                     @click="removeFreeItem(item)"
                   >{{ item }} ×</button>
-                </div>
-                <div class="studio-character-correction-add">
                   <input v-model="newFreeCustomText" type="text" data-testid="studio-free-custom-input" :placeholder="t('studio.characters.placeholders.freeCustom')" @keyup.enter="addFreeCustom" />
-                  <button type="button" data-testid="studio-free-custom-add" @click="addFreeCustom">{{ t('studio.characters.customAdd') }}</button>
                 </div>
               </div>
               <div class="studio-builder-field">
@@ -389,22 +383,17 @@
               <div class="studio-builder-field">
                 <p class="studio-field">{{ t('studio.characters.fields.canon') }}</p>
                 <p v-if="imageCreations.length === 0" class="studio-note">{{ t('studio.characters.canonEmpty') }}</p>
-                <div v-else class="studio-image-pick" role="radiogroup" :aria-label="t('studio.characters.fields.canon')">
-                  <button type="button" class="studio-image-pick-none" data-testid="studio-canon-none" role="radio" :aria-checked="!editingCharacter.canonCreationId" :class="{ 'is-selected': !editingCharacter.canonCreationId }" @click="selectCanon(null)">{{ t('studio.characters.canonNone') }}</button>
-                  <button
-                    v-for="image in imageCreations"
-                    :key="image.id"
-                    type="button"
-                    class="studio-image-pick-item"
-                    :data-testid="`studio-canon-pick-${image.id}`"
-                    role="radio"
-                    :aria-checked="editingCharacter.canonCreationId === image.id"
-                    :class="{ 'is-selected': editingCharacter.canonCreationId === image.id }"
-                    @click="selectCanon(image)"
-                  >
-                    <img :src="image.media_url || ''" alt="" />
-                  </button>
-                </div>
+                <StudioImageSelect
+                  v-else
+                  :images="imageCreations"
+                  :selected="canonSelectedImage"
+                  :none-label="t('studio.characters.canonNone')"
+                  :label="t('studio.characters.fields.canon')"
+                  trigger-test-id="studio-canon-select"
+                  none-test-id="studio-canon-none"
+                  pick-test-id-prefix="studio-canon-pick"
+                  @select="selectCanon"
+                />
               </div>
 
               <p class="studio-field">{{ t('studio.characters.views.title') }}</p>
@@ -416,22 +405,16 @@
                   <button type="button" @click="fillViewPrompt(editingCharacter, view)">{{ t('studio.characters.views.fillPrompt') }}</button>
                 </span>
                 <p class="studio-field">{{ t('studio.characters.views.attach') }}</p>
-                <div class="studio-image-pick" role="radiogroup" :aria-label="t('studio.characters.views.attach')">
-                  <button type="button" class="studio-image-pick-none" :data-testid="`studio-view-none-${view}`" role="radio" :aria-checked="!editingCharacter.views[view].imageUrl" :class="{ 'is-selected': !editingCharacter.views[view].imageUrl }" @click="selectViewImage(view, null)">{{ t('studio.characters.canonNone') }}</button>
-                  <button
-                    v-for="image in imageCreations"
-                    :key="image.id"
-                    type="button"
-                    class="studio-image-pick-item"
-                    :data-testid="`studio-view-pick-${view}-${image.id}`"
-                    role="radio"
-                    :aria-checked="editingCharacter.views[view].imageUrl === image.media_url"
-                    :class="{ 'is-selected': editingCharacter.views[view].imageUrl === image.media_url }"
-                    @click="selectViewImage(view, image)"
-                  >
-                    <img :src="image.media_url || ''" alt="" />
-                  </button>
-                </div>
+                <StudioImageSelect
+                  :images="imageCreations"
+                  :selected="viewSelectedImage(view)"
+                  :none-label="t('studio.characters.canonNone')"
+                  :label="t('studio.characters.views.attach')"
+                  :trigger-test-id="`studio-view-select-${view}`"
+                  :none-test-id="`studio-view-none-${view}`"
+                  :pick-test-id-prefix="`studio-view-pick-${view}`"
+                  @select="(image) => selectViewImage(view, image)"
+                />
               </div>
 
               <p class="studio-field">{{ t('studio.characters.corrections.title') }}</p>
@@ -462,6 +445,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import StudioImageSelect from '@/components/studio/StudioImageSelect.vue'
 import {
   createStudioCharacter,
   deleteStudioCharacter,
@@ -488,7 +472,6 @@ import {
   joinLockedFreeItems,
   loadStudioCharacters,
   parseStudioCharacter,
-  partitionLockedFreeItems,
   pruneExpiredCharacterRefs,
   splitLines,
   splitLockedFreeItems,
@@ -981,10 +964,21 @@ async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
 }
 
 /* Thumbnail pickers for the canon close-up and the per-view reference.
- * A native <select> cannot show images, so candidates render as a
- * thumbnail grid — image only, no text. The bound values are
+ * The dropdown binds the selected image itself; the bound values are
  * unchanged: canon keeps the image id, a view keeps the media_url,
  * and the expiry is recorded alongside. */
+const canonSelectedImage = computed(() => {
+  const editing = editingCharacter.value
+  if (!editing) return null
+  return imageCreations.value.find((item) => item.id === editing.canonCreationId) ?? null
+})
+
+function viewSelectedImage(view: StudioCharacterViewId): StudioCreation | null {
+  const editing = editingCharacter.value
+  if (!editing) return null
+  return imageCreations.value.find((item) => item.media_url === editing.views[view].imageUrl) ?? null
+}
+
 function selectCanon(image: StudioCreation | null): void {
   const editing = editingCharacter.value
   if (!editing) return
@@ -1028,14 +1022,6 @@ function lockedItems(): string[] {
 
 function freeItems(): string[] {
   return editingCharacter.value ? splitLockedFreeItems(editingCharacter.value.free) : []
-}
-
-function lockedCustomItems(): string[] {
-  return partitionLockedFreeItems(editingCharacter.value?.locked ?? '', studioCharacterLockedOptions).custom
-}
-
-function freeCustomItems(): string[] {
-  return partitionLockedFreeItems(editingCharacter.value?.free ?? '', studioCharacterFreeOptions).custom
 }
 
 function isLockedOptionSelected(option: StudioCharacterLockedFreeOption): boolean {
@@ -1540,32 +1526,47 @@ async function regenerate() {
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* Thumbnail pickers for the canon close-up and per-view references:
- * a grid of image + prompt snippet + created time. Selected state
- * reuses the global .is-selected rule, so dark mode stays correct. */
-.studio-image-pick {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: 0.5rem;
+/* Unified LOCKED / FREE tag bar: every current item (chip or custom) shows
+ * as a removable tag, with an inline input for typing new items. */
+.studio-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  border-radius: 0.8rem;
+  padding: 0.45rem 0.6rem;
 }
 
-.studio-image-pick-none,
-.studio-image-pick-item {
+.studio-tags button {
   border: 1px solid rgba(24, 24, 27, 0.12);
   background: transparent;
   color: inherit;
   border-radius: 0.8rem;
-  padding: 0.45rem;
-  text-align: left;
+  padding: 0.3rem 0.6rem;
   font: inherit;
 }
 
-.studio-image-pick-item img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 0.5rem;
+.studio-tags input {
+  flex: 1;
+  min-width: 8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.3rem 0.2rem;
+}
+
+.studio-tags input:focus {
+  outline: none;
+}
+
+:global(.dark) .studio-tags {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+:global(.dark) .studio-tags button {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Selected option buttons (mode, aspect ratio, style chips, category, tabs): the plain

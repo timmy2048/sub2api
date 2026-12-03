@@ -130,7 +130,6 @@ export default {
       retry: 'Retry',
       correctionsCount: '{count} corrections logged',
       canonNone: 'None',
-      customAdd: 'Add',
       customRemove: 'Remove {item}',
       canonEmpty: 'No images to attach yet — generate one first, then come back and pick it.',
       lockedOptions: {

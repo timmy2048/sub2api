@@ -1271,15 +1271,18 @@ describe('StudioView character profiles (Layer 2)', () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [live, dead, stale], total: 3, page: 1, page_size: 24, pages: 1 })
     const wrapper = await openCharactersTab()
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    // Only the live image renders as a thumbnail, in both pickers.
+    // Only the live image is offered, in both pickers; options live inside the dropdowns.
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
     const canonPick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
     expect((canonPick.find('img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
     expect(wrapper.find('[data-testid="studio-canon-pick-img_dead"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="studio-canon-pick-img_stale"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="studio-view-pick-front-img_live"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="studio-view-pick-front-img_dead"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="studio-view-pick-front-img_live"]').exists()).toBe(false)
     // The none option is present in both pickers.
     expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="studio-view-select-front"]').trigger('click')
+    expect(wrapper.find('[data-testid="studio-view-pick-front-img_live"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="studio-view-pick-front-img_dead"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="studio-view-none-front"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -1296,7 +1299,9 @@ describe('StudioView character profiles (Layer 2)', () => {
     const wrapper = await openCharactersTab()
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
     await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
+    await wrapper.get('[data-testid="studio-view-select-front"]').trigger('click')
     await wrapper.get('[data-testid="studio-view-pick-front-img_live"]').trigger('click')
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
@@ -1307,6 +1312,45 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(sent.canonCreationId).toBe('img_live')
     expect(sent.canonExpiresAt).toBe(future)
     expect(sent.views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future })
+    wrapper.unmount()
+  })
+
+  it('the closed canon trigger shows the selected thumbnail', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    // Nothing selected yet: the trigger shows the none label, not a thumbnail.
+    expect(wrapper.get('[data-testid="studio-canon-select"]').text()).toContain('studio.characters.canonNone')
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
+    await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
+    // The dropdown closes and the trigger now shows the chosen thumbnail.
+    expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+    const triggerImg = wrapper.get('[data-testid="studio-canon-select"]').find('img')
+    expect((triggerImg.element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    // Reopening marks the chosen option visibly.
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
+    const pick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
+    expect(pick.classes()).toContain('is-selected')
+    expect(pick.attributes('aria-selected')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('a selected chip appears as a tag and removing the tag untoggles the chip', async () => {
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-locked-chip-faceShape"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text())).toEqual(['脸型 ×'])
+    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.find('[data-testid="studio-locked-tag"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(0)
+    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('false')
     wrapper.unmount()
   })
 
@@ -1331,7 +1375,8 @@ describe('StudioView character profiles (Layer 2)', () => {
     // No live images, so the canon picker shows the empty note instead of options.
     expect(wrapper.text()).toContain('studio.characters.canonEmpty')
     expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="studio-view-none-front"]').attributes('aria-checked')).toBe('true')
+    await wrapper.get('[data-testid="studio-view-select-front"]').trigger('click')
+    expect(wrapper.get('[data-testid="studio-view-none-front"]').attributes('aria-selected')).toBe('true')
     wrapper.unmount()
   })
 
@@ -1393,13 +1438,13 @@ describe('StudioView character profiles (Layer 2)', () => {
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
     await wrapper.get('[data-testid="studio-locked-custom-input"]').setValue('左眉疤痕')
-    await wrapper.get('[data-testid="studio-locked-custom-add"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-custom-tag"]')).toHaveLength(1)
-    expect(wrapper.find('[data-testid="studio-locked-custom-tag"]').text()).toContain('左眉疤痕')
+    await wrapper.get('[data-testid="studio-locked-custom-input"]').trigger('keyup.enter')
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="studio-locked-tag"]').text()).toContain('左眉疤痕')
     // Adding the same item again does not duplicate it.
     await wrapper.get('[data-testid="studio-locked-custom-input"]').setValue('左眉疤痕')
-    await wrapper.get('[data-testid="studio-locked-custom-add"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-custom-tag"]')).toHaveLength(1)
+    await wrapper.get('[data-testid="studio-locked-custom-input"]').trigger('keyup.enter')
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(1)
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
@@ -1408,19 +1453,21 @@ describe('StudioView character profiles (Layer 2)', () => {
     wrapper.unmount()
   })
 
-  it('removing a custom tag drops it from the stored string', async () => {
+  it('removing a tag drops it from the stored string', async () => {
     const profile = seedProfile()
     seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-custom-tag"]')).toHaveLength(2)
-    await wrapper.findAll('[data-testid="studio-locked-custom-tag"]')[0].trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-custom-tag"]')).toHaveLength(1)
+    // The tag bar lists every current item: two chips and two custom tags.
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text()))
+      .toEqual(['脸型 ×', '左眉疤痕 ×', '发型 ×', '服装 ×'])
+    await wrapper.findAll('[data-testid="studio-locked-tag"]')[0].trigger('click')
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(3)
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
     const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('脸型、发型、服装')
+    expect(sent.locked).toBe('左眉疤痕、发型、服装')
     wrapper.unmount()
   })
 
@@ -1432,7 +1479,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="studio-locked-chip-hairstyle"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="studio-locked-chip-eyeColor"]').attributes('aria-pressed')).toBe('false')
-    expect(wrapper.findAll('[data-testid="studio-locked-custom-tag"]').map((tag) => tag.text())).toEqual(['左眉疤痕 ×', '服装 ×'])
+    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text())).toEqual(['脸型 ×', '左眉疤痕 ×', '发型 ×', '服装 ×'])
     expect(wrapper.get('[data-testid="studio-free-chip-expression"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="studio-free-chip-pose"]').attributes('aria-pressed')).toBe('true')
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
@@ -1456,11 +1503,15 @@ describe('StudioView character profiles (Layer 2)', () => {
     const wrapper = await openCharactersTab()
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
     const pick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
     expect((pick.find('img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
     await pick.trigger('click')
-    expect(pick.attributes('aria-checked')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-canon-none"]').attributes('aria-checked')).toBe('false')
+    // The dropdown closes and the trigger shows the chosen thumbnail.
+    expect(wrapper.get('[data-testid="studio-canon-select"]').find('img').exists()).toBe(true)
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
+    expect(wrapper.get('[data-testid="studio-canon-pick-img_live"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="studio-canon-none"]').attributes('aria-selected')).toBe('false')
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
@@ -1487,7 +1538,8 @@ describe('StudioView character profiles (Layer 2)', () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    expect(wrapper.get('[data-testid="studio-canon-pick-img_live"]').attributes('aria-checked')).toBe('true')
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
+    expect(wrapper.get('[data-testid="studio-canon-pick-img_live"]').attributes('aria-selected')).toBe('true')
     await wrapper.get('[data-testid="studio-canon-none"]').trigger('click')
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()

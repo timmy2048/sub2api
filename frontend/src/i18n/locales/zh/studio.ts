@@ -130,7 +130,6 @@ export default {
       retry: '重试',
       correctionsCount: '修正记录 {count} 条',
       canonNone: '不关联',
-      customAdd: '添加',
       customRemove: '移除 {item}',
       canonEmpty: '还没有可关联的图片：先去生成一张，完成后回来选。',
       lockedOptions: {
