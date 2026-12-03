@@ -43,7 +43,7 @@ vi.mock('@/api/studio', () => ({
 
 import StudioView from '../StudioView.vue'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
-import { generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
+import { generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -335,12 +335,12 @@ describe('StudioView resume polling', () => {
     await flushPromises()
     // The pending video is back on the stage, generating.
     expect(wrapper.text()).toContain('studio.canvas.generating')
-    // One poll tick later the video is done and the stage plays it.
+    // One poll tick later the video is done and the stage shows its cover.
     await vi.advanceTimersByTimeAsync(2500)
     await flushPromises()
     expect(vi.mocked(getStudioVideo)).toHaveBeenCalledWith('vid_pending')
-    expect(wrapper.find('video').exists()).toBe(true)
-    expect(wrapper.find('video').attributes('src')).toBe('https://cdn.example/video.mp4')
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('.studio-video-cover').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -394,7 +394,7 @@ describe('StudioView video player', () => {
     await flushPromises()
     await vi.advanceTimersByTimeAsync(2500)
     await flushPromises()
-    expect(wrapper.find('video').exists()).toBe(true)
+    expect(wrapper.find('.studio-video-cover').exists()).toBe(true)
     return wrapper
   }
 
@@ -414,47 +414,225 @@ describe('StudioView video player', () => {
     wrapper.unmount()
   })
 
-  it('stage video: preloads fully, shows the first frame as poster, click opens the file in a new tab', async () => {
+  it('stage video: shows a clickable cover with the first frame, click opens the file in a new tab', async () => {
     const wrapper = await mountWithStageVideo(completedVideo())
-    const video = wrapper.find('video')
-    expect(video.attributes('preload')).toBe('auto')
-    expect(video.attributes('poster')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
-    expect(video.attributes('src')).toBe('https://cdn.example/video.mp4')
-    await video.trigger('click')
+    expect(wrapper.find('video').exists()).toBe(false)
+    const cover = wrapper.find('.studio-video-cover')
+    expect(cover.exists()).toBe(true)
+    expect(cover.find('img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(cover.text()).toContain('studio.actions.openToView')
+    await cover.trigger('click')
     expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
     wrapper.unmount()
   })
 
-  it('stage video: a playback failure shows an open-in-new-tab link instead of the video', async () => {
+  it('stage video: no in-page player and no failure copy', async () => {
     const wrapper = await mountWithStageVideo(completedVideo())
-    await wrapper.find('video').trigger('error')
     expect(wrapper.find('video').exists()).toBe(false)
-    const link = wrapper.find('.studio-video-failed a')
-    expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('https://cdn.example/video.mp4')
-    expect(link.attributes('target')).toBe('_blank')
-    expect(link.text()).toBe('studio.actions.openInNewTab')
-    expect(wrapper.text()).toContain('studio.player.failed')
+    expect(wrapper.find('.studio-video-failed').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('studio.player.failed')
     wrapper.unmount()
   })
 
-  it('history video card: click opens the file in a new tab, failure shows the open link', async () => {
+  it('stage action row uses short labels that fit on one line', async () => {
+    const wrapper = await mountWithStageVideo(completedVideo())
+    const labels = wrapper.findAll('.studio-stage-actions button').map((button) => button.text())
+    expect(labels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.regenerate', 'studio.actions.reuse'])
+    wrapper.unmount()
+  })
+
+  it('history video card: cover click opens the file in a new tab, no in-page player', async () => {
     const video = completedVideo()
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [video], total: 1, page: 1, page_size: 24, pages: 1 })
     const wrapper = mount(StudioView)
     await flushPromises()
     await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
-    const cardVideo = wrapper.find('.studio-history video')
-    expect(cardVideo.exists()).toBe(true)
-    expect(cardVideo.attributes('preload')).toBe('auto')
-    expect(cardVideo.attributes('poster')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
-    await cardVideo.trigger('click')
-    expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
-    await cardVideo.trigger('error')
     expect(wrapper.find('.studio-history video').exists()).toBe(false)
-    const link = wrapper.find('.studio-history .studio-video-failed a')
-    expect(link.attributes('href')).toBe('https://cdn.example/video.mp4')
-    expect(link.text()).toBe('studio.actions.openInNewTab')
+    const cover = wrapper.find('.studio-history .studio-video-cover')
+    expect(cover.exists()).toBe(true)
+    expect(cover.find('img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(cover.text()).toContain('studio.actions.openToView')
+    await cover.trigger('click')
+    expect(window.open).toHaveBeenCalledWith('https://cdn.example/video.mp4', '_blank', 'noopener')
+    expect(wrapper.find('.studio-history .studio-video-failed').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('studio.player.failed')
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView generation progress', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(generateStudioImage).mockReset()
+    vi.mocked(generateStudioVideo).mockReset()
+    vi.mocked(getStudioVideo).mockReset()
+    // Fake Date too: the elapsed clock reads Date.now(), so the estimate
+    // only advances when the fake clock does. flushPromises uses
+    // setImmediate, which stays real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    authState.isAuthenticated = false
+  })
+
+  function queuedVideo(): StudioCreation {
+    return {
+      id: 'vid_new', kind: 'video', mode: 'generate', prompt: 'mist drifts',
+      model: 'muse-video', aspect_ratio: '16:9', duration: 7, status: 'queued',
+      media_url: '', cost: 0.15, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    }
+  }
+
+  it('video generation shows an estimated percentage capped below 100%', async () => {
+    const queued = queuedVideo()
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(generateStudioVideo).mockResolvedValue(queued)
+    // The video stays in progress: polling keeps running so the estimate is observable.
+    vi.mocked(getStudioVideo).mockResolvedValue({ ...queued, status: 'in_progress' })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('mist drifts, slow push-in')
+    await wrapper.get('[data-testid="studio-generate"]').trigger('click')
+    await flushPromises()
+
+    const bar = () => wrapper.get('[data-testid="studio-progress"]')
+    expect(bar().exists()).toBe(true)
+    expect(wrapper.find('[data-testid="studio-elapsed"]').exists()).toBe(false)
+    // 30s into a 75s video estimate: 40%.
+    await vi.advanceTimersByTimeAsync(30000)
+    await flushPromises()
+    expect(bar().attributes('aria-valuenow')).toBe('40')
+    // Far past the estimate the bar parks at 95% and never claims 100%.
+    await vi.advanceTimersByTimeAsync(300000)
+    await flushPromises()
+    expect(bar().attributes('aria-valuenow')).toBe('95')
+    wrapper.unmount()
+  })
+
+  it('image generation shows an estimated percentage capped below 100%', async () => {
+    // Hold the image POST open so the progress state is observable.
+    let resolveImage!: (value: StudioCreation) => void
+    vi.mocked(generateStudioImage).mockImplementation(() => new Promise((resolve) => { resolveImage = resolve }))
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('a quiet lake')
+    await wrapper.get('[data-testid="studio-generate"]').trigger('click')
+    await flushPromises()
+
+    const bar = () => wrapper.get('[data-testid="studio-progress"]')
+    expect(bar().exists()).toBe(true)
+    expect(wrapper.find('[data-testid="studio-elapsed"]').exists()).toBe(false)
+    // 10s into a 20s image estimate: 50%.
+    await vi.advanceTimersByTimeAsync(10000)
+    await flushPromises()
+    expect(bar().attributes('aria-valuenow')).toBe('50')
+    // Far past the estimate: parks at 95%.
+    await vi.advanceTimersByTimeAsync(120000)
+    await flushPromises()
+    expect(bar().attributes('aria-valuenow')).toBe('95')
+    // Completing the job clears the progress state and shows the image.
+    resolveImage({
+      id: 'img_done', kind: 'image', mode: 'generate', prompt: 'a quiet lake',
+      model: 'muse-image', aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://cdn.example/img.webp', cost: 0.008, error_message: '',
+      created_at: new Date().toISOString(), expires_at: null, expired: false,
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="studio-progress"]').exists()).toBe(false)
+    expect(wrapper.find('.studio-stage img').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView history cards', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+  })
+
+  afterEach(() => {
+    authState.isAuthenticated = false
+  })
+
+  function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-tabs button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing tab button ${key}`)
+    return found
+  }
+
+  function historyAction(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-history-actions button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing history action ${key}`)
+    return found
+  }
+
+  function imageItem(overrides: Partial<StudioCreation> = {}): StudioCreation {
+    return {
+      id: 'img_one', kind: 'image', mode: 'generate', prompt: 'alpine lake at dawn',
+      model: 'muse-image', aspect_ratio: '9:16', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: null, expired: false,
+      ...overrides,
+    }
+  }
+
+  function videoItem(overrides: Partial<StudioCreation> = {}): StudioCreation {
+    return {
+      id: 'vid_one', kind: 'video', mode: 'generate', prompt: 'mist drifts, slow push-in',
+      model: 'muse-video', aspect_ratio: '9:16', duration: 7, status: 'completed',
+      media_url: 'https://cdn.example/video.mp4', cost: 0.15, error_message: '',
+      created_at: new Date().toISOString(), expires_at: null, expired: false,
+      ...overrides,
+    }
+  }
+
+  async function mountWithHistory(items: StudioCreation[]) {
+    vi.mocked(listStudioCreations).mockResolvedValue({ items, total: items.length, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    return wrapper
+  }
+
+  it('history cards do not show the prompt text', async () => {
+    const wrapper = await mountWithHistory([imageItem(), videoItem()])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(2)
+    for (const card of cards) {
+      expect(card.text()).not.toContain('alpine lake at dawn')
+      expect(card.text()).not.toContain('mist drifts, slow push-in')
+    }
+    // Status and remaining time are still shown.
+    expect(wrapper.text()).toContain('studio.status.completed')
+    wrapper.unmount()
+  })
+
+  it('reuse still restores the prompt even though the card hides it', async () => {
+    const wrapper = await mountWithHistory([videoItem()])
+    expect(wrapper.find('.studio-history').text()).not.toContain('mist drifts, slow push-in')
+    await historyAction(wrapper, 'studio.actions.reuse').trigger('click')
+    expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toBe('mist drifts, slow push-in')
+    wrapper.unmount()
+  })
+
+  it('history action rows use short labels that fit on one line', async () => {
+    const wrapper = await mountWithHistory([videoItem(), imageItem()])
+    const cards = wrapper.findAll('.studio-history')
+    expect(cards).toHaveLength(2)
+    const videoLabels = cards[0].findAll('.studio-history-actions button').map((button) => button.text())
+    expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.reuse'])
+    const imageLabels = cards[1].findAll('.studio-history-actions button').map((button) => button.text())
+    expect(imageLabels).toEqual(['studio.actions.download', 'studio.actions.videoFromImage', 'studio.actions.reuse'])
     wrapper.unmount()
   })
 })

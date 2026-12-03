@@ -53,18 +53,16 @@ export default {
     canvas: {
       empty: 'The stage is clear. Pick a template or write a prompt.',
       generating: 'Generating',
-      elapsed: '{seconds}s',
+      progress: '{percent}%',
     },
     actions: {
       download: 'Download',
-      openInNewTab: 'Open in new tab',
+      openView: 'Open to view',
+      openToView: 'Click to open and view',
       regenerate: 'Regenerate',
       reuse: 'Reuse parameters',
-      edit: 'Edit this image',
-      videoFromImage: 'Make a video from this image',
-    },
-    player: {
-      failed: 'In-page playback failed. You can open the original file in a new tab.',
+      edit: 'Edit',
+      videoFromImage: 'Make a video',
     },
     status: {
       queued: 'Queued',

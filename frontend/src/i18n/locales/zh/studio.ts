@@ -53,18 +53,16 @@ export default {
     canvas: {
       empty: '舞台是空的。选一个模板，或直接写提示词。',
       generating: '生成中',
-      elapsed: '{seconds} 秒',
+      progress: '{percent}%',
     },
     actions: {
       download: '下载',
-      openInNewTab: '在新标签页打开',
+      openView: '打开查看',
+      openToView: '点击打开查看',
       regenerate: '重新生成',
       reuse: '复用参数',
-      edit: '编辑这张图',
-      videoFromImage: '用这张图生成视频',
-    },
-    player: {
-      failed: '站内播放失败，可以在新标签页打开原文件观看。',
+      edit: '编辑',
+      videoFromImage: '生成视频',
     },
     status: {
       queued: '排队中',
