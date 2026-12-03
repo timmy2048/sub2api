@@ -16,6 +16,9 @@ const (
 	StudioKindVideo    = "video"
 	StudioModeGenerate = "generate"
 	StudioModeEdit     = "edit"
+	// StudioModeImageToVideo marks a video generated from a first-frame
+	// reference image (picked from the user's own generations, or uploaded).
+	StudioModeImageToVideo = "image_to_video"
 
 	StudioCodeInsufficientBalance = "INSUFFICIENT_BALANCE"
 	StudioCodeInvalidDuration     = "INVALID_DURATION"
@@ -75,27 +78,35 @@ type StudioCreation struct {
 	RequestID    string
 	Charged      bool
 	Refunded     bool
-	ExpiresAt    *time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// ReferenceImageURL is the first-frame image for an image_to_video
+	// generation (a picked generation's media URL). Uploaded first frames
+	// are sent to upstream as data URLs and leave this empty.
+	ReferenceImageURL string
+	// ReferenceR2Key is reserved for a future stored-upload path; empty
+	// until uploaded first frames are persisted.
+	ReferenceR2Key string
+	ExpiresAt      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // StudioCreationPublic is the JSON shape returned to the signed-in user.
 type StudioCreationPublic struct {
-	ID           string     `json:"id"`
-	Kind         string     `json:"kind"`
-	Mode         string     `json:"mode"`
-	Prompt       string     `json:"prompt"`
-	Model        string     `json:"model"`
-	AspectRatio  string     `json:"aspect_ratio"`
-	Duration     int        `json:"duration,omitempty"`
-	Status       string     `json:"status"`
-	MediaURL     string     `json:"media_url"`
-	Cost         float64    `json:"cost"`
-	ErrorMessage string     `json:"error_message"`
-	CreatedAt    time.Time  `json:"created_at"`
-	ExpiresAt    *time.Time `json:"expires_at"`
-	Expired      bool       `json:"expired"`
+	ID                string     `json:"id"`
+	Kind              string     `json:"kind"`
+	Mode              string     `json:"mode"`
+	Prompt            string     `json:"prompt"`
+	Model             string     `json:"model"`
+	AspectRatio       string     `json:"aspect_ratio"`
+	Duration          int        `json:"duration,omitempty"`
+	Status            string     `json:"status"`
+	MediaURL          string     `json:"media_url"`
+	Cost              float64    `json:"cost"`
+	ErrorMessage      string     `json:"error_message"`
+	ReferenceImageURL string     `json:"reference_image_url,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	ExpiresAt         *time.Time `json:"expires_at"`
+	Expired           bool       `json:"expired"`
 }
 
 func (c *StudioCreation) Public(now time.Time) StudioCreationPublic {
@@ -112,7 +123,8 @@ func (c *StudioCreation) Public(now time.Time) StudioCreationPublic {
 	return StudioCreationPublic{
 		ID: c.ID, Kind: c.Kind, Mode: c.Mode, Prompt: c.Prompt, Model: c.Model,
 		AspectRatio: c.AspectRatio, Duration: c.Duration, Status: status, MediaURL: media,
-		Cost: c.Cost, ErrorMessage: c.ErrorMessage, CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
+		Cost: c.Cost, ErrorMessage: c.ErrorMessage, ReferenceImageURL: c.ReferenceImageURL,
+		CreatedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt,
 		Expired: expired,
 	}
 }
@@ -305,6 +317,19 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 	if size != "" {
 		body["size"] = size
 	}
+	// A reference image turns this into an image-to-video generation: the
+	// same helper GenerateImage uses maps reference_image_url to body["image"],
+	// and createVideo forwards it to upstream as images. Plain video requests
+	// carry no reference and are untouched.
+	hasReference := studioApplyReference(body)
+	mode := StudioModeGenerate
+	referenceURL := ""
+	if hasReference {
+		mode = StudioModeImageToVideo
+		if ref, _ := body["image"].(string); strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
+			referenceURL = ref
+		}
+	}
 	price := s.price(ctx, MuseModelVideo)
 	requestID := newMuseID("req_")
 	body["studio_request_id"] = requestID
@@ -318,7 +343,8 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 		if errors.As(err, &invalid) {
 			return nil, &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidDuration, Message: invalid.Error()}
 		}
-		failed := s.newCreation(userID, StudioKindVideo, StudioModeGenerate, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+		failed := s.newCreation(userID, StudioKindVideo, mode, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+		failed.ReferenceImageURL = referenceURL
 		failed.Status = MuseTaskFailed
 		failed.ErrorMessage = publicMediaMessage(err.Error())
 		failed.Refunded = price > 0
@@ -328,7 +354,8 @@ func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[
 	if task.RequestID != "" {
 		requestID = task.RequestID
 	}
-	item := s.newCreation(userID, StudioKindVideo, StudioModeGenerate, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+	item := s.newCreation(userID, StudioKindVideo, mode, prompt, MuseModelVideo, ratio, seconds, price, requestID)
+	item.ReferenceImageURL = referenceURL
 	item.ID = task.ID
 	item.MuseTaskID = task.ID
 	item.Status = task.Status

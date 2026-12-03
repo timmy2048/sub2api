@@ -43,7 +43,7 @@ vi.mock('@/api/studio', () => ({
 
 import StudioView from '../StudioView.vue'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
-import { getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
+import { generateStudioVideo, getStudioVideo, listStudioCreations, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -350,6 +350,144 @@ describe('StudioView resume polling', () => {
     await flushPromises()
     expect(wrapper.find('.studio-stage-copy').text()).toBe('studio.canvas.empty')
     expect(vi.mocked(getStudioVideo)).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView image to video', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(generateStudioVideo).mockReset()
+    vi.mocked(generateStudioVideo).mockResolvedValue({
+      id: 'vid_new', kind: 'video', mode: 'generate', prompt: 'mist drifts',
+      model: 'muse-video', aspect_ratio: '16:9', duration: 7, status: 'queued',
+      media_url: '', cost: 0.15, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    })
+  })
+
+  afterEach(() => {
+    authState.isAuthenticated = false
+  })
+
+  function imageItem(overrides: Partial<StudioCreation> = {}): StudioCreation {
+    return {
+      id: 'img_one', kind: 'image', mode: 'generate', prompt: 'alpine lake at dawn',
+      model: 'muse-image', aspect_ratio: '9:16', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: null, expired: false,
+      ...overrides,
+    }
+  }
+
+  function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-tabs button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing tab button ${key}`)
+    return found
+  }
+
+  function historyAction(wrapper: ReturnType<typeof mount>, key: string) {
+    const found = wrapper.findAll('.studio-history-actions button').find((button) => button.text() === key)
+    if (!found) throw new Error(`missing history action ${key}`)
+    return found
+  }
+
+  function selectedRatio(wrapper: ReturnType<typeof mount>): string {
+    const selected = wrapper.findAll('.studio-ratios button').find((button) => button.classes().includes('is-selected'))
+    if (!selected) throw new Error('no ratio selected')
+    return selected.text()
+  }
+
+  it('shows the first-frame reference area in video mode', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    expect(wrapper.text()).toContain('studio.firstFrame')
+    expect(wrapper.text()).toContain('studio.firstFrameHint')
+    expect(wrapper.find('.studio-drop').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('starts a video from a history image: first frame set, ratio follows the image, prompt left empty', async () => {
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [imageItem()], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    await historyAction(wrapper, 'studio.actions.videoFromImage').trigger('click')
+
+    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
+    expect(selectedRatio(wrapper)).toBe('9:16')
+    expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toBe('')
+    // The picked image is attached as the first frame and the prompt hint
+    // switches to the image-to-video wording.
+    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(wrapper.get('[data-testid="studio-prompt"]').attributes('placeholder')).toBe('studio.promptPlaceholderI2V')
+    wrapper.unmount()
+  })
+
+  it('picks the closest video ratio for a picked image', async () => {
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockResolvedValue({
+      items: [imageItem({ id: 'img_wide', aspect_ratio: '3:4', media_url: 'https://media.sujinai.com/muse/image/2026/12/def.webp' })],
+      total: 1, page: 1, page_size: 24, pages: 1,
+    })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    await historyAction(wrapper, 'studio.actions.videoFromImage').trigger('click')
+    expect(selectedRatio(wrapper)).toBe('9:16')
+    wrapper.unmount()
+  })
+
+  it('re-attaches the first frame when reusing an image-to-video generation', async () => {
+    authState.isAuthenticated = true
+    const video: StudioCreation = {
+      id: 'vid_i2v', kind: 'video', mode: 'image_to_video', prompt: 'mist drifts, slow push-in',
+      model: 'muse-video', aspect_ratio: '16:9', duration: 7, status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/video/2026/12/xyz.mp4', cost: 0.15,
+      error_message: '', reference_image_url: 'https://media.sujinai.com/muse/image/2026/12/abc.webp',
+      created_at: new Date().toISOString(), expires_at: null, expired: false,
+    }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [video], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    await historyAction(wrapper, 'studio.actions.reuse').trigger('click')
+
+    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
+    expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toBe('mist drifts, slow push-in')
+    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    wrapper.unmount()
+  })
+
+  it('sends the attached first-frame file when generating a video', async () => {
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:frame'), configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    const ratioButton = wrapper.findAll('.studio-ratios button').find((button) => button.text() === '16:9')
+    if (!ratioButton) throw new Error('missing 16:9 ratio button')
+    await ratioButton.trigger('click')
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('mist drifts, slow push-in')
+    const file = new File(['fake-png-bytes'], 'frame.png', { type: 'image/png' })
+    const input = wrapper.find('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    await wrapper.get('[data-testid="studio-generate"]').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(generateStudioVideo)).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'mist drifts, slow push-in',
+      aspectRatio: '16:9',
+      duration: 5,
+      referenceFile: file,
+    }))
     wrapper.unmount()
   })
 })

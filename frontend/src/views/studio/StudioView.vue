@@ -35,7 +35,7 @@
             data-testid="studio-prompt"
             v-model="draft.prompt"
             rows="7"
-            :placeholder="t('studio.promptPlaceholder')"
+            :placeholder="promptPlaceholder"
           />
 
           <p class="studio-field">{{ t('studio.chipsLabel') }}</p>
@@ -50,21 +50,21 @@
             >{{ t(chip.label) }}</button>
           </div>
 
-          <template v-if="draft.mode === 'image'">
-            <p class="studio-field">{{ t('studio.reference') }}</p>
+          <template v-if="draft.mode === 'image' || draft.mode === 'video'">
+            <p class="studio-field">{{ draft.mode === 'video' ? t('studio.firstFrame') : t('studio.reference') }}</p>
             <div
               class="studio-drop"
               @dragover.prevent
               @drop.prevent="onDrop"
             >
               <input ref="fileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif" @change="onFile" />
-              <button v-if="!referencePreview" type="button" class="studio-drop-button" @click="fileInput?.click()">{{ t('studio.referenceHint') }}</button>
+              <button v-if="!referencePreview" type="button" class="studio-drop-button" @click="fileInput?.click()">{{ draft.mode === 'video' ? t('studio.firstFrameHint') : t('studio.referenceHint') }}</button>
               <div v-else class="studio-reference">
                 <img :src="referencePreview" alt="" />
                 <button type="button" @click="clearReference">{{ t('studio.referenceRemove') }}</button>
               </div>
             </div>
-            <p v-if="referencePreview" class="studio-note">{{ t('studio.editing') }}</p>
+            <p v-if="referencePreview" class="studio-note">{{ draft.mode === 'video' ? t('studio.firstFrameNote') : t('studio.editing') }}</p>
           </template>
 
           <p class="studio-field">{{ t('studio.aspect') }}</p>
@@ -186,6 +186,7 @@
               </span>
               <span class="studio-history-actions">
                 <button v-if="item.media_url && !item.expired && !isPast(item)" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
+                <button v-if="item.kind === 'image' && item.media_url && !item.expired && !isPast(item)" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
             </article>
@@ -273,6 +274,11 @@ const visibleTemplates = computed(() => {
 const localeCode = computed(() => String(locale.value || 'en'))
 const busy = computed(() => submitting.value || polling.value)
 const referencePreview = computed(() => objectUrl.value || referenceUrl.value)
+// With a first frame attached, the prompt should only describe what is not
+// in the image: action, camera move, time, change.
+const promptPlaceholder = computed(() => (draft.mode === 'video' && referencePreview.value
+  ? t('studio.promptPlaceholderI2V')
+  : t('studio.promptPlaceholder')))
 const stageMediaUrl = computed(() => stage.value?.media_url || '')
 const stageImage = computed(() => stage.value?.kind === 'image' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
 const stageVideo = computed(() => stage.value?.kind === 'video' && !!stage.value.media_url && !stage.value.expired && stage.value.status === 'completed')
@@ -358,7 +364,43 @@ function setReferenceFile(file: File | null) {
   objectUrl.value = ''
   referenceFile.value = file
   referenceUrl.value = ''
-  if (file) objectUrl.value = URL.createObjectURL(file)
+  if (file) {
+    objectUrl.value = URL.createObjectURL(file)
+    if (draft.mode === 'video') autoFitVideoRatio(objectUrl.value)
+  }
+}
+
+// Pick the video ratio closest to a "W:H" ratio string. Used when a first
+// frame is picked from history or uploaded, so the video frame follows the
+// image instead of forcing the user to guess.
+function closestVideoRatio(ratio: string): string {
+  const [w, h] = ratio.split(':').map(Number)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return '16:9'
+  const target = w / h
+  let best = '16:9'
+  let bestDiff = Number.POSITIVE_INFINITY
+  for (const candidate of videoRatios) {
+    const [cw, ch] = candidate.split(':').map(Number)
+    const diff = Math.abs(target - cw / ch)
+    if (diff < bestDiff) {
+      best = candidate
+      bestDiff = diff
+    }
+  }
+  return best
+}
+
+// After an upload in video mode, read the image's real dimensions and move
+// the aspect ratio to the closest video ratio. The guard keeps a stale load
+// from overriding a newer selection.
+function autoFitVideoRatio(url: string) {
+  const img = new Image()
+  img.onload = () => {
+    if (objectUrl.value === url && draft.mode === 'video' && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      draft.aspectRatio = closestVideoRatio(`${img.naturalWidth}:${img.naturalHeight}`)
+    }
+  }
+  img.src = url
 }
 
 function onFile(event: Event) {
@@ -416,8 +458,10 @@ function reuse(item: StudioCreation) {
   if (item.duration) draft.duration = item.duration
   draft.selectedTemplateId = null
   clearReference()
-  if (item.kind === 'image' && item.media_url && !item.expired) {
-    referenceUrl.value = ''
+  // An image-to-video generation keeps its first frame when its parameters
+  // are reused, so regenerating it starts from the same image.
+  if (item.mode === 'image_to_video' && item.reference_image_url) {
+    referenceUrl.value = item.reference_image_url
   }
 }
 
@@ -426,6 +470,18 @@ function editImage(item: StudioCreation) {
   draft.selectedTemplateId = null
   setReferenceFile(null)
   referenceUrl.value = item.media_url
+}
+
+// Start a video from one of the user's own images: the image becomes the
+// first frame, the video ratio follows the image, and the prompt is left
+// empty so the user writes only what should move.
+function videoFromImage(item: StudioCreation) {
+  draft.mode = 'video'
+  draft.selectedTemplateId = null
+  setReferenceFile(null)
+  referenceUrl.value = item.media_url
+  draft.aspectRatio = closestVideoRatio(item.aspect_ratio)
+  draft.prompt = ''
 }
 
 function download(item: StudioCreation) {
@@ -513,7 +569,13 @@ async function generate() {
   startElapsed()
   try {
     const created = draft.mode === 'video'
-      ? await generateStudioVideo({ prompt: draft.prompt.trim(), aspectRatio: draft.aspectRatio, duration: draft.duration })
+      ? await generateStudioVideo({
+        prompt: draft.prompt.trim(),
+        aspectRatio: draft.aspectRatio,
+        duration: draft.duration,
+        referenceFile: referenceFile.value,
+        referenceUrl: referenceUrl.value,
+      })
       : await generateStudioImage({
         prompt: draft.prompt.trim(),
         aspectRatio: draft.aspectRatio,

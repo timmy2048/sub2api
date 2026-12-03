@@ -24,6 +24,10 @@ export default {
     referenceHint: 'Drop an image to edit it, or leave this empty.',
     referenceRemove: 'Remove reference',
     editing: 'This run edits the reference image.',
+    firstFrame: 'First frame',
+    firstFrameHint: 'Drop an image to use as the first frame, or leave this empty.',
+    firstFrameNote: 'This run starts from this first frame.',
+    promptPlaceholderI2V: 'Only write what is not in the image: action, camera move, time, change.',
     aspect: 'Aspect ratio',
     duration: 'Duration',
     durationValue: '{seconds}s',
@@ -57,6 +61,7 @@ export default {
       regenerate: 'Regenerate',
       reuse: 'Reuse parameters',
       edit: 'Edit this image',
+      videoFromImage: 'Make a video from this image',
     },
     status: {
       queued: 'Queued',
