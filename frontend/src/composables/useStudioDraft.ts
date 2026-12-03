@@ -1,3 +1,6 @@
+import { emptyBuilderFields } from '@/config/studioPromptBuilder'
+import type { StudioTemplateFields } from '@/config/studioTemplates'
+
 export type StudioDraftMode = 'image' | 'video'
 
 export interface StudioDraft {
@@ -6,6 +9,9 @@ export interface StudioDraft {
   aspectRatio: string
   duration: number
   selectedTemplateId: string | null
+  /* Prompt-builder fields (video mode). Persisted with the draft so a
+   * refresh restores the builder, not just the assembled prompt. */
+  builder: StudioTemplateFields
 }
 
 export const STUDIO_DRAFT_KEY = 'studio.draft.v1'
@@ -17,11 +23,23 @@ export function defaultStudioDraft(): StudioDraft {
     aspectRatio: '1:1',
     duration: 5,
     selectedTemplateId: null,
+    builder: emptyBuilderFields(),
   }
 }
 
 function isMode(value: unknown): value is StudioDraftMode {
   return value === 'image' || value === 'video'
+}
+
+function loadBuilder(value: unknown): StudioTemplateFields {
+  const fallback = emptyBuilderFields()
+  if (!value || typeof value !== 'object') return fallback
+  const source = value as Partial<StudioTemplateFields>
+  const next = { ...fallback }
+  for (const key of Object.keys(fallback) as (keyof StudioTemplateFields)[]) {
+    if (typeof source[key] === 'string') next[key] = source[key] as string
+  }
+  return next
 }
 
 export function loadStudioDraft(storage: Storage | null = safeStorage()): StudioDraft {
@@ -38,6 +56,7 @@ export function loadStudioDraft(storage: Storage | null = safeStorage()): Studio
       aspectRatio: typeof parsed.aspectRatio === 'string' && parsed.aspectRatio ? parsed.aspectRatio : fallback.aspectRatio,
       duration: Number.isFinite(duration) ? Math.min(10, Math.max(1, Math.round(duration))) : fallback.duration,
       selectedTemplateId: typeof parsed.selectedTemplateId === 'string' ? parsed.selectedTemplateId : null,
+      builder: loadBuilder(parsed.builder),
     }
   } catch {
     return fallback
@@ -52,6 +71,7 @@ export function saveStudioDraft(draft: StudioDraft, storage: Storage | null = sa
     aspectRatio: draft.aspectRatio,
     duration: draft.duration,
     selectedTemplateId: draft.selectedTemplateId,
+    builder: draft.builder,
   }
   storage.setItem(STUDIO_DRAFT_KEY, JSON.stringify(payload))
 }

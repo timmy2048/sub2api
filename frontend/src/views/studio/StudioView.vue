@@ -50,6 +50,48 @@
             >{{ t(chip.label) }}</button>
           </div>
 
+          <template v-if="draft.mode === 'video'">
+            <div class="studio-builder">
+              <button type="button" class="studio-builder-toggle" :aria-expanded="builderOpen" @click="builderOpen = !builderOpen">
+                <span>{{ t('studio.builder.title') }}</span>
+                <span aria-hidden="true">{{ builderOpen ? '▾' : '▸' }}</span>
+              </button>
+              <div v-if="builderOpen" class="studio-builder-body">
+                <p class="studio-note">{{ t('studio.builder.guidance') }}</p>
+                <div v-for="key in builderFieldKeys" :key="key" class="studio-builder-field">
+                  <label class="studio-field" :for="`studio-builder-${key}`">{{ builderFieldLabel(key) }}</label>
+                  <textarea
+                    :id="`studio-builder-${key}`"
+                    :data-testid="`studio-builder-${key}`"
+                    v-model="draft.builder[key]"
+                    rows="2"
+                    :placeholder="builderFieldPlaceholder(key)"
+                  />
+                  <template v-if="key === 'camera'">
+                    <div v-for="group in studioCameraVocabulary" :key="group.id" class="studio-camera-group">
+                      <p class="studio-camera-group-label">{{ cameraGroupLabel(group.id) }}</p>
+                      <div class="studio-camera-chips">
+                        <button
+                          v-for="item in group.items"
+                          :key="item.en"
+                          type="button"
+                          :title="item.note"
+                          :aria-pressed="isCameraChipActive(item)"
+                          :class="{ 'is-selected': isCameraChipActive(item) }"
+                          @click="toggleCameraChip(item)"
+                        >{{ cameraChipLabel(item) }}</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+                <div class="studio-builder-actions">
+                  <button type="button" class="studio-builder-fill" :disabled="!hasBuilderContent(draft.builder)" @click="fillPromptFromBuilder">{{ t('studio.builder.fillPrompt') }}</button>
+                  <button type="button" class="studio-builder-clear" @click="clearBuilder">{{ t('studio.builder.clear') }}</button>
+                </div>
+              </div>
+            </div>
+          </template>
+
           <template v-if="draft.mode === 'image' || draft.mode === 'video'">
             <p class="studio-field">{{ draft.mode === 'video' ? t('studio.firstFrame') : t('studio.reference') }}</p>
             <div
@@ -150,7 +192,6 @@
             <button type="button" :class="{ 'is-selected': category === 'cinematic' }" @click="category = 'cinematic'">{{ t('studio.categories.cinematic') }}</button>
             <button type="button" :class="{ 'is-selected': category === 'short_video' }" @click="category = 'short_video'">{{ t('studio.categories.short_video') }}</button>
             <button type="button" :class="{ 'is-selected': category === 'portrait' }" @click="category = 'portrait'">{{ t('studio.categories.portrait') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'scifi' }" @click="category = 'scifi'">{{ t('studio.categories.scifi') }}</button>
             <button type="button" :class="{ 'is-selected': category === 'nature' }" @click="category = 'nature'">{{ t('studio.categories.nature') }}</button>
           </div>
 
@@ -167,6 +208,7 @@
                 <small>{{ categoryLabel(item.category) }}</small>
                 <strong>{{ studioTemplateText(item, localeCode, 'title') }}</strong>
                 <em>{{ studioTemplateText(item, localeCode, 'subtitle') }}</em>
+                <small v-if="item.source" class="studio-template-source">{{ sourceLabel(item.source) }}</small>
               </span>
             </button>
           </div>
@@ -216,7 +258,9 @@ import {
   type StudioConfig,
   type StudioCreation,
 } from '@/api/studio'
-import { loadStudioTemplates, studioTemplateText, type StudioCategory, type StudioTemplate } from '@/config/studioTemplates'
+import { loadStudioTemplates, studioTemplateFieldKeys, studioTemplateText, type StudioCategory, type StudioTemplate, type StudioTemplateSource } from '@/config/studioTemplates'
+import { studioCameraVocabulary, type StudioCameraVocabItem } from '@/config/studioCameraVocabulary'
+import { assembleVideoPrompt, emptyBuilderFields, hasBuilderContent, hasSegment, toggleSegment } from '@/config/studioPromptBuilder'
 import { loadStudioDraft, saveStudioDraft, type StudioDraft } from '@/composables/useStudioDraft'
 import { useAuthStore } from '@/stores/auth'
 
@@ -237,6 +281,7 @@ const config = ref<StudioConfig>({
 })
 const tab = ref<'templates' | 'mine'>('templates')
 const category = ref<'all' | StudioCategory>('all')
+const builderOpen = ref(false)
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
 const submitting = ref(false)
@@ -356,25 +401,83 @@ function formatUSD(value: number): string {
  * active when one segment equals its text. Deriving the state from the prompt
  * keeps it correct when the user edits the prompt by hand, clears it, or
  * loads a template. */
-function promptSegments(prompt: string): string[] {
-  return prompt.split(',').map((part) => part.trim()).filter((part) => part.length > 0)
-}
-
 function isChipActive(chip: { text: string }): boolean {
-  const needle = chip.text.toLowerCase()
-  return promptSegments(draft.prompt).some((part) => part.toLowerCase() === needle)
+  return hasSegment(draft.prompt, chip.text)
 }
 
 function toggleChip(chip: { text: string }) {
-  if (isChipActive(chip)) {
-    const needle = chip.text.toLowerCase()
-    draft.prompt = promptSegments(draft.prompt)
-      .filter((part) => part.toLowerCase() !== needle)
-      .join(', ')
-    return
+  draft.prompt = toggleSegment(draft.prompt, chip.text)
+}
+
+/* Prompt builder (video mode): the eight fields assemble into the prompt
+ * in anchor's compile order. Field labels use static keys (like
+ * categoryLabel below) so the locale-completeness test can verify them. */
+const builderFieldKeys = studioTemplateFieldKeys
+
+function builderFieldLabel(key: keyof typeof draft.builder): string {
+  switch (key) {
+    case 'scene': return t('studio.builder.fields.scene')
+    case 'characters': return t('studio.builder.fields.characters')
+    case 'beats': return t('studio.builder.fields.beats')
+    case 'camera': return t('studio.builder.fields.camera')
+    case 'lighting': return t('studio.builder.fields.lighting')
+    case 'audio': return t('studio.builder.fields.audio')
+    case 'dialogue': return t('studio.builder.fields.dialogue')
+    case 'constraints': return t('studio.builder.fields.constraints')
   }
-  const current = draft.prompt.trim()
-  draft.prompt = current ? `${current}, ${chip.text}` : chip.text
+}
+
+function builderFieldPlaceholder(key: keyof typeof draft.builder): string {
+  switch (key) {
+    case 'scene': return t('studio.builder.placeholders.scene')
+    case 'characters': return t('studio.builder.placeholders.characters')
+    case 'beats': return t('studio.builder.placeholders.beats')
+    case 'camera': return t('studio.builder.placeholders.camera')
+    case 'lighting': return t('studio.builder.placeholders.lighting')
+    case 'audio': return t('studio.builder.placeholders.audio')
+    case 'dialogue': return t('studio.builder.placeholders.dialogue')
+    case 'constraints': return t('studio.builder.placeholders.constraints')
+  }
+}
+
+function cameraGroupLabel(id: (typeof studioCameraVocabulary)[number]['id']): string {
+  switch (id) {
+    case 'shotSizes': return t('studio.builder.cameraGroups.shotSizes')
+    case 'angles': return t('studio.builder.cameraGroups.angles')
+    case 'movements': return t('studio.builder.cameraGroups.movements')
+    case 'lenses': return t('studio.builder.cameraGroups.lenses')
+    case 'endings': return t('studio.builder.cameraGroups.endings')
+  }
+}
+
+/* Camera chips show the Chinese label in Chinese locales and the English
+ * term otherwise; clicking one inserts the English term into the camera
+ * field (the prompt language), toggling it off when already present. */
+function cameraChipLabel(item: StudioCameraVocabItem): string {
+  return localeCode.value.startsWith('zh') ? item.zh : item.en
+}
+
+function isCameraChipActive(item: StudioCameraVocabItem): boolean {
+  return hasSegment(draft.builder.camera, item.en)
+}
+
+function toggleCameraChip(item: StudioCameraVocabItem) {
+  draft.builder.camera = toggleSegment(draft.builder.camera, item.en)
+}
+
+function fillPromptFromBuilder() {
+  if (!hasBuilderContent(draft.builder)) return
+  draft.prompt = assembleVideoPrompt(draft.builder, draft.aspectRatio, draft.duration)
+}
+
+function clearBuilder() {
+  draft.builder = emptyBuilderFields()
+}
+
+function sourceLabel(source: StudioTemplateSource): string {
+  return source === 'muse-tested'
+    ? t('studio.builder.source.museTested')
+    : t('studio.builder.source.seedanceAdapted')
 }
 
 function setReferenceFile(file: File | null) {
@@ -439,11 +542,19 @@ function clearReference() {
 
 function applyTemplate(item: StudioTemplate) {
   draft.mode = item.kind
-  draft.prompt = item.prompt
   draft.aspectRatio = item.aspectRatio
   if (item.kind === 'video' && item.duration) draft.duration = item.duration
   draft.selectedTemplateId = item.id
   clearReference()
+  if (item.kind === 'video' && item.fields) {
+    // Structured video template: fill the builder fields and assemble the
+    // prompt from them, so the builder and the prompt box stay in sync.
+    // The stored `prompt` is the fallback for use without the builder.
+    draft.builder = { ...item.fields }
+    draft.prompt = assembleVideoPrompt(item.fields, item.aspectRatio, item.duration ?? draft.duration)
+  } else {
+    draft.prompt = item.prompt
+  }
 }
 
 function categoryLabel(id: StudioCategory): string {
@@ -452,7 +563,6 @@ function categoryLabel(id: StudioCategory): string {
     case 'cinematic': return t('studio.categories.cinematic')
     case 'short_video': return t('studio.categories.short_video')
     case 'portrait': return t('studio.categories.portrait')
-    case 'scifi': return t('studio.categories.scifi')
     case 'nature': return t('studio.categories.nature')
     default: return id
   }
@@ -758,6 +868,7 @@ async function regenerate() {
 .studio-mode,
 .studio-ratios,
 .studio-chips,
+.studio-camera-chips,
 .studio-filters,
 .studio-tabs {
   display: flex;
@@ -774,6 +885,7 @@ async function regenerate() {
 .studio-mode button,
 .studio-ratios button,
 .studio-chips button,
+.studio-camera-chips button,
 .studio-filters button,
 .studio-tabs button,
 .studio-drop-button,
@@ -815,6 +927,7 @@ async function regenerate() {
 .studio-mode button.is-selected,
 .studio-ratios button.is-selected,
 .studio-chips button.is-selected,
+.studio-camera-chips button.is-selected,
 .studio-filters button.is-selected,
 .studio-tabs button.is-selected {
   border-color: #18181b;
@@ -833,6 +946,7 @@ async function regenerate() {
 :global(.dark) .studio-mode button.is-selected,
 :global(.dark) .studio-ratios button.is-selected,
 :global(.dark) .studio-chips button.is-selected,
+:global(.dark) .studio-camera-chips button.is-selected,
 :global(.dark) .studio-filters button.is-selected,
 :global(.dark) .studio-tabs button.is-selected {
   border-color: #f4f4f5;
@@ -937,6 +1051,93 @@ a:focus-visible {
 
 .studio-note {
   margin: 0.55rem 0 0;
+}
+
+/* Prompt builder (video mode): a collapsible section in the panel. Fields
+ * are compact (the global textarea min-height is 9rem); the camera chips
+ * reuse the style-chip look. Collapsed by default so the panel stays
+ * compact; templates still fill the fields while it is closed. */
+.studio-builder {
+  margin-top: 0.85rem;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  border-radius: 0.9rem;
+  overflow: hidden;
+}
+
+.studio-builder-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.6rem 0.8rem;
+  cursor: pointer;
+}
+
+.studio-builder-body {
+  display: grid;
+  gap: 0.2rem;
+  border-top: 1px solid rgba(24, 24, 27, 0.08);
+  padding: 0.2rem 0.8rem 0.8rem;
+}
+
+.studio-builder-body .studio-note {
+  margin-top: 0.5rem;
+}
+
+.studio-builder-field textarea {
+  min-height: 4rem;
+}
+
+.studio-camera-group-label {
+  margin: 0.6rem 0 0.35rem;
+  color: #71717a;
+  font-size: 0.75rem;
+}
+
+.studio-camera-chips button {
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8125rem;
+}
+
+.studio-builder-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.studio-builder-actions button {
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 0.8rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+.studio-builder-actions .studio-builder-fill {
+  border-color: #18181b;
+  background: #18181b;
+  color: #fafafa;
+}
+
+:global(.dark) .studio-builder-actions .studio-builder-fill {
+  border-color: #f4f4f5;
+  background: #f4f4f5;
+  color: #18181b;
+}
+
+.studio-builder-actions .studio-builder-fill:disabled {
+  opacity: 0.45;
+}
+
+.studio-template-source {
+  color: #71717a;
 }
 
 .studio-alert {
@@ -1181,7 +1382,6 @@ a:focus-visible {
 .studio-swatch[data-category='cinematic'] { background-color: #9aa4b2; }
 .studio-swatch[data-category='short_video'] { background-color: #c4b5a5; }
 .studio-swatch[data-category='portrait'] { background-color: #c8b8ae; }
-.studio-swatch[data-category='scifi'] { background-color: #8d97a3; }
 .studio-swatch[data-category='nature'] { background-color: #b7c4b4; }
 
 .studio-swatch span,
