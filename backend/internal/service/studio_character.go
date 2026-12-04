@@ -15,64 +15,39 @@ const (
 	// studioCharacterMaxClothing mirrors the frontend cap
 	// (STUDIO_CHARACTER_MAX_CLOTHING): eight outfits per profile.
 	studioCharacterMaxClothing = 8
-	// studioCharacterMaxCorrections bounds the correction log so one
-	// profile cannot grow without limit; the frontend has no cap, so
-	// this is generous on purpose.
-	studioCharacterMaxCorrections = 100
 	// studioCharacterMaxJSONSize bounds the serialized profile; a real
 	// profile is a few kilobytes of text.
 	studioCharacterMaxJSONSize = 64 * 1024
 )
 
-// StudioCharacterViewRef is one attached reference image for a three-view
-// angle. The URL is a 12-hour media link; expiresAt is the source
-// creation's expires_at, empty when unknown (legacy record).
-type StudioCharacterViewRef struct {
-	ImageURL  string `json:"imageUrl"`
-	ExpiresAt string `json:"expiresAt,omitempty"`
-}
-
-// StudioCharacterViews holds the three separately generated angles. Never
-// a combined three-panel sheet.
-type StudioCharacterViews struct {
-	Front        StudioCharacterViewRef `json:"front"`
-	ThreeQuarter StudioCharacterViewRef `json:"threeQuarter"`
-	Rear         StudioCharacterViewRef `json:"rear"`
-}
-
-// StudioCharacterCorrection is one entry of the feedback log: what drifted
-// and what to change next time.
-type StudioCharacterCorrection struct {
-	Text      string `json:"text"`
-	CreatedAt string `json:"createdAt"`
-}
-
 // StudioCharacter is one Creation Center character profile. The JSON shape
 // is the frontend's StudioCharacterProfile, field for field, so the API
-// speaks the same object the editor already builds. Only the text profile
-// is stored; reference images are 12-hour media links that expire and are
-// re-linked, never re-signed here.
+// speaks the same object the editor already builds. A profile is a name,
+// one reference image and the feature items: filled means "change this
+// aspect to the written value", empty means "keep it as in the reference
+// image". There is no canon slot, no LOCKED / FREE and no correction log
+// any more — the reference image is just the reference image, shared by
+// image and video generation, and the prompt carries the change / keep
+// instructions each time. Only the text profile is stored; reference
+// images are 12-hour media links that expire and are re-linked, never
+// re-signed here.
 type StudioCharacter struct {
-	ID              string                      `json:"id"`
-	Name            string                      `json:"name"`
-	AgeRange        string                      `json:"ageRange"`
-	Build           string                      `json:"build"`
-	Face            string                      `json:"face"`
-	Hair            string                      `json:"hair"`
-	Marks           string                      `json:"marks"`
-	Skin            string                      `json:"skin"`
-	Wardrobe        string                      `json:"wardrobe"`
-	Locked          string                      `json:"locked"`
-	Free            string                      `json:"free"`
-	Expressions     []string                    `json:"expressions"`
-	Clothing        []string                    `json:"clothing"`
-	CanonImageURL   string                      `json:"canonImageUrl"`
-	CanonCreationID string                      `json:"canonCreationId"`
-	CanonExpiresAt  string                      `json:"canonExpiresAt"`
-	Views           StudioCharacterViews        `json:"views"`
-	Corrections     []StudioCharacterCorrection `json:"corrections"`
-	CreatedAt       string                      `json:"createdAt"`
-	UpdatedAt       string                      `json:"updatedAt"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	AgeRange           string   `json:"ageRange"`
+	Build              string   `json:"build"`
+	Face               string   `json:"face"`
+	Hair               string   `json:"hair"`
+	Marks              string   `json:"marks"`
+	Skin               string   `json:"skin"`
+	Wardrobe           string   `json:"wardrobe"`
+	Expressions        []string `json:"expressions"`
+	Clothing           []string `json:"clothing"`
+	ReferenceImageURL  string   `json:"referenceImageUrl"`
+	ReferenceCreationID string  `json:"referenceCreationId"`
+	ReferenceExpiresAt string   `json:"referenceExpiresAt"`
+	CreatedAt          string   `json:"createdAt"`
+	UpdatedAt          string   `json:"updatedAt"`
 }
 
 func cleanStudioCharacterLines(values []string, max int) []string {
@@ -90,10 +65,9 @@ func cleanStudioCharacterLines(values []string, max int) []string {
 
 // NormalizeStudioCharacter validates a profile the way the frontend's
 // parseStudioCharacter does: id and a non-empty name are required,
-// expressions cap at 6, clothing at 8, only the three known view slots
-// survive, and unknown fields never reach storage (encoding/json drops
-// them on decode). It returns a StudioRequestError with status 400 when
-// the profile is unusable.
+// expressions cap at 6, clothing at 8, and unknown fields never reach
+// storage (encoding/json drops them on decode). It returns a
+// StudioRequestError with status 400 when the profile is unusable.
 func NormalizeStudioCharacter(item *StudioCharacter) (*StudioCharacter, error) {
 	invalid := func(message string) (*StudioCharacter, error) {
 		return nil, &StudioRequestError{Status: http.StatusBadRequest, Code: StudioCodeInvalidRequest, Message: message}
@@ -116,40 +90,16 @@ func NormalizeStudioCharacter(item *StudioCharacter) (*StudioCharacter, error) {
 	item.Marks = strings.TrimSpace(item.Marks)
 	item.Skin = strings.TrimSpace(item.Skin)
 	item.Wardrobe = strings.TrimSpace(item.Wardrobe)
-	item.Locked = strings.TrimSpace(item.Locked)
-	item.Free = strings.TrimSpace(item.Free)
 	item.Expressions = cleanStudioCharacterLines(item.Expressions, studioCharacterMaxExpressions)
 	item.Clothing = cleanStudioCharacterLines(item.Clothing, studioCharacterMaxClothing)
-	item.CanonImageURL = strings.TrimSpace(item.CanonImageURL)
-	item.CanonCreationID = strings.TrimSpace(item.CanonCreationID)
-	item.CanonExpiresAt = strings.TrimSpace(item.CanonExpiresAt)
-	item.Views.Front.ImageURL = strings.TrimSpace(item.Views.Front.ImageURL)
-	item.Views.Front.ExpiresAt = strings.TrimSpace(item.Views.Front.ExpiresAt)
-	item.Views.ThreeQuarter.ImageURL = strings.TrimSpace(item.Views.ThreeQuarter.ImageURL)
-	item.Views.ThreeQuarter.ExpiresAt = strings.TrimSpace(item.Views.ThreeQuarter.ExpiresAt)
-	item.Views.Rear.ImageURL = strings.TrimSpace(item.Views.Rear.ImageURL)
-	item.Views.Rear.ExpiresAt = strings.TrimSpace(item.Views.Rear.ExpiresAt)
-	corrections := make([]StudioCharacterCorrection, 0, len(item.Corrections))
-	for _, correction := range item.Corrections {
-		if text := strings.TrimSpace(correction.Text); text != "" {
-			corrections = append(corrections, StudioCharacterCorrection{
-				Text:      text,
-				CreatedAt: strings.TrimSpace(correction.CreatedAt),
-			})
-		}
-	}
-	if len(corrections) > studioCharacterMaxCorrections {
-		corrections = corrections[:studioCharacterMaxCorrections]
-	}
-	item.Corrections = corrections
+	item.ReferenceImageURL = strings.TrimSpace(item.ReferenceImageURL)
+	item.ReferenceCreationID = strings.TrimSpace(item.ReferenceCreationID)
+	item.ReferenceExpiresAt = strings.TrimSpace(item.ReferenceExpiresAt)
 	if item.Expressions == nil {
 		item.Expressions = []string{}
 	}
 	if item.Clothing == nil {
 		item.Clothing = []string{}
-	}
-	if item.Corrections == nil {
-		item.Corrections = []StudioCharacterCorrection{}
 	}
 	return item, nil
 }

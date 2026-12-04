@@ -34,25 +34,25 @@ describe('studio character profiles API', () => {
     const past = new Date(Date.now() - 60000).toISOString()
     const future = new Date(Date.now() + 3600000).toISOString()
     const live = profileFixture()
+    live.referenceImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
+    live.referenceCreationId = 'img_live'
+    live.referenceExpiresAt = future
     const dead = profileFixture()
     dead.id = 'char_dead'
-    dead.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/dead.webp'
-    dead.canonCreationId = 'img_dead'
-    dead.canonExpiresAt = past
-    dead.views.front = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expiresAt: past }
-    dead.views.rear = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp', expiresAt: future }
+    dead.referenceImageUrl = 'https://media.sujinai.com/muse/image/2026/12/dead.webp'
+    dead.referenceCreationId = 'img_dead'
+    dead.referenceExpiresAt = past
     get.mockResolvedValue({ data: [live, dead] })
 
     const items = await listStudioCharacters()
     expect(get).toHaveBeenCalledWith('/studio/characters')
     expect(items).toHaveLength(2)
-    // The expired canon and front view are gone; the live rear view stays.
-    expect(items[1].canonImageUrl).toBe('')
-    expect(items[1].canonCreationId).toBe('')
-    expect(items[1].canonExpiresAt).toBe('')
-    expect(items[1].views.front.imageUrl).toBe('')
-    expect(items[1].views.rear.imageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(items[1].views.rear.expiresAt).toBe(future)
+    // The expired reference is gone; the live profile keeps its own.
+    expect(items[1].referenceImageUrl).toBe('')
+    expect(items[1].referenceCreationId).toBe('')
+    expect(items[1].referenceExpiresAt).toBe('')
+    expect(items[0].referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(items[0].referenceExpiresAt).toBe(future)
   })
 
   it('lists an empty array when the server returns a non-array payload', async () => {
@@ -87,7 +87,7 @@ describe('studio character profiles API', () => {
     expect(del).toHaveBeenCalledWith('/studio/characters/char_1')
   })
 
-  it('uploads a canon photo as a studio image without generating', async () => {
+  it('uploads a reference photo as a studio image without generating', async () => {
     const uploaded = {
       id: 'img_upload', kind: 'image', mode: 'upload', prompt: '', model: 'muse-image',
       aspect_ratio: '1:1', status: 'completed',
@@ -95,7 +95,7 @@ describe('studio character profiles API', () => {
       error_message: '', created_at: '2026-12-04T00:00:00.000Z', expires_at: '2026-12-04T12:00:00.000Z', expired: false,
     }
     post.mockResolvedValue({ data: uploaded })
-    const file = new File(['fake-png-bytes'], 'canon.png', { type: 'image/png' })
+    const file = new File(['fake-png-bytes'], 'reference.png', { type: 'image/png' })
     const created = await uploadStudioReferenceImage(file)
     expect(created.id).toBe('img_upload')
     expect(created.mode).toBe('upload')

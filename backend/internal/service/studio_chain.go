@@ -727,8 +727,6 @@ func buildChainSegmentPrompt(character *StudioCharacter, text string) string {
 	add("Marks: ", character.Marks)
 	add("Skin: ", character.Skin)
 	add("Wearing: ", character.Wardrobe)
-	add("Always: ", character.Locked)
-	add("Never: ", character.Free)
 	block := strings.Join(parts, " ")
 	if block == "" {
 		return truncateRunes(text, StudioChainMaxPromptChars)

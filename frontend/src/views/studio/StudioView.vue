@@ -51,7 +51,7 @@
           <p class="studio-field">{{ t('studio.chipsLabel') }}</p>
           <div class="studio-chips">
             <button
-              v-for="chip in chips"
+              v-for="chip in visibleStyleChips"
               :key="chip.id"
               type="button"
               :aria-pressed="isChipActive(chip)"
@@ -121,6 +121,19 @@
                     </div>
                   </template>
                 </div>
+                <StudioCharacterPicker
+                  :characters="characters"
+                  :model-value="draft.selectedCharacterId"
+                  :hide-label="true"
+                  @update:model-value="selectCharacter($event, 'video')"
+                  @new="newCharacter"
+                  @edit="editCharacter"
+                  @delete="deleteCharacter"
+                />
+                <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
+                  {{ t(charactersError) }}
+                  <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
+                </p>
                 <div class="studio-builder-actions">
                   <button type="button" class="studio-builder-fill" :disabled="!hasBuilderContent(draft.builder)" @click="fillPromptFromBuilder">{{ t('studio.builder.fillPrompt') }}</button>
                   <button type="button" class="studio-builder-clear" @click="clearBuilder">{{ t('studio.builder.clear') }}</button>
@@ -144,6 +157,21 @@
               </div>
             </div>
             <p v-if="referencePreview" class="studio-note">{{ draft.mode === 'video' ? t('studio.firstFrameNote') : t('studio.editing') }}</p>
+          </template>
+
+          <template v-if="authenticated && draft.mode === 'image'">
+            <StudioCharacterPicker
+              :characters="characters"
+              :model-value="draft.selectedCharacterId"
+              @update:model-value="selectCharacter($event, 'image')"
+              @new="newCharacter"
+              @edit="editCharacter"
+              @delete="deleteCharacter"
+            />
+            <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
+              {{ t(charactersError) }}
+              <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
+            </p>
           </template>
 
           <p class="studio-field">{{ t('studio.aspect') }}</p>
@@ -214,6 +242,7 @@
                 <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
                 <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
                 <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
+                <button v-if="canSetAsReference(stage)" type="button" :disabled="isCurrentReference(stage)" @click="setWorkAsReference(stage)">{{ isCurrentReference(stage) ? t('studio.characters.editor.referenceSet') : t('studio.characters.editor.setReference') }}</button>
               </template>
             </div>
           </section>
@@ -221,17 +250,17 @@
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
             <button v-if="authenticated" type="button" role="tab" data-testid="studio-chains-tab" :aria-selected="tab === 'chains'" :class="{ 'is-selected': tab === 'chains' }" @click="tab = 'chains'">{{ t('studio.tabs.chains') }}</button>
-            <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="openCharactersTab">{{ t('studio.tabs.characters') }}</button>
             <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
           </div>
 
           <div v-if="tab === 'templates'" class="studio-filters">
-            <button type="button" :class="{ 'is-selected': category === 'all' }" @click="category = 'all'">{{ t('studio.categories.all') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'ecommerce' }" @click="category = 'ecommerce'">{{ t('studio.categories.ecommerce') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'cinematic' }" @click="category = 'cinematic'">{{ t('studio.categories.cinematic') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'short_video' }" @click="category = 'short_video'">{{ t('studio.categories.short_video') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'portrait' }" @click="category = 'portrait'">{{ t('studio.categories.portrait') }}</button>
-            <button type="button" :class="{ 'is-selected': category === 'nature' }" @click="category = 'nature'">{{ t('studio.categories.nature') }}</button>
+            <button
+              v-for="item in visibleTemplateCategories"
+              :key="item"
+              type="button"
+              :class="{ 'is-selected': category === item }"
+              @click="category = item"
+            >{{ t(`studio.categories.${item}`) }}</button>
           </div>
 
           <div v-if="tab === 'templates'" class="studio-grid studio-templates">
@@ -273,6 +302,7 @@
                 <button v-if="item.kind === 'video' && item.media_url" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
                 <button v-if="item.kind === 'video' && item.media_url && item.status === 'completed'" type="button" @click="startChainFromVideo(item)">{{ t('studio.actions.continueChain') }}</button>
                 <button v-if="item.kind === 'image' && item.media_url" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
+                <button v-if="canSetAsReference(item)" type="button" :disabled="isCurrentReference(item)" @click="setWorkAsReference(item)">{{ isCurrentReference(item) ? t('studio.characters.editor.referenceSet') : t('studio.characters.editor.setReference') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
             </article>
@@ -282,225 +312,74 @@
             <StudioChainPanel :creations="creations" :source-video="chainSourceVideo" @clear-source-video="chainSourceVideo = null" @refresh-creations="loadHistory" />
           </div>
 
-          <div v-else class="studio-characters">
-            <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
-              {{ t(charactersError) }}
-              <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
-            </p>
-            <p v-if="characters.length === 0 && !editingCharacter && !charactersError" class="studio-stage-copy">{{ t('studio.characters.empty') }}</p>
-            <div v-for="profile in characters" :key="profile.id" class="studio-card studio-character-card">
-              <span class="studio-card-copy">
-                <strong>{{ profile.name }}</strong>
-                <em>{{ characterSummary(profile) }}</em>
-                <small v-if="profile.corrections.length > 0">{{ t('studio.characters.correctionsCount', { count: profile.corrections.length }) }}</small>
-                <small v-if="draft.selectedCharacterId === profile.id">{{ t('studio.characters.inUse') }}</small>
-              </span>
-              <span class="studio-history-actions">
-                <button type="button" @click="useCharacter(profile)">{{ t('studio.characters.use') }}</button>
-                <button type="button" @click="editCharacter(profile)">{{ t('studio.characters.edit') }}</button>
-                <button type="button" @click="deleteCharacter(profile)">{{ t('studio.characters.delete') }}</button>
-              </span>
-            </div>
-            <button v-if="!editingCharacter" type="button" class="studio-character-new" data-testid="studio-character-new" @click="newCharacter">{{ t('studio.characters.new') }}</button>
-
-            <div v-if="editingCharacter" class="studio-character-editor">
-              <div class="studio-character-steps" role="group" :aria-label="t('studio.characters.steps.nav')">
-                <button
-                  v-for="step in [1, 2, 3]"
-                  :key="step"
-                  type="button"
-                  class="studio-character-step-nav"
-                  :class="{ 'is-current': editorStep === step }"
-                  :aria-current="editorStep === step ? 'step' : undefined"
-                  :data-testid="`studio-character-step-nav-${step}`"
-                  @click="editorStep = step"
-                >{{ step }} · {{ t(`studio.characters.steps.step${step}`) }}</button>
-              </div>
-
-              <section v-show="editorStep === 1" class="studio-character-step" data-testid="studio-character-step-1">
-                <h3 class="studio-character-step-title">{{ t('studio.characters.steps.step1') }}</h3>
-                <div class="studio-character-step-1-body">
-                  <div class="studio-builder-field">
-                    <p class="studio-field">{{ t('studio.characters.fields.canon') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></p>
-                    <img v-if="canonSelectedImage" :src="canonSelectedImage.media_url" class="studio-character-canon-img" alt="" />
-                    <p v-if="imageCreations.length === 0" class="studio-note">{{ t('studio.characters.canonEmpty') }}</p>
-                    <div class="studio-character-canon-actions">
-                      <StudioImageSelect
-                        v-if="imageCreations.length > 0"
-                        :images="imageCreations"
-                        :selected="canonSelectedImage"
-                        :none-label="t('studio.characters.canonNone')"
-                        :label="t('studio.characters.fields.canon')"
-                        trigger-test-id="studio-canon-select"
-                        none-test-id="studio-canon-none"
-                        pick-test-id-prefix="studio-canon-pick"
-                        @select="selectCanon"
-                      />
-                      <input ref="canonFileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-testid="studio-canon-upload-input" @change="onCanonFile" />
-                      <button type="button" class="studio-character-upload" data-testid="studio-canon-upload" :disabled="canonUploading" @click="canonFileInput?.click()">{{ canonUploading ? t('studio.characters.canonUploading') : t('studio.characters.canonUpload') }}</button>
-                    </div>
-                    <p v-if="canonUploadError" class="studio-alert" role="alert" data-testid="studio-canon-upload-error">{{ t(canonUploadError) }}</p>
-                  </div>
-                  <div class="studio-builder-field">
-                    <label class="studio-field" for="studio-character-name">{{ t('studio.characters.fields.name') }} <span class="studio-required" aria-hidden="true">*</span> <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
-                    <input id="studio-character-name" data-testid="studio-character-name" v-model="editingCharacter.name" type="text" :placeholder="t('studio.characters.placeholders.name')" />
-                  </div>
-                </div>
-                <div class="studio-builder-actions">
-                  <button type="button" class="studio-builder-fill" data-testid="studio-character-next-1" @click="editorStep = 2">{{ t('studio.characters.steps.nextFeatures') }}</button>
-                  <button type="button" class="studio-builder-clear" @click="cancelCharacterEdit">{{ t('studio.characters.cancel') }}</button>
-                </div>
-              </section>
-
-              <section v-show="editorStep === 2" class="studio-character-step" data-testid="studio-character-step-2">
-                <h3 class="studio-character-step-title">{{ t('studio.characters.steps.step2') }}</h3>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-age">{{ t('studio.characters.fields.ageRange') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <input id="studio-character-age" v-model="editingCharacter.ageRange" type="text" :placeholder="t('studio.characters.placeholders.ageRange')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-build">{{ t('studio.characters.fields.build') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-build" v-model="editingCharacter.build" rows="2" :placeholder="t('studio.characters.placeholders.build')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-face">{{ t('studio.characters.fields.face') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-face" v-model="editingCharacter.face" rows="2" :placeholder="t('studio.characters.placeholders.face')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-hair">{{ t('studio.characters.fields.hair') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-hair" v-model="editingCharacter.hair" rows="2" :placeholder="t('studio.characters.placeholders.hair')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-marks">{{ t('studio.characters.fields.marks') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-marks" v-model="editingCharacter.marks" rows="2" :placeholder="t('studio.characters.placeholders.marks')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-skin">{{ t('studio.characters.fields.skin') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-skin" v-model="editingCharacter.skin" rows="2" :placeholder="t('studio.characters.placeholders.skin')" />
-              </div>
-              <div class="studio-builder-field">
-                <label class="studio-field" for="studio-character-wardrobe">{{ t('studio.characters.fields.wardrobe') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
-                <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
-              </div>
-              <div v-if="hasLiveCanon">
-                <p class="studio-field">{{ t('studio.characters.views.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                <div v-for="view in studioCharacterViewIds" :key="view" class="studio-character-view-card" :data-testid="`studio-view-card-${view}`">
-                  <img v-if="editingCharacter.views[view].imageUrl" :src="editingCharacter.views[view].imageUrl" class="studio-view-thumb" alt="" />
-                  <span v-else class="studio-view-thumb studio-view-thumb-empty" aria-hidden="true"></span>
-                  <span class="studio-view-card-copy">
-                    <strong>{{ characterViewLabel(view) }}</strong>
-                    <em>{{ viewStatusLabel(view) }}</em>
-                  </span>
-                </div>
-                <div class="studio-builder-actions">
-                  <button type="button" class="studio-builder-fill" data-testid="studio-views-generate" :disabled="generatingViews" @click="generateViews">{{ generatingViews ? t('studio.characters.views.generating') : t('studio.characters.views.generate') }}</button>
-                </div>
-                <p class="studio-note">{{ t('studio.characters.views.generateNote', { price: formatUSD(config.image_price), total: formatUSD(config.image_price * 3) }) }}</p>
-                <p v-if="viewsError" class="studio-alert" role="alert" data-testid="studio-views-error">{{ viewsError }}</p>
-              </div>
-              <div v-else>
-                <p class="studio-note">{{ t('studio.characters.faceGenerate.pick') }}</p>
-                <div class="studio-builder-actions">
-                  <button type="button" class="studio-builder-fill" data-testid="studio-face-generate" :disabled="faceGenerating" @click="generateFaceImage">{{ faceGenerating ? t('studio.characters.faceGenerate.generating') : t('studio.characters.faceGenerate.generate') }}</button>
-                </div>
-                <p class="studio-note">{{ t('studio.characters.faceGenerate.price', { price: formatUSD(config.image_price) }) }}</p>
-                <p v-if="faceError" class="studio-alert" role="alert" data-testid="studio-face-error">{{ faceError }}</p>
-              </div>
-              <div class="studio-builder-actions">
-                <button type="button" class="studio-builder-clear" data-testid="studio-character-back-2" @click="editorStep = 1">{{ t('studio.characters.steps.back') }}</button>
-                <button type="button" class="studio-builder-fill" data-testid="studio-character-next-2" @click="editorStep = 3">{{ t('studio.characters.steps.nextFixed') }}</button>
-              </div>
-              </section>
-
-              <section v-show="editorStep === 3" class="studio-character-step" data-testid="studio-character-step-3">
-                <h3 class="studio-character-step-title">{{ t('studio.characters.steps.step3') }}</h3>
-                <div class="studio-character-step-3-body">
-                  <div>
-                    <div class="studio-builder-field">
-                      <p class="studio-field">{{ t('studio.characters.fields.locked') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                      <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.locked')">
-                        <button
-                          v-for="option in studioCharacterLockedOptions"
-                          :key="option.id"
-                          type="button"
-                          :data-testid="`studio-locked-chip-${option.id}`"
-                          :aria-pressed="isLockedOptionSelected(option)"
-                          :class="{ 'is-selected': isLockedOptionSelected(option) }"
-                          @click="toggleLockedOption(option)"
-                        >{{ t(`studio.characters.lockedOptions.${option.id}`) }}</button>
-                      </div>
-                      <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.locked')">
-                        <button
-                          v-for="item in lockedItems()"
-                          :key="item"
-                          type="button"
-                          data-testid="studio-locked-tag"
-                          :aria-label="t('studio.characters.customRemove', { item })"
-                          @click="removeLockedItem(item)"
-                        >{{ item }} ×</button>
-                        <input v-model="newLockedCustomText" type="text" data-testid="studio-locked-custom-input" :placeholder="t('studio.characters.placeholders.lockedCustom')" @keyup.enter="addLockedCustom" />
-                      </div>
-                    </div>
-                    <div class="studio-builder-field">
-                      <p class="studio-field">{{ t('studio.characters.fields.free') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                      <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.free')">
-                        <button
-                          v-for="option in studioCharacterFreeOptions"
-                          :key="option.id"
-                          type="button"
-                          :data-testid="`studio-free-chip-${option.id}`"
-                          :aria-pressed="isFreeOptionSelected(option)"
-                          :class="{ 'is-selected': isFreeOptionSelected(option) }"
-                          @click="toggleFreeOption(option)"
-                        >{{ t(`studio.characters.freeOptions.${option.id}`) }}</button>
-                      </div>
-                      <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.free')">
-                        <button
-                          v-for="item in freeItems()"
-                          :key="item"
-                          type="button"
-                          data-testid="studio-free-tag"
-                          :aria-label="t('studio.characters.customRemove', { item })"
-                          @click="removeFreeItem(item)"
-                        >{{ item }} ×</button>
-                        <input v-model="newFreeCustomText" type="text" data-testid="studio-free-custom-input" :placeholder="t('studio.characters.placeholders.freeCustom')" @keyup.enter="addFreeCustom" />
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <div class="studio-builder-field">
-                      <label class="studio-field" for="studio-character-expressions">{{ t('studio.characters.fields.expressions') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
-                      <textarea id="studio-character-expressions" v-model="editingExpressionsText" rows="3" :placeholder="t('studio.characters.placeholders.expressions')" />
-                    </div>
-                    <div class="studio-builder-field">
-                      <label class="studio-field" for="studio-character-clothing">{{ t('studio.characters.fields.clothing') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
-                      <textarea id="studio-character-clothing" v-model="editingClothingText" rows="3" :placeholder="t('studio.characters.placeholders.clothing')" />
-                    </div>
-
-                    <p class="studio-field">{{ t('studio.characters.corrections.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.none') }}</span></p>
-                    <ul v-if="editingCharacter.corrections.length > 0" class="studio-character-corrections">
-                      <li v-for="(correction, index) in editingCharacter.corrections" :key="index">{{ correction.text }}</li>
-                    </ul>
-                    <div class="studio-character-correction-add">
-                      <input v-model="newCorrectionText" type="text" data-testid="studio-correction-input" :placeholder="t('studio.characters.corrections.placeholder')" />
-                      <button type="button" data-testid="studio-correction-add" @click="addCorrection">{{ t('studio.characters.corrections.add') }}</button>
-                    </div>
-
-                  </div>
-                </div>
-                <div class="studio-builder-actions">
-                  <button type="button" class="studio-builder-clear" data-testid="studio-character-back-3" @click="editorStep = 2">{{ t('studio.characters.steps.back') }}</button>
-                  <button type="button" class="studio-builder-fill" data-testid="studio-character-save" :disabled="!editingCharacter.name.trim()" @click="saveAndUseCharacter">{{ t('studio.characters.steps.saveAndUse') }}</button>
-                  <button type="button" class="studio-builder-clear" @click="cancelCharacterEdit">{{ t('studio.characters.cancel') }}</button>
-                  <button type="button" class="studio-builder-clear" @click="fillCharacterPrompt(editingCharacter)">{{ t('studio.characters.fillPrompt') }}</button>
-                </div>
-                <p v-if="!editingCharacter.name.trim()" class="studio-note" data-testid="studio-character-name-required">{{ t('studio.characters.steps.nameRequiredHint') }}</p>
-              </section>
-            </div>
-          </div>
         </div>
       </div>
     </div>
+          <div v-if="editingCharacter" class="studio-character-editor-overlay" role="dialog" aria-modal="true" data-testid="studio-character-editor">
+            <div class="studio-character-editor">
+              <h3>{{ editingIsNew ? t('studio.characters.editor.newTitle') : t('studio.characters.editor.editTitle') }}</h3>
+              <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
+                {{ t(charactersError) }}
+                <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
+              </p>
+              <label class="studio-field" for="studio-character-name">{{ t('studio.characters.editor.name') }} <span class="studio-required" aria-hidden="true">*</span></label>
+              <input id="studio-character-name" data-testid="studio-character-name" v-model="editingCharacter.name" type="text" :placeholder="t('studio.characters.placeholders.name')" />
+              <label class="studio-field" for="studio-character-age">{{ t('studio.characters.editor.ageRange') }}</label>
+              <input id="studio-character-age" v-model="editingCharacter.ageRange" type="text" :placeholder="t('studio.characters.placeholders.ageRange')" />
+              <label class="studio-field" for="studio-character-build">{{ t('studio.characters.editor.build') }}</label>
+              <textarea id="studio-character-build" v-model="editingCharacter.build" rows="2" :placeholder="t('studio.characters.placeholders.build')" />
+              <label class="studio-field" for="studio-character-face">{{ t('studio.characters.editor.face') }}</label>
+              <textarea id="studio-character-face" v-model="editingCharacter.face" rows="2" :placeholder="t('studio.characters.placeholders.face')" />
+              <label class="studio-field" for="studio-character-hair">{{ t('studio.characters.editor.hair') }}</label>
+              <textarea id="studio-character-hair" v-model="editingCharacter.hair" rows="2" :placeholder="t('studio.characters.placeholders.hair')" />
+              <label class="studio-field" for="studio-character-marks">{{ t('studio.characters.editor.marks') }}</label>
+              <textarea id="studio-character-marks" v-model="editingCharacter.marks" rows="2" :placeholder="t('studio.characters.placeholders.marks')" />
+              <label class="studio-field" for="studio-character-skin">{{ t('studio.characters.editor.skin') }}</label>
+              <textarea id="studio-character-skin" v-model="editingCharacter.skin" rows="2" :placeholder="t('studio.characters.placeholders.skin')" />
+              <label class="studio-field" for="studio-character-wardrobe">{{ t('studio.characters.editor.wardrobe') }}</label>
+              <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
+              <label class="studio-field" for="studio-character-expressions">{{ t('studio.characters.editor.expressions') }}</label>
+              <textarea id="studio-character-expressions" v-model="editingExpressionsText" rows="3" :placeholder="t('studio.characters.placeholders.expressions')" />
+              <label class="studio-field" for="studio-character-clothing">{{ t('studio.characters.editor.clothing') }}</label>
+              <textarea id="studio-character-clothing" v-model="editingClothingText" rows="3" :placeholder="t('studio.characters.placeholders.clothing')" />
+              <p class="studio-field">{{ t('studio.characters.editor.reference') }}</p>
+              <img v-if="referenceSelectedImage" :src="referenceSelectedImage.media_url" class="studio-character-reference-img" alt="" />
+              <p v-if="imageCreations.length === 0" class="studio-note">{{ t('studio.characters.editor.referenceEmpty') }}</p>
+              <div class="studio-character-reference-actions">
+                <StudioImageSelect
+                  v-if="imageCreations.length > 0"
+                  :images="imageCreations"
+                  :selected="referenceSelectedImage"
+                  :none-label="t('studio.characters.editor.referenceNone')"
+                  :label="t('studio.characters.editor.reference')"
+                  trigger-test-id="studio-reference-select"
+                  none-test-id="studio-reference-none"
+                  pick-test-id-prefix="studio-reference-pick"
+                  @select="selectReferenceImage"
+                />
+                <input ref="referenceFileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-testid="studio-reference-upload-input" @change="onReferenceFile" />
+                <button type="button" class="studio-character-upload" data-testid="studio-reference-upload" :disabled="referenceUploading" @click="referenceFileInput?.click()">{{ referenceUploading ? t('studio.characters.editor.referenceUploading') : t('studio.characters.editor.referenceUpload') }}</button>
+              </div>
+              <p v-if="referenceUploadError" class="studio-alert" role="alert" data-testid="studio-reference-upload-error">{{ t(referenceUploadError) }}</p>
+              <div class="studio-character-views">
+                <p class="studio-field">{{ t('studio.characters.views.title') }}</p>
+                <label v-for="view in studioCharacterViewIds" :key="view" class="studio-character-view-check">
+                  <input type="checkbox" :value="view" v-model="selectedViews" :data-testid="`studio-view-check-${view}`" />
+                  {{ t(`studio.characters.views.${view}`) }}
+                  <span v-if="viewStatusLabel(view) !== t('studio.characters.views.statusNone')"> — {{ viewStatusLabel(view) }}</span>
+                </label>
+                <p class="studio-note">{{ t('studio.characters.views.generateNote', { price: formatUSD(config.image_price), total: formatUSD(config.image_price * selectedViews.length) }) }}</p>
+                <p v-if="!hasLiveReference" class="studio-note">{{ t('studio.characters.views.needReference') }}</p>
+                <button type="button" class="studio-builder-fill" data-testid="studio-views-generate" :disabled="generatingViews || selectedViews.length === 0 || !hasLiveReference" @click="generateSelectedViews">{{ generatingViews ? t('studio.characters.views.generating') : t('studio.characters.views.generate') }}</button>
+                <p v-if="viewsError" class="studio-alert" role="alert" data-testid="studio-views-error">{{ viewsError }}</p>
+              </div>
+              <div class="studio-builder-actions">
+                <button type="button" class="studio-builder-fill" data-testid="studio-character-save" :disabled="!editingCharacter.name.trim()" @click="saveAndApplyCharacter">{{ t('studio.characters.editor.save') }}</button>
+                <button type="button" class="studio-builder-clear" @click="cancelCharacterEdit">{{ t('studio.characters.editor.cancel') }}</button>
+              </div>
+              <p v-if="!editingCharacter.name.trim()" class="studio-note" data-testid="studio-character-name-required">{{ t('studio.characters.editor.nameRequired') }}</p>
+            </div>
+          </div>
   </component>
 </template>
 
@@ -509,6 +388,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import StudioCharacterPicker from '@/components/studio/StudioCharacterPicker.vue'
 import StudioImageSelect from '@/components/studio/StudioImageSelect.vue'
 import StudioChainPanel from '@/components/studio/StudioChainPanel.vue'
 import {
@@ -532,22 +412,17 @@ import { assembleVideoPrompt, emptyBuilderFields, hasBuilderContent, hasSegment,
 import {
   buildCharacterDescription,
   buildCharacterLockDescription,
-  buildThreeViewPrompt,
+  buildCharacterViewPrompt,
   clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
-  joinLockedFreeItems,
   loadStudioCharacters,
   parseStudioCharacter,
-  pruneExpiredCharacterRefs,
+  pruneExpiredCharacterReference,
   splitLines,
-  splitLockedFreeItems,
-  studioCharacterFreeOptions,
-  studioCharacterLockedOptions,
   studioCharacterViewIds,
   STUDIO_CHARACTER_MAX_CLOTHING,
   STUDIO_CHARACTER_MAX_EXPRESSIONS,
-  type StudioCharacterLockedFreeOption,
   type StudioCharacterProfile,
   type StudioCharacterViewId,
 } from '@/config/studioCharacters'
@@ -570,7 +445,7 @@ const config = ref<StudioConfig>({
   retention_hours: 12,
   max_video_duration: 10,
 })
-const tab = ref<'templates' | 'mine' | 'characters' | 'chains'>('templates')
+const tab = ref<'templates' | 'mine' | 'chains'>('templates')
 
 /* The video a chain is being continued from (我的作品 → 「续拍成长片」).
  * Set by startChainFromVideo, cleared when the panel dismisses the
@@ -610,22 +485,39 @@ const charactersError = ref('')
 const editingCharacter = ref<StudioCharacterProfile | null>(null)
 const editingExpressionsText = ref('')
 const editingClothingText = ref('')
-const newCorrectionText = ref('')
-const newLockedCustomText = ref('')
-const newFreeCustomText = ref('')
-/* Character editor steps (UX rework): 1 定脸 (canon + name), 2 选哪些固定
- * (LOCKED), 3 每次可换的 (FREE + lists + three views). One step is shown
- * at a time; the nav jumps straight to any step. */
-const editorStep = ref(1)
-const canonFileInput = ref<HTMLInputElement | null>(null)
-const canonUploading = ref(false)
-const canonUploadError = ref('')
+/* The editor is one flat form, not steps: name + seven feature fields +
+ * expression / outfit lists + one reference image + optional turnaround
+ * sides. The side checkboxes default to all three checked. */
+const referenceFileInput = ref<HTMLInputElement | null>(null)
+const referenceUploading = ref(false)
+const referenceUploadError = ref('')
+const selectedViews = ref<StudioCharacterViewId[]>([...studioCharacterViewIds])
 const generatingViews = ref(false)
 const generatingView = ref<StudioCharacterViewId | null>(null)
 const failedViews = ref<StudioCharacterViewId[]>([])
 const viewsError = ref('')
-const faceGenerating = ref(false)
-const faceError = ref('')
+
+/* The profile the pickers currently have selected (shared by the image
+ * form and the video builder — one "current character"). */
+const selectedCharacter = computed(() => characters.value.find((item) => item.id === draft.selectedCharacterId) ?? null)
+/* True when the profile being edited already exists on the backend. */
+const editingIsNew = computed(() => {
+  const editing = editingCharacter.value
+  return !editing || !characters.value.some((item) => item.id === editing.id)
+})
+/* The reference image the editor has picked, as a creation (for the
+ * thumbnail). Only live images are offered, so the selected one is
+ * live by construction. */
+const referenceSelectedImage = computed(() => {
+  const editing = editingCharacter.value
+  if (!editing) return null
+  return imageCreations.value.find((item) => item.id === editing.referenceCreationId) ?? null
+})
+/* The editor has a live reference image to generate sides from. */
+const hasLiveReference = computed(() => {
+  const editing = editingCharacter.value
+  return !!editing?.referenceImageUrl && !isExpiredAt(editing.referenceExpiresAt)
+})
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
 const submitting = ref(false)
@@ -664,6 +556,21 @@ const visibleTemplates = computed(() => {
   const byKind = templates.filter((item) => item.kind === draft.mode)
   return category.value === 'all' ? byKind : byKind.filter((item) => item.category === category.value)
 })
+/* Template category buttons follow the current mode: a category with no
+ * templates in this mode is not offered (image mode has no cinematic or
+ * short-video templates). The order is the fixed button order. The mode
+ * watcher below still resets the category to "all" when the current one
+ * goes empty — this computed only hides the dead buttons. */
+const visibleTemplateCategories = computed<('all' | StudioCategory)[]>(() => {
+  const present = new Set(templates.filter((item) => item.kind === draft.mode).map((item) => item.category))
+  return (['all', 'ecommerce', 'cinematic', 'short_video', 'portrait', 'nature'] as const)
+    .filter((item) => item === 'all' || present.has(item))
+})
+/* "slow push-in" is a camera move, not a style: it stays in video mode
+ * and is hidden from the image-mode style row (the same reason the
+ * movements group is hidden from the image camera groups). Text already
+ * in the prompt is left alone. */
+const visibleStyleChips = computed(() => (draft.mode === 'image' ? chips.filter((chip) => chip.id !== 'push') : chips))
 // Failed creations never appear in My Works: the record stays in the
 // database (billing/refund history), but the list only shows works the
 // user can open, download or reuse. Expired works disappear the same
@@ -708,10 +615,10 @@ const generateLabel = computed(() => draft.mode === 'video'
  * face-change reference check needs to know whether a reference image
  * is attached, so the reference state is passed in. */
 const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode, { hasReferenceImage: !!referencePreview.value }))
-/* Completed images the user can attach as a canon close-up or a view
- * reference. Only live links are offered: an expired image cannot be
- * attached, and an attached link that later expires is pruned from the
- * profile instead of lingering as a prompt-only slot. */
+/* Completed images the user can attach as a character's reference image.
+ * Only live links are offered: an expired image cannot be attached, and
+ * an attached link that later expires is pruned from the profile instead
+ * of lingering as a prompt-only slot. */
 const imageCreations = computed(() => creations.value.filter(
   (item) => item.kind === 'image' && item.status === 'completed' && !!item.media_url && !item.expired && !isPast(item),
 ))
@@ -813,7 +720,7 @@ function builderFieldPlaceholder(key: keyof typeof draft.builder): string {
  * below (bound to the prompt, like the style chips). */
 const visibleCameraGroups = computed(() =>
   draft.mode === 'image'
-    ? studioCameraVocabulary.filter((group) => group.id !== 'movements')
+    ? studioCameraVocabulary.filter((group) => group.id !== 'movements' && group.id !== 'endings')
     : studioCameraVocabulary,
 )
 
@@ -929,9 +836,11 @@ function lintMissingLabel(detail: string): string {
 
 /* Character profiles (Layer 2): stored on the backend, one row per
  * profile per user, so they follow the account across browsers and
- * devices. Using a profile injects its identity block VERBATIM into the
- * video builder's characters field and attaches the canon close-up as
- * the first-frame reference when one is set. */
+ * devices. A profile is a name, one reference image and the feature
+ * items: picking it in image mode puts the description in the prompt
+ * box and the reference image in the reference slot; in video mode it
+ * puts the first-frame lock sentence in the builder characters field
+ * and the reference image in as the first frame. */
 async function loadCharacters(): Promise<void> {
   if (!authenticated.value || charactersLoading.value) return
   charactersLoading.value = true
@@ -973,78 +882,61 @@ async function loadCharacters(): Promise<void> {
   }
 }
 
-/* Opening the tab loads the profiles if the mount load did not run (for
- * example the view mounted before login) or has not finished yet. */
-async function openCharactersTab(): Promise<void> {
-  tab.value = 'characters'
-  if (!charactersLoaded.value && !charactersError.value) await loadCharacters()
-}
-
-function characterSummary(profile: StudioCharacterProfile): string {
-  const parts = [profile.ageRange, profile.build, profile.face].map((part) => part.trim()).filter(Boolean)
-  return parts.join(' · ')
-}
-
-function characterViewLabel(view: StudioCharacterViewId): string {
-  switch (view) {
-    case 'front': return t('studio.characters.views.front')
-    case 'threeQuarter': return t('studio.characters.views.threeQuarter')
-    case 'rear': return t('studio.characters.views.rear')
-  }
-}
-
-function useCharacter(profile: StudioCharacterProfile) {
-  draft.mode = 'video'
-  /* Kainative: the lock sentence, not the verbatim facial details —
-   * verbatim LOCKED details make the model redraw someone else's face
-   * when the prompt fights the reference image. The still photo is
-   * still set as the reference image below, exactly as before. */
-  draft.builder.characters = buildCharacterLockDescription(profile)
-  draft.selectedCharacterId = profile.id
-  builderOpen.value = true
+/* Picking a character applies it in the current mode. Image mode: the
+ * reference image goes into the reference slot and the description goes
+ * into the prompt box (prepended — never wiping what the user already
+ * wrote — and skipped when the description is already there, so
+ * re-selecting never duplicates it). Video mode: the lock sentence goes
+ * into the builder characters field and the reference image becomes the
+ * first frame, exactly as "使用" did before — the description never goes
+ * into a video prompt verbatim (Kainative: text beats image).
+ * Deselecting only clears the selection; the prompt and reference stay
+ * as the user left them. */
+function selectCharacter(id: string | null, mode: 'image' | 'video'): void {
+  draft.selectedCharacterId = id
+  const profile = characters.value.find((item) => item.id === id)
+  if (!profile) return
   clearReference()
-  if (profile.canonImageUrl && !isExpiredAt(profile.canonExpiresAt)) referenceUrl.value = profile.canonImageUrl
-}
-
-function fillCharacterPrompt(profile: StudioCharacterProfile) {
-  draft.prompt = buildCharacterDescription(profile)
+  if (profile.referenceImageUrl && !isExpiredAt(profile.referenceExpiresAt)) {
+    referenceUrl.value = profile.referenceImageUrl
+  }
+  if (mode === 'image') {
+    const description = buildCharacterDescription(profile)
+    if (!draft.prompt.trim()) draft.prompt = description
+    else if (!draft.prompt.startsWith(description)) draft.prompt = `${description}\n${draft.prompt}`
+  } else {
+    draft.builder.characters = buildCharacterLockDescription(profile)
+    builderOpen.value = true
+  }
 }
 
 function newCharacter() {
   editingCharacter.value = emptyStudioCharacter()
   editingExpressionsText.value = ''
   editingClothingText.value = ''
-  newCorrectionText.value = ''
-  newLockedCustomText.value = ''
-  newFreeCustomText.value = ''
-  editorStep.value = 1
-  canonUploadError.value = ''
+  referenceUploadError.value = ''
   viewsError.value = ''
-  faceError.value = ''
   failedViews.value = []
+  selectedViews.value = [...studioCharacterViewIds]
 }
 
 function editCharacter(profile: StudioCharacterProfile) {
   editingCharacter.value = JSON.parse(JSON.stringify(profile)) as StudioCharacterProfile
   editingExpressionsText.value = profile.expressions.join('\n')
   editingClothingText.value = profile.clothing.join('\n')
-  newCorrectionText.value = ''
-  newLockedCustomText.value = ''
-  newFreeCustomText.value = ''
-  editorStep.value = 1
-  canonUploadError.value = ''
+  referenceUploadError.value = ''
   viewsError.value = ''
-  faceError.value = ''
   failedViews.value = []
+  selectedViews.value = [...studioCharacterViewIds]
 }
 
 function cancelCharacterEdit() {
   editingCharacter.value = null
   editingExpressionsText.value = ''
   editingClothingText.value = ''
-  newCorrectionText.value = ''
-  newLockedCustomText.value = ''
-  newFreeCustomText.value = ''
+  referenceUploadError.value = ''
+  viewsError.value = ''
+  failedViews.value = []
 }
 
 async function saveCharacter(): Promise<StudioCharacterProfile | null> {
@@ -1055,7 +947,7 @@ async function saveCharacter(): Promise<StudioCharacterProfile | null> {
   editing.clothing = splitLines(editingClothingText.value, STUDIO_CHARACTER_MAX_CLOTHING)
   /* A link attached earlier in this edit may have expired while the
    * editor was open: drop it instead of saving a dead reference. */
-  pruneExpiredCharacterRefs(editing)
+  pruneExpiredCharacterReference(editing)
   editing.updatedAt = new Date().toISOString()
   const exists = characters.value.some((item) => item.id === editing.id)
   try {
@@ -1069,29 +961,29 @@ async function saveCharacter(): Promise<StudioCharacterProfile | null> {
     editingCharacter.value = null
     editingExpressionsText.value = ''
     editingClothingText.value = ''
-    newCorrectionText.value = ''
-    newLockedCustomText.value = ''
-    newFreeCustomText.value = ''
+    referenceUploadError.value = ''
+    viewsError.value = ''
+    failedViews.value = []
     return saved
   } catch {
-    /* Keep the editor open so no work is lost; the error shows in the tab. */
+    /* Keep the editor open so no work is lost; the error shows in the modal. */
     charactersError.value = 'studio.characters.saveError'
     return null
   }
 }
 
-/* Step 3's main button: save, then use the profile straight away — video
- * mode, lock sentence in the builder, canon as the first-frame reference —
- * and jump to the templates tab where generation happens, so the user
- * never has to go back to the list to find "使用". */
-async function saveAndUseCharacter(): Promise<void> {
+/* The modal's save button: save, then select the profile so the picker
+ * shows it — and apply it in the current mode, so a character created
+ * from the image form lands in the prompt and reference slot straight
+ * away instead of needing a second pick. */
+async function saveAndApplyCharacter(): Promise<void> {
   const saved = await saveCharacter()
   if (!saved) return
-  useCharacter(saved)
-  tab.value = 'templates'
+  selectCharacter(saved.id, draft.mode)
 }
 
 async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
+  if (!window.confirm(t('studio.characters.deleteConfirm'))) return
   try {
     await deleteStudioCharacter(profile.id)
   } catch {
@@ -1104,90 +996,80 @@ async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
   if (editingCharacter.value?.id === profile.id) cancelCharacterEdit()
 }
 
-/* The branch of the editor flow: a live canon means the face comes from
- * the photo (edit against the reference); no canon means the face is
- * described in text and the first image is generated from it. */
-const hasLiveCanon = computed(() => {
+/* Reference image picker in the editor: the dropdown binds the selected
+ * image itself; the bound values are unchanged — the reference keeps the
+ * image id, and the expiry is recorded alongside. */
+function selectReferenceImage(image: StudioCreation | null): void {
   const editing = editingCharacter.value
-  return !!editing?.canonImageUrl && !isExpiredAt(editing.canonExpiresAt)
-})
+  if (!editing) return
+  editing.referenceCreationId = image?.id || ''
+  editing.referenceImageUrl = image?.media_url || ''
+  editing.referenceExpiresAt = image?.expires_at || ''
+}
 
-/* Canon close-up picker: the dropdown binds the selected image itself;
- * the bound values are unchanged — canon keeps the image id, and the
- * expiry is recorded alongside. */
-const canonSelectedImage = computed(() => {
-  const editing = editingCharacter.value
-  if (!editing) return null
-  return imageCreations.value.find((item) => item.id === editing.canonCreationId) ?? null
-})
-
-/* Canon upload (step 1): the user's own photo, stored server-side as a
- * studio image — same "image" multipart field as the generation reference
- * upload, no generation, no charge. The stored creation joins My Works so
- * the picker and the engine reference path see it as any other image. */
-async function onCanonFile(event: Event): Promise<void> {
+/* Reference upload in the editor: the user's own photo, stored
+ * server-side as a studio image — same "image" multipart field as the
+ * generation reference upload, no generation, no charge. The stored
+ * creation joins My Works so the picker and the engine reference path
+ * see it as any other image. */
+async function onReferenceFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0] ?? null
   input.value = ''
   if (!file || !editingCharacter.value) return
-  canonUploading.value = true
-  canonUploadError.value = ''
+  referenceUploading.value = true
+  referenceUploadError.value = ''
   try {
     const created = await uploadStudioReferenceImage(file)
-    selectCanon(created)
+    selectReferenceImage(created)
     creations.value = [created, ...creations.value]
     await loadHistory()
   } catch {
-    canonUploadError.value = 'studio.characters.canonUploadError'
+    referenceUploadError.value = 'studio.characters.editor.referenceUploadError'
   } finally {
-    canonUploading.value = false
+    referenceUploading.value = false
   }
 }
 
-function selectCanon(image: StudioCreation | null): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  editing.canonCreationId = image?.id || ''
-  editing.canonImageUrl = image?.media_url || ''
-  editing.canonExpiresAt = image?.expires_at || ''
-}
-
-function selectViewImage(view: StudioCharacterViewId, image: StudioCreation | null): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  editing.views[view].imageUrl = image?.media_url || ''
-  editing.views[view].expiresAt = image?.expires_at || ''
+function characterViewLabel(view: StudioCharacterViewId): string {
+  switch (view) {
+    case 'front': return t('studio.characters.views.front')
+    case 'threeQuarter': return t('studio.characters.views.threeQuarter')
+    case 'rear': return t('studio.characters.views.rear')
+  }
 }
 
 function viewStatusLabel(view: StudioCharacterViewId): string {
   if (generatingView.value === view) return t('studio.characters.views.statusGenerating')
   if (failedViews.value.includes(view)) return t('studio.characters.views.statusFailed')
-  if (editingCharacter.value?.views[view].imageUrl) return t('studio.characters.views.statusAttached')
   return t('studio.characters.views.statusNone')
 }
 
-/* "生成三视图" really generates: one image per view, in turn, from the
- * canon close-up as the reference when one is set — the old "填提示词"
- * only filled the prompt box and never generated. Each view costs the
- * live image price (shown next to the button); a failed view keeps the
- * others, and pressing again retries the rest. */
-async function generateViews(): Promise<void> {
+/* Turnaround sides are optional and checked, not a step: one image per
+ * checked side, in turn, from the reference image — never a combined
+ * three-panel sheet. Each side costs the live image price (shown next
+ * to the button); a failed side keeps the others, and pressing again
+ * retries the rest. The finished side joins My Works, where "设为参考图"
+ * can make it this character's reference image. */
+async function generateSelectedViews(): Promise<void> {
   const editing = editingCharacter.value
-  if (!editing || generatingViews.value) return
+  if (!editing || generatingViews.value || selectedViews.value.length === 0) return
   generatingViews.value = true
   viewsError.value = ''
   failedViews.value = []
   const failed: string[] = []
-  for (const view of studioCharacterViewIds) {
+  const reference = editing.referenceImageUrl && !isExpiredAt(editing.referenceExpiresAt)
+    ? editing.referenceImageUrl
+    : ''
+  for (const view of selectedViews.value) {
     generatingView.value = view
     try {
       const created = await generateStudioImage({
-        prompt: buildThreeViewPrompt(editing, view),
+        prompt: buildCharacterViewPrompt(editing, view),
         aspectRatio: '3:4',
-        referenceUrl: editing.canonImageUrl && !isExpiredAt(editing.canonExpiresAt) ? editing.canonImageUrl : '',
+        referenceUrl: reference,
       })
       if (created.status === 'failed') throw new Error(created.error_message || 'generation failed')
-      selectViewImage(view, created)
       creations.value = [created, ...creations.value]
     } catch {
       failed.push(characterViewLabel(view))
@@ -1202,105 +1084,41 @@ async function generateViews(): Promise<void> {
   await loadHistory()
 }
 
-/* No canon yet: one image straight from the written description, so the
- * user can pick a face they like as the canon in step 1. Text-only —
- * no reference image exists yet — and the result joins My Works like
- * any other generated image. */
-async function generateFaceImage(): Promise<void> {
-  const editing = editingCharacter.value
-  if (!editing || faceGenerating.value) return
-  faceGenerating.value = true
-  faceError.value = ''
-  try {
-    const created = await generateStudioImage({
-      prompt: buildCharacterDescription(editing),
-      aspectRatio: '3:4',
-    })
-    if (created.status === 'failed') throw new Error(created.error_message || 'generation failed')
-    creations.value = [created, ...creations.value]
-  } catch {
-    faceError.value = t('studio.characters.faceGenerate.error')
-  } finally {
-    faceGenerating.value = false
+/* "Set as reference": a finished image in My Works (or on the stage)
+ * becomes the selected character's reference image. The profile is
+ * saved straight away, and the image also lands in the form's reference
+ * slot, so the next generation uses it. */
+async function setWorkAsReference(creation: StudioCreation | null): Promise<void> {
+  const profile = selectedCharacter.value
+  if (!profile || !creation || creation.kind !== 'image' || !creation.media_url) return
+  const updated: StudioCharacterProfile = {
+    ...profile,
+    referenceImageUrl: creation.media_url,
+    referenceCreationId: creation.id,
+    referenceExpiresAt: creation.expires_at ?? '',
   }
-  await loadHistory()
+  try {
+    const saved = await updateStudioCharacter(updated)
+    const index = characters.value.findIndex((item) => item.id === saved.id)
+    if (index >= 0) characters.value[index] = saved
+    draft.selectedCharacterId = saved.id
+    clearReference()
+    referenceUrl.value = saved.referenceImageUrl
+    charactersError.value = ''
+  } catch {
+    charactersError.value = 'studio.characters.saveError'
+  }
 }
 
-function addCorrection() {
-  const editing = editingCharacter.value
-  const text = newCorrectionText.value.trim()
-  if (!editing || !text) return
-  editing.corrections.push({ text, createdAt: new Date().toISOString() })
-  newCorrectionText.value = ''
+/* Whether the "设为参考图" button shows for this work: only when a
+ * character is selected and the work is a live image. */
+function canSetAsReference(creation: StudioCreation | null): boolean {
+  return !!selectedCharacter.value && !!creation && creation.kind === 'image' && !!creation.media_url && !creation.expired
 }
 
-/* LOCKED / FREE chip fields. The profile string stays the source of
- * truth (、-joined); chips and custom tags only rewrite it, so a
- * load → save round-trip never loses a legacy item. */
-function lockedItems(): string[] {
-  return editingCharacter.value ? splitLockedFreeItems(editingCharacter.value.locked) : []
+function isCurrentReference(creation: StudioCreation | null): boolean {
+  return !!creation && !!selectedCharacter.value && selectedCharacter.value.referenceCreationId === creation.id
 }
-
-function freeItems(): string[] {
-  return editingCharacter.value ? splitLockedFreeItems(editingCharacter.value.free) : []
-}
-
-function isLockedOptionSelected(option: StudioCharacterLockedFreeOption): boolean {
-  return lockedItems().includes(option.term)
-}
-
-function isFreeOptionSelected(option: StudioCharacterLockedFreeOption): boolean {
-  return freeItems().includes(option.term)
-}
-
-function toggleLockedOption(option: StudioCharacterLockedFreeOption): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  const items = lockedItems()
-  editing.locked = joinLockedFreeItems(
-    items.includes(option.term) ? items.filter((item) => item !== option.term) : [...items, option.term],
-  )
-}
-
-function toggleFreeOption(option: StudioCharacterLockedFreeOption): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  const items = freeItems()
-  editing.free = joinLockedFreeItems(
-    items.includes(option.term) ? items.filter((item) => item !== option.term) : [...items, option.term],
-  )
-}
-
-function addLockedCustom(): void {
-  const editing = editingCharacter.value
-  const text = newLockedCustomText.value.trim()
-  if (!editing || !text) return
-  const items = lockedItems()
-  if (!items.includes(text)) editing.locked = joinLockedFreeItems([...items, text])
-  newLockedCustomText.value = ''
-}
-
-function addFreeCustom(): void {
-  const editing = editingCharacter.value
-  const text = newFreeCustomText.value.trim()
-  if (!editing || !text) return
-  const items = freeItems()
-  if (!items.includes(text)) editing.free = joinLockedFreeItems([...items, text])
-  newFreeCustomText.value = ''
-}
-
-function removeLockedItem(item: string): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  editing.locked = joinLockedFreeItems(lockedItems().filter((entry) => entry !== item))
-}
-
-function removeFreeItem(item: string): void {
-  const editing = editingCharacter.value
-  if (!editing) return
-  editing.free = joinLockedFreeItems(freeItems().filter((entry) => entry !== item))
-}
-
 function sourceLabel(source: StudioTemplateSource): string {
   return source === 'muse-tested'
     ? t('studio.builder.source.museTested')
@@ -1747,49 +1565,6 @@ async function regenerate() {
   background: rgba(255, 255, 255, 0.06);
 }
 
-/* Unified LOCKED / FREE tag bar: every current item (chip or custom) shows
- * as a removable tag, with an inline input for typing new items. */
-.studio-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  border-radius: 0.8rem;
-  padding: 0.45rem 0.6rem;
-}
-
-.studio-tags button {
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  background: transparent;
-  color: inherit;
-  border-radius: 0.8rem;
-  padding: 0.3rem 0.6rem;
-  font: inherit;
-}
-
-.studio-tags input {
-  flex: 1;
-  min-width: 8rem;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 0.3rem 0.2rem;
-}
-
-.studio-tags input:focus {
-  outline: none;
-}
-
-:global(.dark) .studio-tags {
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-:global(.dark) .studio-tags button {
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
 /* Selected option buttons (mode, aspect ratio, style chips, category, tabs): the plain
  * `.is-selected` rule above loses to the shared button border, so the
  * selected state was invisible. Use a high-specificity selector and an
@@ -1986,37 +1761,45 @@ a:focus-visible {
   min-height: 4rem;
 }
 
-/* Character profiles (Layer 2): list, editor, three-view slots. */
-.studio-characters {
-  display: grid;
-  gap: 0.75rem;
-  align-content: start;
-}
-
-.studio-character-card {
-  cursor: default;
-}
-
-.studio-character-new {
-  justify-self: start;
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  background: transparent;
-  color: inherit;
-  border-radius: 0.8rem;
-  padding: 0.45rem 0.7rem;
-  font: inherit;
+/* Character editor: one flat form in a modal overlay. There is no
+ * characters tab any more — the pickers in the image form and the video
+ * builder open this editor, and the list lives in the pickers. */
+.studio-character-editor-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.45);
 }
 
 .studio-character-editor {
   display: grid;
   gap: 0.2rem;
+  width: min(100%, 40rem);
+  margin: auto 0;
   border: 1px solid rgba(24, 24, 27, 0.12);
   border-radius: 0.9rem;
-  padding: 0.2rem 0.8rem 0.8rem;
+  padding: 0.8rem;
+  background: #fff;
+  color: inherit;
+}
+
+:global(.dark) .studio-character-editor {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #1c1c1f;
+}
+
+.studio-character-editor h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
 }
 
 .studio-character-editor input[type='text'],
-.studio-character-editor select {
+.studio-character-editor textarea {
   width: 100%;
   font: inherit;
   font-size: 16px;
@@ -2027,75 +1810,18 @@ a:focus-visible {
   padding: 0.75rem 0.8rem;
 }
 
-.studio-character-editor select {
-  padding: 0.55rem 0.8rem;
-}
-
-/* Character editor steps (UX rework): one step visible at a time; the nav
- * jumps straight to any step. Desktop lays step 1 (canon + name) and
- * step 3 (changeable inputs / views + corrections) out in two columns;
- * mobile stays a single column with the steps folded. */
-.studio-character-steps {
-  display: flex;
-  gap: 0.5rem;
-  margin: 0.4rem 0 0.2rem;
-}
-
-.studio-character-step-nav {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  background: transparent;
-  color: inherit;
-  border-radius: 0.8rem;
-  padding: 0.45rem 0.5rem;
-  font: inherit;
-  font-size: 0.8125rem;
-  text-align: left;
-  overflow-wrap: break-word;
-}
-
-.studio-character-step-nav.is-current {
-  border-color: #18181b;
-  background: #18181b;
-  color: #fafafa;
-}
-
-:global(.dark) .studio-character-step-nav.is-current {
-  border-color: #f4f4f5;
-  background: #f4f4f5;
-  color: #18181b;
-}
-
-.studio-character-step-title {
-  margin: 0.6rem 0 0.2rem;
-  font-size: 1rem;
-}
-
-.studio-scope-tag {
-  display: inline-block;
-  margin-left: 0.35rem;
-  padding: 0.05rem 0.4rem;
-  border: 1px solid rgba(24, 24, 27, 0.16);
-  border-radius: 999px;
-  color: #71717a;
-  font-size: 0.6875rem;
-  font-weight: 400;
-  vertical-align: middle;
-}
-
 .studio-required {
   color: #b91c1c;
   font-weight: 600;
 }
 
-.studio-character-canon-img {
+.studio-character-reference-img {
   display: block;
   width: min(100%, 22rem);
   border-radius: 0.8rem;
 }
 
-.studio-character-canon-actions {
+.studio-character-reference-actions {
   display: grid;
   gap: 0.5rem;
   margin-top: 0.5rem;
@@ -2115,75 +1841,18 @@ a:focus-visible {
   opacity: 0.45;
 }
 
-.studio-character-view-card {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.5rem 0;
+.studio-character-views {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
   border-top: 1px solid rgba(24, 24, 27, 0.08);
 }
 
-.studio-view-thumb {
-  width: 3.5rem;
-  height: 3.5rem;
-  object-fit: cover;
-  border-radius: 0.6rem;
-  background: rgba(24, 24, 27, 0.06);
-  flex: 0 0 auto;
-}
-
-.studio-view-card-copy {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.studio-view-card-copy em {
-  color: #71717a;
-  font-size: 0.8125rem;
-  font-style: normal;
-}
-
-@media (min-width: 900px) {
-  .studio-character-step-1-body {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 1rem;
-    align-items: start;
-  }
-
-  .studio-character-step-3-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-}
-
-.studio-character-corrections {
-  margin: 0.2rem 0 0.4rem;
-  padding-left: 1.1rem;
-  font-size: 0.8125rem;
-  color: #71717a;
-}
-
-.studio-character-correction-add {
+.studio-character-view-check {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
-}
-
-.studio-character-correction-add input {
-  flex: 1;
-  min-width: 0;
-}
-
-.studio-character-correction-add button {
-  flex: 0 0 auto;
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  background: transparent;
-  color: inherit;
-  border-radius: 0.8rem;
-  padding: 0.45rem 0.7rem;
   font: inherit;
 }
 

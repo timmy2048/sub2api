@@ -131,10 +131,10 @@ export async function getStudioVideo(id: string): Promise<StudioCreation> {
   return response.data
 }
 
-/* Canon close-up upload (character UX rework): stores the user's own photo
- * as a studio image, so it can be picked as a canon without generating one
- * first. Same multipart "image" field as the generation reference upload.
- * No generation runs, so nothing is charged. */
+/* Reference image upload: stores the user's own photo as a studio image,
+ * so it can be picked as a character's reference image without
+ * generating one first. Same multipart "image" field as the generation
+ * reference upload. No generation runs, so nothing is charged. */
 export async function uploadStudioReferenceImage(file: File): Promise<StudioCreation> {
   const form = new FormData()
   form.append('image', file)
