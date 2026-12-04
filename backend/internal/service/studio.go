@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,11 @@ const (
 	// StudioModeImageToVideo marks a video generated from a first-frame
 	// reference image (picked from the user's own generations, or uploaded).
 	StudioModeImageToVideo = "image_to_video"
+	// StudioModeUpload marks a user-uploaded photo stored as a studio
+	// image (a canon close-up). No generation runs for it, so it is never
+	// charged; the mode keeps it distinguishable from generated images in
+	// history and billing.
+	StudioModeUpload = "upload"
 
 	StudioCodeInsufficientBalance = "INSUFFICIENT_BALANCE"
 	StudioCodeInvalidDuration     = "INVALID_DURATION"
@@ -168,6 +174,10 @@ type studioEngine interface {
 	RetentionHours(ctx context.Context) int
 	EngineEnabled(ctx context.Context) bool
 	GenerateStudioImage(ctx context.Context, userID int64, body map[string]any, edit bool) (*MuseImageResult, error)
+	// PublishStudioImage stores user-uploaded bytes (a canon close-up) as
+	// a studio image and returns its R2 key and public URL. No generation
+	// runs, so nothing is charged.
+	PublishStudioImage(ctx context.Context, contentType string, data []byte, ext string) (key, publicURL string, err error)
 	CreateStudioVideo(ctx context.Context, userID int64, body map[string]any, price float64) (*MuseMediaTask, error)
 	RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error)
 	// ExtendStudioVideo continues a completed studio video by one chain
@@ -324,6 +334,66 @@ func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body ma
 	}
 	s.recordUsage(ctx, userID, result.AccountID, MuseModelImage, StudioKindImage, price, requestID, 1, 0, studioImageBillingSize(size))
 	return item, nil
+}
+
+// studioMaxReferenceImageBytes caps a canon upload at the same 40 MiB the
+// engine allows per reference file.
+const studioMaxReferenceImageBytes = 40 << 20
+
+// UploadReferenceImage stores a user-uploaded photo as a studio image so
+// it can be a canon close-up without generating one first. The bytes go
+// to R2 exactly like a generated image and are recorded as a creation, so
+// the canon picker and the engine reference path see it as any other
+// image. No generation runs, so nothing is charged and no usage is
+// recorded.
+func (s *StudioService) UploadReferenceImage(ctx context.Context, userID int64, filename, contentType string, data []byte) (*StudioCreation, error) {
+	if len(data) == 0 {
+		return nil, studioInvalid("image is required")
+	}
+	if len(data) > studioMaxReferenceImageBytes {
+		return nil, studioInvalid("image is too large")
+	}
+	ext, resolvedType, ok := studioReferenceImageType(filename, contentType, data)
+	if !ok {
+		return nil, studioInvalid("unsupported image type")
+	}
+	key, publicURL, err := s.media.PublishStudioImage(ctx, resolvedType, data, ext)
+	if err != nil {
+		return nil, err
+	}
+	item := s.newCreation(userID, StudioKindImage, StudioModeUpload, "", MuseModelImage, "", 0, 0, "")
+	item.Status = MuseTaskCompleted
+	item.MediaURL = publicURL
+	item.R2Key = key
+	expires := s.now().Add(time.Duration(s.retention(ctx)) * time.Hour)
+	item.ExpiresAt = &expires
+	if err := s.persist(ctx, item); err != nil {
+		return nil, err
+	}
+	return item, nil
+}
+
+// studioReferenceImageType resolves an upload to a stored extension and
+// content type. The filename extension wins; otherwise the declared
+// content type, then sniffing the bytes. Only the still-image types the
+// engine accepts are allowed.
+func studioReferenceImageType(filename, contentType string, data []byte) (ext, resolved string, ok bool) {
+	byExt := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+	if ext := strings.ToLower(filepath.Ext(filename)); ext != "" {
+		if resolved, ok := byExt[ext]; ok {
+			return ext, resolved, true
+		}
+	}
+	byType := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+	ct := strings.ToLower(strings.TrimSpace(contentType))
+	if ext, ok := byType[ct]; ok {
+		return ext, ct, true
+	}
+	sniffed := http.DetectContentType(data)
+	if ext, ok := byType[sniffed]; ok {
+		return ext, sniffed, true
+	}
+	return "", "", false
 }
 
 func (s *StudioService) CreateVideo(ctx context.Context, userID int64, body map[string]any) (*StudioCreation, error) {

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,9 @@ import (
 type studioBackend interface {
 	PublicConfig(ctx context.Context) (service.StudioPublicConfig, error)
 	GenerateImage(ctx context.Context, userID int64, body map[string]any) (*service.StudioCreation, error)
+	// UploadReferenceImage stores a user-uploaded photo as a studio image
+	// (canon close-up). No generation runs, so nothing is charged.
+	UploadReferenceImage(ctx context.Context, userID int64, filename, contentType string, data []byte) (*service.StudioCreation, error)
 	CreateVideo(ctx context.Context, userID int64, body map[string]any) (*service.StudioCreation, error)
 	RefreshVideo(ctx context.Context, userID int64, id string) (*service.StudioCreation, error)
 	List(ctx context.Context, userID int64, page, pageSize int) ([]*service.StudioCreation, int64, error)
@@ -69,6 +73,48 @@ func (h *StudioHandler) Images(c *gin.Context) {
 
 func (h *StudioHandler) Videos(c *gin.Context) {
 	h.generate(c, true)
+}
+
+/* UploadReference stores a user-uploaded photo as a studio image (canon
+ * close-up). Same multipart "image" field and 40 MiB cap as the generation
+ * reference upload; the file is stored in R2, not sent to the engine, so
+ * no generation runs and nothing is charged. */
+func (h *StudioHandler) UploadReference(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	if err := c.Request.ParseMultipartForm(32 << 20); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	if c.Request.MultipartForm == nil || len(c.Request.MultipartForm.File["image"]) == 0 {
+		response.BadRequest(c, "image is required")
+		return
+	}
+	header := c.Request.MultipartForm.File["image"][0]
+	file, err := header.Open()
+	if err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, (40<<20)+1))
+	if err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	item, err := h.studio.UploadReferenceImage(c.Request.Context(), userID, header.Filename, header.Header.Get("Content-Type"), raw)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, item.Public(time.Now()))
 }
 
 func (h *StudioHandler) generate(c *gin.Context, video bool) {
