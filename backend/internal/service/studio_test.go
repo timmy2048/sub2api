@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -78,6 +79,11 @@ type studioMediaFake struct {
 	extendErr   error
 	extend      *MuseMediaTask
 	extendCalls []studioExtendCall
+	// Reference uploads (canon close-up).
+	publishKey   string
+	publishURL   string
+	publishErr   error
+	publishCalls []studioPublishCall
 }
 
 type studioExtendCall struct {
@@ -145,6 +151,30 @@ func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, acc
 		userID: userID, accountID: accountID, model: model, kind: kind,
 		price: price, requestID: requestID, images: images, videos: videos, imageSize: imageSize,
 	})
+}
+
+type studioPublishCall struct {
+	contentType string
+	ext         string
+	bytes       int
+}
+
+// PublishStudioImage (reference uploads): records the call and returns the
+// fake's key/URL so UploadReferenceImage can be tested without R2.
+func (f *studioMediaFake) PublishStudioImage(_ context.Context, contentType string, data []byte, ext string) (string, string, error) {
+	f.publishCalls = append(f.publishCalls, studioPublishCall{contentType: contentType, ext: ext, bytes: len(data)})
+	if f.publishErr != nil {
+		return "", "", f.publishErr
+	}
+	key := f.publishKey
+	if key == "" {
+		key = "muse/image/upload.png"
+	}
+	url := f.publishURL
+	if url == "" {
+		url = "https://cdn.example/upload.png"
+	}
+	return key, url, nil
 }
 
 type studioStoreFake struct {
@@ -346,6 +376,65 @@ func TestStudioPublicConfigReadsChannelPrices(t *testing.T) {
 	require.Equal(t, "USD", cfg.Currency)
 	require.Equal(t, 12, cfg.RetentionHours)
 	require.Equal(t, 10, cfg.MaxVideoDuration)
+}
+
+func TestStudioUploadReferenceImageStoresCreationWithoutCharge(t *testing.T) {
+	users := &studioBalanceFake{balance: 5}
+	media := &studioMediaFake{enabled: true, hours: 12}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{image: 0.008, video: 0.15}, users)
+	item, err := svc.UploadReferenceImage(context.Background(), 7, "canon.png", "image/png", []byte{0x89, 0x50, 0x4e, 0x47})
+	require.NoError(t, err)
+	require.Equal(t, "image", item.Kind)
+	require.Equal(t, StudioModeUpload, item.Mode)
+	require.Equal(t, "completed", item.Status)
+	require.Equal(t, "https://cdn.example/upload.png", item.MediaURL)
+	require.Equal(t, "muse/image/upload.png", item.R2Key)
+	require.InDelta(t, 0, item.Cost, 1e-9)
+	require.False(t, item.Charged)
+	require.NotNil(t, item.ExpiresAt)
+	require.True(t, item.ExpiresAt.After(time.Now()))
+	require.True(t, strings.HasPrefix(item.ID, "img_"))
+	require.Zero(t, users.deducts)
+	require.Empty(t, users.refunds)
+	require.Len(t, store.items, 1)
+	require.Len(t, media.publishCalls, 1)
+	require.Equal(t, "image/png", media.publishCalls[0].contentType)
+	require.Equal(t, ".png", media.publishCalls[0].ext)
+	require.Equal(t, 4, media.publishCalls[0].bytes)
+}
+
+func TestStudioUploadReferenceImageRejectsInvalidUploads(t *testing.T) {
+	media := &studioMediaFake{enabled: true}
+	svc := newStudioService(media, &studioStoreFake{}, studioPriceFake{}, &studioBalanceFake{balance: 5})
+	cases := []struct {
+		name        string
+		filename    string
+		contentType string
+		data        []byte
+	}{
+		{name: "empty", filename: "canon.png", contentType: "image/png", data: nil},
+		{name: "oversize", filename: "canon.png", contentType: "image/png", data: make([]byte, (40<<20)+1)},
+		{name: "unsupported type", filename: "canon.txt", contentType: "text/plain", data: []byte("hello")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.UploadReferenceImage(context.Background(), 7, tc.filename, tc.contentType, tc.data)
+			var req *StudioRequestError
+			require.ErrorAs(t, err, &req)
+			require.Equal(t, StudioCodeInvalidRequest, req.Code)
+		})
+	}
+	require.Empty(t, media.publishCalls)
+}
+
+func TestStudioUploadReferenceImagePublishErrorPropagates(t *testing.T) {
+	media := &studioMediaFake{enabled: true, publishErr: errors.New("r2 down")}
+	store := &studioStoreFake{}
+	svc := newStudioService(media, store, studioPriceFake{}, &studioBalanceFake{balance: 5})
+	_, err := svc.UploadReferenceImage(context.Background(), 7, "canon.png", "image/png", []byte{0x89, 0x50})
+	require.ErrorContains(t, err, "r2 down")
+	require.Empty(t, store.items)
 }
 
 func TestStudioVideoDurationRejectedBeforeCharge(t *testing.T) {

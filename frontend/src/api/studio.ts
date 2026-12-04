@@ -13,7 +13,7 @@ export interface StudioConfig {
 export interface StudioCreation {
   id: string
   kind: 'image' | 'video'
-  mode: 'generate' | 'edit' | 'image_to_video'
+  mode: 'generate' | 'edit' | 'image_to_video' | 'upload'
   prompt: string
   model: string
   aspect_ratio: string
@@ -128,6 +128,26 @@ export async function generateStudioVideo(input: {
 
 export async function getStudioVideo(id: string): Promise<StudioCreation> {
   const response = await apiClient.get<StudioCreation>(`/studio/videos/${encodeURIComponent(id)}`)
+  return response.data
+}
+
+/* Canon close-up upload (character UX rework): stores the user's own photo
+ * as a studio image, so it can be picked as a canon without generating one
+ * first. Same multipart "image" field as the generation reference upload.
+ * No generation runs, so nothing is charged. */
+export async function uploadStudioReferenceImage(file: File): Promise<StudioCreation> {
+  const form = new FormData()
+  form.append('image', file)
+  const response = await apiClient.post<StudioCreation>('/studio/uploads', form, {
+    timeout: 180000,
+    transformRequest: [(data: FormData, headers) => {
+      if (headers) {
+        delete headers['Content-Type']
+        delete headers['content-type']
+      }
+      return data
+    }],
+  })
   return response.data
 }
 

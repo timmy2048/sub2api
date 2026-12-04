@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,6 +38,18 @@ func (f studioBackendFake) PublicConfig(context.Context) (service.StudioPublicCo
 
 func (f studioBackendFake) GenerateImage(context.Context, int64, map[string]any) (*service.StudioCreation, error) {
 	return nil, &service.StudioRequestError{Status: http.StatusPaymentRequired, Code: service.StudioCodeInsufficientBalance, Message: "Insufficient balance"}
+}
+
+func (f studioBackendFake) UploadReferenceImage(_ context.Context, userID int64, filename, contentType string, data []byte) (*service.StudioCreation, error) {
+	if len(data) == 0 {
+		return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "image is required"}
+	}
+	future := time.Now().Add(12 * time.Hour)
+	return &service.StudioCreation{
+		ID: "img_upload", UserID: userID, Kind: "image", Mode: service.StudioModeUpload, Model: "muse-image",
+		Status: "completed", MediaURL: "https://cdn.example/upload.png", Cost: 0,
+		CreatedAt: time.Now(), ExpiresAt: &future,
+	}, nil
 }
 
 func (f studioBackendFake) CreateVideo(context.Context, int64, map[string]any) (*service.StudioCreation, error) {
@@ -224,6 +237,7 @@ func TestStudioAuthenticatedRoutesRejectAnonymous(t *testing.T) {
 		call   func(*StudioHandler, *gin.Context)
 	}{
 		{name: "images", method: http.MethodPost, path: "/api/v1/studio/images", call: func(h *StudioHandler, c *gin.Context) { h.Images(c) }},
+		{name: "upload reference", method: http.MethodPost, path: "/api/v1/studio/uploads", call: func(h *StudioHandler, c *gin.Context) { h.UploadReference(c) }},
 		{name: "videos", method: http.MethodPost, path: "/api/v1/studio/videos", call: func(h *StudioHandler, c *gin.Context) { h.Videos(c) }},
 		{name: "video status", method: http.MethodGet, path: "/api/v1/studio/videos/vid_1", call: func(h *StudioHandler, c *gin.Context) { h.Video(c) }},
 		{name: "creations", method: http.MethodGet, path: "/api/v1/studio/creations", call: func(h *StudioHandler, c *gin.Context) { h.Creations(c) }},
@@ -257,6 +271,51 @@ func TestStudioInsufficientBalanceCode(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
 	require.Equal(t, "INSUFFICIENT_BALANCE", body["reason"])
 	require.Equal(t, "Insufficient balance", body["message"])
+}
+
+func TestStudioUploadReference(t *testing.T) {
+	handler := newStudioHandler(studioBackendFake{})
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	part, err := writer.CreateFormFile("image", "canon.png")
+	require.NoError(t, err)
+	_, err = part.Write([]byte{0x89, 0x50, 0x4e, 0x47})
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/studio/uploads", &buf)
+	ctx.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	ctx.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 7})
+	handler.UploadReference(ctx)
+
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var body struct {
+		Data service.StudioCreationPublic `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, "img_upload", body.Data.ID)
+	require.Equal(t, "upload", body.Data.Mode)
+	require.Equal(t, "https://cdn.example/upload.png", body.Data.MediaURL)
+	require.InDelta(t, 0, body.Data.Cost, 1e-9)
+	require.False(t, body.Data.Expired)
+}
+
+func TestStudioUploadReferenceRequiresFile(t *testing.T) {
+	handler := newStudioHandler(studioBackendFake{})
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	require.NoError(t, writer.Close())
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/studio/uploads", &buf)
+	ctx.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	ctx.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 7})
+	handler.UploadReference(ctx)
+
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestStudioCreationsListing(t *testing.T) {

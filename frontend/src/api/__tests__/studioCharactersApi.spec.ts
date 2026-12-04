@@ -11,7 +11,7 @@ vi.mock('@/api/client', () => ({
   apiClient: { get, post, put, delete: del },
 }))
 
-import { createStudioCharacter, deleteStudioCharacter, listStudioCharacters, updateStudioCharacter } from '@/api/studio'
+import { createStudioCharacter, deleteStudioCharacter, listStudioCharacters, updateStudioCharacter, uploadStudioReferenceImage } from '@/api/studio'
 import { emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 
 function profileFixture(): StudioCharacterProfile {
@@ -85,5 +85,22 @@ describe('studio character profiles API', () => {
     del.mockResolvedValue({ data: { deleted: true } })
     await deleteStudioCharacter('char_1')
     expect(del).toHaveBeenCalledWith('/studio/characters/char_1')
+  })
+
+  it('uploads a canon photo as a studio image without generating', async () => {
+    const uploaded = {
+      id: 'img_upload', kind: 'image', mode: 'upload', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/upload.webp', cost: 0,
+      error_message: '', created_at: '2026-12-04T00:00:00.000Z', expires_at: '2026-12-04T12:00:00.000Z', expired: false,
+    }
+    post.mockResolvedValue({ data: uploaded })
+    const file = new File(['fake-png-bytes'], 'canon.png', { type: 'image/png' })
+    const created = await uploadStudioReferenceImage(file)
+    expect(created.id).toBe('img_upload')
+    expect(created.mode).toBe('upload')
+    expect(post).toHaveBeenCalledWith('/studio/uploads', expect.any(FormData), expect.objectContaining({ timeout: 180000 }))
+    const form = post.mock.calls[0][1] as FormData
+    expect(form.get('image')).toBe(file)
   })
 })

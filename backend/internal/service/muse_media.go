@@ -565,6 +565,13 @@ func (s *MuseMediaService) CleanupExpired(ctx context.Context) error {
 	return nil
 }
 
+// PublishStudioImage stores user-uploaded bytes (a canon close-up) as a
+// studio image and returns its R2 key and public URL. No generation runs,
+// so nothing is charged.
+func (s *MuseMediaService) PublishStudioImage(ctx context.Context, contentType string, data []byte, ext string) (string, string, error) {
+	return s.publish(ctx, "image", contentType, data, ext)
+}
+
 func (s *MuseMediaService) publish(ctx context.Context, kind, contentType string, data []byte, ext string) (string, string, error) {
 	store, err := s.settings.OpenStore(ctx)
 	if err != nil {
