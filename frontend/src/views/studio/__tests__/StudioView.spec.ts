@@ -1201,16 +1201,6 @@ describe('StudioView character profiles (Layer 2)', () => {
     return wrapper
   }
 
-  it('shows the honesty line on the characters tab: no face lock is promised', async () => {
-    const wrapper = await openCharactersTab()
-    const honesty = wrapper.get('[data-testid="studio-characters-honesty"]')
-    expect(honesty.text()).toBe('studio.characters.honesty')
-    // The actual copy must say it plainly: Muse video does not lock a face.
-    expect(zhStudio.studio.characters.honesty).toContain('不锁脸')
-    expect(zhStudio.studio.characters.honesty).toContain('不承诺同一张脸')
-    wrapper.unmount()
-  })
-
   it('creates a profile from the editor and persists it to the backend', async () => {
     const wrapper = await openCharactersTab()
     expect(wrapper.text()).toContain('studio.characters.empty')
@@ -1301,7 +1291,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(wrapper.find('[data-testid="studio-view-select-front"]').exists()).toBe(false)
     // The cost is visible next to the button.
     expect(wrapper.text()).toContain('studio.characters.views.generateNote')
-    await wrapper.get('[data-testid="studio-character-step-nav-3"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
     await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
     await flushPromises()
 
@@ -1326,6 +1316,9 @@ describe('StudioView character profiles (Layer 2)', () => {
 
   it('keeps finished views and names the failed one when a view generation fails', async () => {
     const profile = seedProfile()
+    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
+    profile.canonCreationId = 'img_live'
+    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
     seedBackend([profile])
     const future = new Date(Date.now() + 3600000).toISOString()
     const ok: StudioCreation = {
@@ -1340,7 +1333,7 @@ describe('StudioView character profiles (Layer 2)', () => {
       .mockResolvedValueOnce({ ...ok, id: 'img_rear', media_url: 'https://media.sujinai.com/muse/image/2026/12/rear.webp' })
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    await wrapper.get('[data-testid="studio-character-step-nav-3"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
     await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
     await flushPromises()
 
@@ -1437,7 +1430,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     wrapper.unmount()
   })
 
-  it('labels every input with what it is for and where it applies', async () => {
+  it('labels inputs with short scope tags and no long hints', async () => {
     const wrapper = await openCharactersTab()
     await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
     const text = wrapper.text()
@@ -1445,17 +1438,19 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(text).toContain('studio.characters.scope.both')
     expect(text).toContain('studio.characters.scope.image')
     expect(text).toContain('studio.characters.scope.none')
-    // One "what is it for" line per input.
-    for (const key of ['name', 'canon', 'locked', 'free', 'expressions', 'clothing', 'extra', 'views', 'corrections']) {
-      expect(text).toContain(`studio.characters.hints.${key}`)
-    }
-    // The real copy says it plainly in zh.
-    expect(zhStudio.studio.characters.hints.canon).toContain('脸最主要的来源')
-    expect(zhStudio.studio.characters.hints.corrections).toContain('不会进提示词')
+    // No "what is it for" paragraphs and no honesty banner any more:
+    // the explanations live on the tutorial page, not in the editor.
+    expect(text).not.toContain('studio.characters.hints.')
+    expect(wrapper.find('[data-testid="studio-characters-honesty"]').exists()).toBe(false)
+    // The short texts that stay: step titles and the few-words save hint.
+    expect(text).toContain('studio.characters.steps.step1')
+    expect(text).toContain('studio.characters.steps.step2')
+    expect(text).toContain('studio.characters.steps.step3')
+    expect(zhStudio.studio.characters.steps.nameRequiredHint).toBe('请先填写名字。')
     wrapper.unmount()
   })
 
-  it('keeps the supplementary description fields on a load-save round trip', async () => {
+  it('keeps the feature fields on a load-save round trip', async () => {
     const profile = seedProfile()
     profile.face = '鹅蛋脸，杏眼'
     profile.hair = '黑色短发，侧分'
@@ -1463,11 +1458,13 @@ describe('StudioView character profiles (Layer 2)', () => {
     seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    // The seven detail fields live inside the collapsed 补充描述 block.
-    const extra = wrapper.get('[data-testid="studio-character-extra"]')
-    expect(extra.find('#studio-character-face').exists()).toBe(true)
-    expect(extra.find('#studio-character-wardrobe').exists()).toBe(true)
-    expect((extra.find('#studio-character-face').element as HTMLTextAreaElement).value).toBe('鹅蛋脸，杏眼')
+    // The seven detail fields are the main content of step 2 now, not a
+    // collapsed 补充描述 block.
+    expect(wrapper.find('[data-testid="studio-character-extra"]').exists()).toBe(false)
+    const step2 = wrapper.get('[data-testid="studio-character-step-2"]')
+    expect(step2.find('#studio-character-face').exists()).toBe(true)
+    expect(step2.find('#studio-character-wardrobe').exists()).toBe(true)
+    expect((step2.find('#studio-character-face').element as HTMLTextAreaElement).value).toBe('鹅蛋脸，杏眼')
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
     const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
@@ -1476,6 +1473,75 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(sent.skin).toBe('冷白，可见毛孔')
     expect(sent.ageRange).toBe('28-32')
     expect(sent.wardrobe).toBe('炭灰针织开衫配浅米长裤')
+    wrapper.unmount()
+  })
+
+  it('branches step 2 on the canon: three views with a photo, generate-from-text without one', async () => {
+    // No canon: step 2 offers to generate an image from the description,
+    // and the three-view cards are not there.
+    const fresh = await openCharactersTab()
+    await fresh.get('[data-testid="studio-character-new"]').trigger('click')
+    await fresh.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
+    expect(fresh.find('[data-testid="studio-face-generate"]').exists()).toBe(true)
+    expect(fresh.find('[data-testid="studio-views-generate"]').exists()).toBe(false)
+    expect(fresh.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(0)
+    expect(fresh.get('[data-testid="studio-character-step-2"]').find('#studio-character-face').exists()).toBe(true)
+    fresh.unmount()
+
+    // With a live canon: step 2 shows the three-view cards instead.
+    const profile = seedProfile()
+    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
+    profile.canonCreationId = 'img_live'
+    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
+    seedBackend([profile])
+    const withCanon = await openCharactersTab()
+    await cardButton(withCanon, 'studio.characters.edit').trigger('click')
+    await withCanon.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
+    expect(withCanon.find('[data-testid="studio-face-generate"]').exists()).toBe(false)
+    expect(withCanon.find('[data-testid="studio-views-generate"]').exists()).toBe(true)
+    expect(withCanon.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
+    withCanon.unmount()
+  })
+
+  it('generates one image from the written description when there is no canon, then offers it as the canon', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const made: StudioCreation = {
+      id: 'img_face', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '3:4', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/face.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    vi.mocked(generateStudioImage).mockResolvedValue(made)
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [made], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
+    await wrapper.get('#studio-character-face').setValue('鹅蛋脸，杏眼')
+    await wrapper.get('[data-testid="studio-face-generate"]').trigger('click')
+    await flushPromises()
+
+    // One text-only image from the written description — no reference yet.
+    expect(generateStudioImage).toHaveBeenCalledTimes(1)
+    const call = vi.mocked(generateStudioImage).mock.calls[0][0]
+    expect(call.prompt).toContain('IDENTITY — 阿棠')
+    expect(call.prompt).toContain('Face: 鹅蛋脸，杏眼')
+    expect(call.aspectRatio).toBe('3:4')
+    expect(call.referenceUrl).toBeUndefined()
+    expect(wrapper.find('[data-testid="studio-face-error"]').exists()).toBe(false)
+    // The result joins My Works, so step 1 can pick it as the canon.
+    await wrapper.get('[data-testid="studio-character-step-nav-1"]').trigger('click')
+    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
+    expect(wrapper.find('[data-testid="studio-canon-pick-img_face"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps LOCKED in step 3, after the face is set in step 2', async () => {
+    const wrapper = await openCharactersTab()
+    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+    expect(wrapper.get('[data-testid="studio-character-step-3"]').find('[data-testid="studio-locked-chip-faceShape"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="studio-character-step-2"]').find('[data-testid="studio-locked-chip-faceShape"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="studio-character-step-3"]').find('[data-testid="studio-free-chip-expression"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -1503,6 +1569,8 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(true)
     // No per-view pickers any more: views are cards with a status, not dropdowns.
     expect(wrapper.find('[data-testid="studio-view-select-front"]').exists()).toBe(false)
+    // Pick the live image as the canon: the three-view cards appear in the un-generated state.
+    await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
     expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
     expect(wrapper.text()).toContain('studio.characters.views.statusNone')
     wrapper.unmount()
@@ -1527,7 +1595,7 @@ describe('StudioView character profiles (Layer 2)', () => {
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
     await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
     await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-step-nav-3"]').trigger('click')
+    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
     await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
@@ -1602,9 +1670,9 @@ describe('StudioView character profiles (Layer 2)', () => {
     // No live images, so the canon picker shows the empty note instead of options.
     expect(wrapper.text()).toContain('studio.characters.canonEmpty')
     expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(false)
-    // The three view cards show the un-generated state: the dead links are gone.
-    expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
-    expect(wrapper.text()).toContain('studio.characters.views.statusNone')
+    // No live canon: step 2 offers to generate from text instead of the three-view cards.
+    expect(wrapper.find('[data-testid="studio-face-generate"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(0)
     wrapper.unmount()
   })
 
