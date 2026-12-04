@@ -271,6 +271,7 @@
               <span class="studio-history-actions">
                 <button v-if="item.media_url" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
                 <button v-if="item.kind === 'video' && item.media_url" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
+                <button v-if="item.kind === 'video' && item.media_url && item.status === 'completed'" type="button" @click="startChainFromVideo(item)">{{ t('studio.actions.continueChain') }}</button>
                 <button v-if="item.kind === 'image' && item.media_url" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
@@ -278,7 +279,7 @@
           </div>
 
           <div v-else-if="tab === 'chains'" class="studio-chains-tab">
-            <StudioChainPanel :characters="characters" :creations="creations" />
+            <StudioChainPanel :creations="creations" :source-video="chainSourceVideo" @clear-source-video="chainSourceVideo = null" @refresh-creations="loadHistory" />
           </div>
 
           <div v-else class="studio-characters">
@@ -570,6 +571,20 @@ const config = ref<StudioConfig>({
   max_video_duration: 10,
 })
 const tab = ref<'templates' | 'mine' | 'characters' | 'chains'>('templates')
+
+/* The video a chain is being continued from (我的作品 → 「续拍成长片」).
+ * Set by startChainFromVideo, cleared when the panel dismisses the
+ * composer or the user leaves the 长片 tab. */
+const chainSourceVideo = ref<StudioCreation | null>(null)
+
+function startChainFromVideo(item: StudioCreation) {
+  chainSourceVideo.value = item
+  tab.value = 'chains'
+}
+
+watch(tab, (value) => {
+  if (value !== 'chains') chainSourceVideo.value = null
+})
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
 /* Realism-writing tips (Kainative): collapsible, default closed, video

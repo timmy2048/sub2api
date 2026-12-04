@@ -524,3 +524,282 @@ func TestStudioChainPublicNulls(t *testing.T) {
 	// A nil chain renders an empty public shape, never a panic.
 	require.Equal(t, StudioChainPublic{}, (*StudioChain)(nil).Public())
 }
+
+// --- From-video chains (Layer 3 merge): a chain starts from one of the
+// caller's finished videos instead of generating segment 1 from text. ---
+
+// seedSourceVideo files a completed video creation and a media task with
+// the engine triple, so CreateChainFromVideo can extend it.
+func seedSourceVideo(t *testing.T, store *studioStoreFake, media *studioMediaFake, userID int64, videoID, prompt string) {
+	t.Helper()
+	store.items = append(store.items, &StudioCreation{
+		ID: videoID, UserID: userID, Kind: StudioKindVideo, Mode: StudioModeGenerate,
+		Prompt: prompt, Model: MuseModelVideo, AspectRatio: "16:9", Duration: 10,
+		Status: MuseTaskCompleted, MediaURL: "https://cdn.example/source.mp4",
+	})
+	media.sourceVideo = &MuseMediaTask{
+		ID: videoID, UserID: userID, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted,
+		MuseConversation: "conv_1", MuseTurn: "turn_1", MuseOutput: "out_1",
+	}
+}
+
+func TestStudioChainFromVideoValidation(t *testing.T) {
+	svc, users, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+	cases := []struct {
+		name  string
+		texts []string
+	}{
+		{name: "no continuations", texts: []string{}},
+		{name: "too many continuations", texts: []string{"a", "b", "c", "d", "e", "f"}},
+		{name: "empty continuation", texts: []string{"  "}},
+		{name: "continuation over 1000 chars", texts: []string{strings.Repeat("x", 1001)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", tc.texts)
+			var req *StudioRequestError
+			require.ErrorAs(t, err, &req)
+			require.Equal(t, StudioCodeInvalidRequest, req.Code)
+			require.Equal(t, 400, req.Status)
+		})
+	}
+	require.Zero(t, users.deducts)
+	require.Empty(t, media.bodies)
+	require.Empty(t, store.chains)
+}
+
+func TestStudioChainFromVideoSourceChecks(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("unknown video is a 404", func(t *testing.T) {
+		svc, _, _, _ := chainTestService(2)
+		_, err := svc.CreateChainFromVideo(ctx, 7, "vid_missing", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, StudioCodeNotFound, req.Code)
+		require.Equal(t, 404, req.Status)
+	})
+
+	t.Run("another user's video is a 404", func(t *testing.T) {
+		svc, _, media, store := chainTestService(2)
+		seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+		_, err := svc.CreateChainFromVideo(ctx, 8, "vid_src", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, StudioCodeNotFound, req.Code)
+	})
+
+	t.Run("an image cannot be continued", func(t *testing.T) {
+		svc, _, _, store := chainTestService(2)
+		store.items = append(store.items, &StudioCreation{
+			ID: "img_1", UserID: 7, Kind: "image", Status: MuseTaskCompleted,
+		})
+		_, err := svc.CreateChainFromVideo(ctx, 7, "img_1", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, StudioCodeInvalidRequest, req.Code)
+		require.Equal(t, 400, req.Status)
+	})
+
+	t.Run("an unfinished video conflicts", func(t *testing.T) {
+		svc, _, _, store := chainTestService(2)
+		store.items = append(store.items, &StudioCreation{
+			ID: "vid_busy", UserID: 7, Kind: StudioKindVideo, Status: MuseTaskQueued,
+		})
+		_, err := svc.CreateChainFromVideo(ctx, 7, "vid_busy", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, 409, req.Status)
+		require.Contains(t, req.Message, "not complete")
+	})
+
+	t.Run("a video without a triple cannot be continued", func(t *testing.T) {
+		svc, _, media, store := chainTestService(2)
+		seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+		media.sourceVideo.MuseConversation = ""
+		media.sourceVideo.MuseTurn = ""
+		media.sourceVideo.MuseOutput = ""
+		_, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, 409, req.Status)
+		require.Contains(t, req.Message, "cannot be continued")
+	})
+
+	t.Run("an expired video cannot be continued", func(t *testing.T) {
+		svc, _, media, store := chainTestService(2)
+		seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+		media.sourceVideo.Status = MuseTaskExpired
+		_, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, 409, req.Status)
+		require.Contains(t, req.Message, "expired")
+	})
+
+	t.Run("a missing media task cannot be continued", func(t *testing.T) {
+		svc, _, media, store := chainTestService(2)
+		seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+		media.sourceVideoErr = errors.New("video not found")
+		media.sourceVideo = nil
+		_, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"next"})
+		var req *StudioRequestError
+		require.ErrorAs(t, err, &req)
+		require.Equal(t, 409, req.Status)
+		require.Contains(t, req.Message, "cannot be continued")
+	})
+}
+
+func TestStudioChainFromVideoCreatesAwaitingChain(t *testing.T) {
+	svc, users, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+
+	chain, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"the cat jumps down"})
+	require.NoError(t, err)
+	require.NotEmpty(t, chain.ID)
+	require.Equal(t, int64(7), chain.UserID)
+	require.Nil(t, chain.CharacterID)
+	require.Equal(t, StudioChainStatusAwaitingConfirmation, chain.Status)
+	require.Equal(t, 2, chain.TargetSteps)
+	require.Equal(t, 0, chain.CurrentIndex)
+	require.Len(t, chain.Segments, 2)
+
+	// Segment 0 IS the source video: done, $0, never regenerated.
+	source := chain.Segments[0]
+	require.Equal(t, "orange cat naps", source.Text)
+	require.Equal(t, StudioChainSegmentDone, source.Status)
+	require.Equal(t, "vid_src", source.VideoID)
+	require.True(t, source.SourceVideo)
+	require.Zero(t, source.Cost)
+	require.False(t, source.Charged)
+
+	// The continuation is pending; nothing has been generated or charged.
+	next := chain.Segments[1]
+	require.Equal(t, "the cat jumps down", next.Text)
+	require.Equal(t, StudioChainSegmentPending, next.Status)
+	require.Empty(t, next.VideoID)
+	require.Zero(t, users.deducts)
+	require.Zero(t, users.refunds)
+	require.Empty(t, media.bodies)
+	require.Empty(t, media.extendCalls)
+	require.Len(t, store.chains, 1)
+
+	// The public shape carries the source marker so the panel can hide
+	// "重新生成本段" for the anchor footage.
+	raw, err := json.Marshal(chain.Public())
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"source_video":true`)
+}
+
+func TestStudioChainFromVideoConfirmExtendsSource(t *testing.T) {
+	svc, users, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+	chain, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"the cat jumps down"})
+	require.NoError(t, err)
+
+	// Confirming starts the continuation as an extend of the source video.
+	chain, err = svc.ConfirmChain(ctx, 7, chain.ID)
+	require.NoError(t, err)
+	require.Equal(t, StudioChainStatusActive, chain.Status)
+	require.Equal(t, 1, chain.CurrentIndex)
+	require.Equal(t, StudioChainSegmentGenerating, chain.Segments[1].Status)
+	require.Equal(t, 1, users.deducts)
+	require.Len(t, media.extendCalls, 1)
+	require.Equal(t, "vid_src", media.extendCalls[0].taskID)
+	require.Equal(t, "the cat jumps down", media.extendCalls[0].directive)
+
+	// The continuation completes with an "extended" verdict, then the
+	// final confirm completes the chain without a further charge: the
+	// source segment itself was never charged.
+	completeChainSegment(t, svc, media, chain, "extended")
+	require.Equal(t, StudioChainStatusAwaitingConfirmation, chain.Status)
+	chain, err = svc.ConfirmChain(ctx, 7, chain.ID)
+	require.NoError(t, err)
+	require.Equal(t, StudioChainStatusCompleted, chain.Status)
+	require.Equal(t, 1, users.deducts)
+	require.Zero(t, users.refunds)
+}
+
+func TestStudioChainAppendSegment(t *testing.T) {
+	svc, users, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+	chain, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"the cat jumps down"})
+	require.NoError(t, err)
+
+	// Appending while the chain waits for confirmation adds a pending
+	// segment and grows the target; nothing is charged yet.
+	chain, err = svc.AppendChainSegment(ctx, 7, chain.ID, "the cat walks to the bowl")
+	require.NoError(t, err)
+	require.Equal(t, 3, chain.TargetSteps)
+	require.Len(t, chain.Segments, 3)
+	require.Equal(t, "the cat walks to the bowl", chain.Segments[2].Text)
+	require.Equal(t, StudioChainSegmentPending, chain.Segments[2].Status)
+	require.Zero(t, users.deducts)
+
+	// The appended segment runs after the first continuation: confirm
+	// starts segment 1, it completes, confirm starts segment 2.
+	chain, err = svc.ConfirmChain(ctx, 7, chain.ID)
+	require.NoError(t, err)
+	completeChainSegment(t, svc, media, chain, "extended")
+	chain, err = svc.ConfirmChain(ctx, 7, chain.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, chain.CurrentIndex)
+	require.Equal(t, StudioChainSegmentGenerating, chain.Segments[2].Status)
+	require.Equal(t, 2, users.deducts)
+	require.Len(t, media.extendCalls, 2)
+	require.Equal(t, "the cat walks to the bowl", media.extendCalls[1].directive)
+
+	// Appending to a generating chain conflicts: the user has not seen
+	// the current segment yet.
+	_, err = svc.AppendChainSegment(ctx, 7, chain.ID, "too soon")
+	var req *StudioRequestError
+	require.ErrorAs(t, err, &req)
+	require.Equal(t, 409, req.Status)
+
+	// Empty and over-long text is a 400. Drive the chain back to
+	// awaiting first by completing segment 2.
+	completeChainSegment(t, svc, media, chain, "extended")
+	_, err = svc.AppendChainSegment(ctx, 7, chain.ID, "  ")
+	require.ErrorAs(t, err, &req)
+	require.Equal(t, 400, req.Status)
+	_, err = svc.AppendChainSegment(ctx, 7, chain.ID, strings.Repeat("x", 1001))
+	require.ErrorAs(t, err, &req)
+	require.Equal(t, 400, req.Status)
+}
+
+func TestStudioChainAppendSegmentAtCapConflicts(t *testing.T) {
+	svc, _, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+	chain, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"a", "b", "c", "d", "e"})
+	require.NoError(t, err)
+	require.Len(t, chain.Segments, 6)
+
+	_, err = svc.AppendChainSegment(ctx, 7, chain.ID, "one too many")
+	var req *StudioRequestError
+	require.ErrorAs(t, err, &req)
+	require.Equal(t, 409, req.Status)
+	require.Contains(t, req.Message, "at most 6 segments")
+}
+
+func TestStudioChainRegenerateSourceVideoConflicts(t *testing.T) {
+	svc, _, media, store := chainTestService(2)
+	ctx := context.Background()
+	seedSourceVideo(t, store, media, 7, "vid_src", "orange cat naps")
+	chain, err := svc.CreateChainFromVideo(ctx, 7, "vid_src", []string{"the cat jumps down"})
+	require.NoError(t, err)
+
+	// Segment 0 is the anchor footage: regenerating it would replace the
+	// video the whole chain extends from.
+	_, err = svc.RegenerateChainSegment(ctx, 7, chain.ID, 0)
+	var req *StudioRequestError
+	require.ErrorAs(t, err, &req)
+	require.Equal(t, 409, req.Status)
+	require.Contains(t, req.Message, "source video cannot be regenerated")
+}

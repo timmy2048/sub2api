@@ -30,6 +30,11 @@ type studioBackend interface {
 	DeleteCharacter(ctx context.Context, userID int64, id string) error
 	// Long-form chains (Layer 3, step-by-step confirmation mode).
 	CreateChain(ctx context.Context, userID int64, characterID *string, texts []string) (*service.StudioChain, error)
+	// CreateChainFromVideo starts a chain from one of the caller's
+	// finished videos; AppendChainSegment adds one pending segment to a
+	// chain waiting for confirmation (the merged continue flow).
+	CreateChainFromVideo(ctx context.Context, userID int64, videoID string, texts []string) (*service.StudioChain, error)
+	AppendChainSegment(ctx context.Context, userID int64, id string, text string) (*service.StudioChain, error)
 	ListChains(ctx context.Context, userID int64) ([]*service.StudioChain, error)
 	GetChain(ctx context.Context, userID int64, id string) (*service.StudioChain, error)
 	ConfirmChain(ctx context.Context, userID int64, id string) (*service.StudioChain, error)
@@ -345,6 +350,74 @@ func (h *StudioHandler) CreateChain(c *gin.Context) {
 		return
 	}
 	response.Created(c, chain.Public())
+}
+
+// CreateChainFromVideo starts a chain from one of the caller's finished
+// videos: segment 0 is that video, and the body carries 1–5 continuation
+// segments. The chain lands in awaiting_confirmation; the frontend
+// confirms to start the first continuation.
+type studioChainFromVideoRequest struct {
+	VideoID  string `json:"video_id"`
+	Segments []struct {
+		Text string `json:"text"`
+	} `json:"segments"`
+}
+
+func (h *StudioHandler) CreateChainFromVideo(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	var req studioChainFromVideoRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	texts := make([]string, 0, len(req.Segments))
+	for _, segment := range req.Segments {
+		texts = append(texts, segment.Text)
+	}
+	chain, err := h.studio.CreateChainFromVideo(c.Request.Context(), userID, req.VideoID, texts)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Created(c, chain.Public())
+}
+
+// AppendChainSegment adds one pending segment to a chain waiting for
+// confirmation. It charges nothing; the confirm that starts the segment
+// charges as usual.
+type studioChainAppendSegmentRequest struct {
+	Text string `json:"text"`
+}
+
+func (h *StudioHandler) AppendChainSegment(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	var req studioChainAppendSegmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	chain, err := h.studio.AppendChainSegment(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")), req.Text)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, chain.Public())
 }
 
 func (h *StudioHandler) ListChains(c *gin.Context) {

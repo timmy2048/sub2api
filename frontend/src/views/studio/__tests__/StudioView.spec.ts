@@ -45,12 +45,15 @@ vi.mock('@/api/studio', () => ({
   deleteStudioCharacter: vi.fn(),
   listStudioChains: vi.fn(),
   createStudioChain: vi.fn(),
+  createChainFromVideo: vi.fn(),
+  appendStudioChainSegment: vi.fn(),
   getStudioChain: vi.fn(),
   confirmStudioChain: vi.fn(),
   regenerateStudioChainSegment: vi.fn(),
   stopStudioChain: vi.fn(),
   STUDIO_CHAIN_MAX_SEGMENTS: 6,
   STUDIO_CHAIN_SEGMENT_MAX_CHARS: 1000,
+  STUDIO_CHAIN_SEGMENT_PRICE: 0.15,
   isInsufficientBalance: (error: { status?: number; reason?: string }) => error?.status === 402 || error?.reason === 'INSUFFICIENT_BALANCE',
 }))
 
@@ -726,9 +729,26 @@ describe('StudioView history cards', () => {
     const cards = wrapper.findAll('.studio-history')
     expect(cards).toHaveLength(2)
     const videoLabels = cards[0].findAll('.studio-history-actions button').map((button) => button.text())
-    expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.reuse'])
+    expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.continueChain', 'studio.actions.reuse'])
     const imageLabels = cards[1].findAll('.studio-history-actions button').map((button) => button.text())
     expect(imageLabels).toEqual(['studio.actions.download', 'studio.actions.videoFromImage', 'studio.actions.reuse'])
+    wrapper.unmount()
+  })
+
+  it('a finished video offers 续拍成长片, which opens the chain composer', async () => {
+    vi.mocked(listStudioChains).mockResolvedValue([])
+    const wrapper = await mountWithHistory([videoItem()])
+    // An unfinished video gets no continue button.
+    const wrapper2 = await mountWithHistory([videoItem({ id: 'vid_busy', status: 'in_progress', media_url: '' })])
+    expect(wrapper2.findAll('.studio-history-actions button').map((button) => button.text()))
+      .not.toContain('studio.actions.continueChain')
+    wrapper2.unmount()
+
+    await historyAction(wrapper, 'studio.actions.continueChain').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="studio-chains-tab"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="studio-chain-composer"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="studio-chain-source-player"]').attributes('src')).toBe('https://cdn.example/video.mp4')
     wrapper.unmount()
   })
 
@@ -2005,7 +2025,7 @@ describe('StudioView long-form chains tab (Layer 3)', () => {
     authState.isAuthenticated = false
   })
 
-  it('shows a 长片 tab that opens the chain editor', async () => {
+  it('shows a 长片 tab that opens the chain list', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     const tab = wrapper.get('[data-testid="studio-chains-tab"]')
@@ -2014,7 +2034,7 @@ describe('StudioView long-form chains tab (Layer 3)', () => {
     await tab.trigger('click')
     await flushPromises()
     expect(tab.attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-chain-editor"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="studio-chain-list"]').exists()).toBe(true)
     expect(listStudioChains).toHaveBeenCalled()
     wrapper.unmount()
   })
