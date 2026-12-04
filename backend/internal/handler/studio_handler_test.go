@@ -150,6 +150,58 @@ func (f studioBackendFake) CreateChain(_ context.Context, userID int64, characte
 	return chain, nil
 }
 
+func (f studioBackendFake) CreateChainFromVideo(_ context.Context, userID int64, videoID string, texts []string) (*service.StudioChain, error) {
+	if f.chainErr != nil {
+		return nil, f.chainErr
+	}
+	if strings.TrimSpace(videoID) == "" {
+		return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "video_id is required"}
+	}
+	if len(texts) < 1 || len(texts) > service.StudioChainMaxSegments-1 {
+		return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "a chain needs 1 to 5 continuation segments"}
+	}
+	for _, text := range texts {
+		if strings.TrimSpace(text) == "" {
+			return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "segment text is required"}
+		}
+	}
+	chain := &service.StudioChain{
+		ID: "chn_from_video", UserID: userID,
+		Status: service.StudioChainStatusAwaitingConfirmation, CurrentIndex: 0, TargetSteps: 1 + len(texts),
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	chain.Segments = append(chain.Segments, &service.StudioChainSegment{Index: 0, Text: "source video", Status: service.StudioChainSegmentDone, VideoID: videoID, SourceVideo: true})
+	for i, text := range texts {
+		chain.Segments = append(chain.Segments, &service.StudioChainSegment{Index: i + 1, Text: text, Status: service.StudioChainSegmentPending})
+	}
+	if f.chains != nil {
+		f.chains[chain.ID] = chain
+		if f.chainOwners != nil {
+			f.chainOwners[chain.ID] = userID
+		}
+	}
+	return chain, nil
+}
+
+func (f studioBackendFake) AppendChainSegment(_ context.Context, userID int64, id string, text string) (*service.StudioChain, error) {
+	chain, err := f.chainOwned(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if chain.Status != service.StudioChainStatusAwaitingConfirmation {
+		return nil, &service.StudioRequestError{Status: http.StatusConflict, Code: service.StudioCodeInvalidRequest, Message: "segments can only be appended while the chain is waiting for confirmation"}
+	}
+	if len(chain.Segments) >= service.StudioChainMaxSegments {
+		return nil, &service.StudioRequestError{Status: http.StatusConflict, Code: service.StudioCodeInvalidRequest, Message: "a chain has at most 6 segments"}
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "segment text is required"}
+	}
+	chain.Segments = append(chain.Segments, &service.StudioChainSegment{Index: len(chain.Segments), Text: text, Status: service.StudioChainSegmentPending})
+	chain.TargetSteps = len(chain.Segments)
+	return chain, nil
+}
+
 func (f studioBackendFake) ListChains(_ context.Context, userID int64) ([]*service.StudioChain, error) {
 	if f.chainErr != nil {
 		return nil, f.chainErr
@@ -432,6 +484,8 @@ func TestStudioChainRoutesRejectAnonymous(t *testing.T) {
 		call   func(*StudioHandler, *gin.Context)
 	}{
 		{name: "create", method: http.MethodPost, path: "/api/v1/studio/chains", call: func(h *StudioHandler, c *gin.Context) { h.CreateChain(c) }},
+		{name: "from-video", method: http.MethodPost, path: "/api/v1/studio/chains/from-video", call: func(h *StudioHandler, c *gin.Context) { h.CreateChainFromVideo(c) }},
+		{name: "append", method: http.MethodPost, path: "/api/v1/studio/chains/chn_1/segments", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.AppendChainSegment(c) }},
 		{name: "list", method: http.MethodGet, path: "/api/v1/studio/chains", call: func(h *StudioHandler, c *gin.Context) { h.ListChains(c) }},
 		{name: "get", method: http.MethodGet, path: "/api/v1/studio/chains/chn_1", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.GetChain(c) }},
 		{name: "confirm", method: http.MethodPost, path: "/api/v1/studio/chains/chn_1/confirm", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.ConfirmChain(c) }},
@@ -468,6 +522,10 @@ func TestStudioChainsCRUD(t *testing.T) {
 		switch which {
 		case "create":
 			handler.CreateChain(ctx)
+		case "from-video":
+			handler.CreateChainFromVideo(ctx)
+		case "append":
+			handler.AppendChainSegment(ctx)
 		case "list":
 			handler.ListChains(ctx)
 		case "get":
@@ -541,6 +599,38 @@ func TestStudioChainsCRUD(t *testing.T) {
 	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/stop", "", gin.Params{{Key: "id", Value: "chn_test"}}, "stop")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, service.StudioChainStatusStopped, decodeChain(t, recorder).Status)
+
+	// From-video: 201, segment 0 is the source video (done, $0), the
+	// continuation is pending, and the chain waits for confirmation.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/from-video", `{"video_id":"vid_9","segments":[{"text":"the cat jumps down"}]}`, nil, "from-video")
+	require.Equal(t, http.StatusCreated, recorder.Code, recorder.Body.String())
+	continued := decodeChain(t, recorder)
+	require.Equal(t, "chn_from_video", continued.ID)
+	require.Equal(t, service.StudioChainStatusAwaitingConfirmation, continued.Status)
+	require.Equal(t, 2, continued.TargetSteps)
+	require.Len(t, continued.Segments, 2)
+	require.True(t, continued.Segments[0].SourceVideo)
+	require.Equal(t, service.StudioChainSegmentDone, continued.Segments[0].Status)
+	require.NotNil(t, continued.Segments[0].VideoID)
+	require.Equal(t, "vid_9", *continued.Segments[0].VideoID)
+	require.Equal(t, service.StudioChainSegmentPending, continued.Segments[1].Status)
+
+	// Append grows the waiting chain; another user gets a 404, empty
+	// text is a bad request.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_from_video/segments", `{"text":"the cat walks to its bowl"}`, gin.Params{{Key: "id", Value: "chn_from_video"}}, "append")
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.Len(t, decodeChain(t, recorder).Segments, 3)
+	require.Equal(t, 3, decodeChain(t, recorder).TargetSteps)
+	recorder = call(9, http.MethodPost, "/api/v1/studio/chains/chn_from_video/segments", `{"text":"nope"}`, gin.Params{{Key: "id", Value: "chn_from_video"}}, "append")
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_from_video/segments", `{"text":"   "}`, gin.Params{{Key: "id", Value: "chn_from_video"}}, "append")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_from_video/segments", `{bad json`, gin.Params{{Key: "id", Value: "chn_from_video"}}, "append")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+
+	// From-video with no continuations is a bad request.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/from-video", `{"video_id":"vid_9","segments":[]}`, nil, "from-video")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
 
 	// Empty segments and invalid JSON are bad requests.
 	recorder = call(7, http.MethodPost, "/api/v1/studio/chains", `{"segments":[]}`, nil, "create")

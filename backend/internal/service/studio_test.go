@@ -79,6 +79,10 @@ type studioMediaFake struct {
 	extendErr   error
 	extend      *MuseMediaTask
 	extendCalls []studioExtendCall
+	// Source video for from-video chains (Layer 3 merge): returned by
+	// GetStudioVideo when set, so tests can give the source a triple.
+	sourceVideo    *MuseMediaTask
+	sourceVideoErr error
 	// Reference uploads (canon close-up).
 	publishKey   string
 	publishURL   string
@@ -143,6 +147,12 @@ func (f *studioMediaFake) ExtendStudioVideo(_ context.Context, _ int64, taskID s
 }
 
 func (f *studioMediaFake) GetStudioVideo(_ context.Context, _ int64, id string) (*MuseMediaTask, error) {
+	if f.sourceVideoErr != nil {
+		return nil, f.sourceVideoErr
+	}
+	if f.sourceVideo != nil {
+		return f.sourceVideo, nil
+	}
 	return &MuseMediaTask{ID: id, Status: MuseTaskQueued}, nil
 }
 

@@ -187,8 +187,14 @@ export async function deleteStudioCharacter(id: string): Promise<void> {
  * next one starts; the final segment's video is the finished film and
  * shows up in 我的作品 through the normal video list, so there is no
  * separate "assemble" step. Each segment attempt costs $0.15, charged
- * server-side. The backend PR implements these endpoints; until it lands
- * every call here 404s and the panel shows its load error. */
+ * server-side.
+ *
+ * Merged into video (2026-12-04): a chain no longer starts from typed
+ * segments. It starts from one of the caller's finished videos
+ * (createChainFromVideo — segment 0 IS that video, $0), and later
+ * segments are written one at a time (appendStudioChainSegment) while the
+ * chain waits for confirmation. The old text-first CreateChain endpoint
+ * stays for old chains, but the panel no longer offers it. */
 export type StudioChainStatus = 'active' | 'awaiting_confirmation' | 'completed' | 'failed' | 'stopped'
 export type StudioChainSegmentStatus = 'pending' | 'generating' | 'awaiting_confirmation' | 'done' | 'failed'
 
@@ -198,6 +204,9 @@ export interface StudioChainSegment {
   status: StudioChainSegmentStatus
   video_id: string | null
   error: string | null
+  // source_video marks segment 0 of a chain created from an existing
+  // video: the anchor footage, $0, never regenerated.
+  source_video?: boolean
 }
 
 export interface StudioChain {
@@ -221,6 +230,29 @@ export async function createStudioChain(input: { characterId: string | null; seg
     character_id: input.characterId,
     segments: input.segments.map((text) => ({ text })),
   }, { timeout: 60000 })
+  return response.data
+}
+
+/* Start a chain from one of the caller's finished videos: segment 0 is
+ * that video ($0), the given continuation segments are pending, and the
+ * chain lands in awaiting_confirmation. The panel passes exactly one
+ * continuation; the API allows up to five. */
+export async function createChainFromVideo(input: { videoId: string; segments: string[] }): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>('/studio/chains/from-video', {
+    video_id: input.videoId,
+    segments: input.segments.map((text) => ({ text })),
+  }, { timeout: 60000 })
+  return response.data
+}
+
+/* Add one pending segment to a chain waiting for confirmation. Charges
+ * nothing; the confirm that starts it charges $0.15 as usual. */
+export async function appendStudioChainSegment(id: string, text: string): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>(
+    `/studio/chains/${encodeURIComponent(id)}/segments`,
+    { text },
+    { timeout: 60000 },
+  )
   return response.data
 }
 

@@ -37,27 +37,34 @@ const (
 // StudioChainSegment is one step of a long-form chain. Cost / Charged /
 // Refunded / RequestID / Verdict are internal bookkeeping persisted in the
 // segments JSONB; the public shape (StudioChainSegmentPublic) exposes only
-// index, text, status, video_id, and error.
+// index, text, status, video_id, and error — plus SourceVideo, so the
+// frontend knows segment 0 is the anchor footage, not a generation.
 type StudioChainSegment struct {
 	Index    int     `json:"index"`
 	Text     string  `json:"text"`
 	Status   string  `json:"status"`
 	VideoID  string  `json:"video_id"`
 	Error    string  `json:"error"`
-	Verdict  string  `json:"verdict,omitempty"`
-	Cost     float64 `json:"cost,omitempty"`
-	Charged  bool    `json:"charged,omitempty"`
-	Refunded bool    `json:"refunded,omitempty"`
-	RequestID string `json:"request_id,omitempty"`
+	// SourceVideo marks segment 0 of a chain created from an existing
+	// video (from-video merge): the footage already exists, costs $0,
+	// and must never be regenerated. Rides the segments JSONB, so no
+	// migration; rows written before the merge simply lack the flag.
+	SourceVideo bool   `json:"source_video,omitempty"`
+	Verdict     string `json:"verdict,omitempty"`
+	Cost        float64 `json:"cost,omitempty"`
+	Charged     bool   `json:"charged,omitempty"`
+	Refunded    bool   `json:"refunded,omitempty"`
+	RequestID   string `json:"request_id,omitempty"`
 }
 
 // StudioChainSegmentPublic is the segment shape the frontend codes against.
 type StudioChainSegmentPublic struct {
-	Index   int     `json:"index"`
-	Text    string  `json:"text"`
-	Status  string  `json:"status"`
-	VideoID *string `json:"video_id"`
-	Error   *string `json:"error"`
+	Index       int     `json:"index"`
+	Text        string  `json:"text"`
+	Status      string  `json:"status"`
+	VideoID     *string `json:"video_id"`
+	Error       *string `json:"error"`
+	SourceVideo bool    `json:"source_video,omitempty"`
 }
 
 // StudioChain is one long-form video chain: an ordered list of segments
@@ -110,7 +117,7 @@ func (c *StudioChain) Public() StudioChainPublic {
 		}
 		segments = append(segments, StudioChainSegmentPublic{
 			Index: segment.Index, Text: segment.Text, Status: segment.Status,
-			VideoID: videoID, Error: errText,
+			VideoID: videoID, Error: errText, SourceVideo: segment.SourceVideo,
 		})
 	}
 	return StudioChainPublic{
@@ -120,17 +127,13 @@ func (c *StudioChain) Public() StudioChainPublic {
 	}
 }
 
-// CreateChain validates the segment list, charges for segment 1, and
-// starts it immediately. The chain is created even when segment 1 fails
-// to start: the failure is recorded on the segment and the chain (status
-// failed, charge refunded), mirroring how CreateVideo returns a failed
-// creation instead of an error.
-func (s *StudioService) CreateChain(ctx context.Context, userID int64, characterID *string, texts []string) (*StudioChain, error) {
-	if s == nil || s.store == nil {
-		return nil, &StudioRequestError{Status: http.StatusServiceUnavailable, Code: StudioCodeInvalidRequest, Message: "Creation Center is unavailable"}
-	}
-	if len(texts) < 1 || len(texts) > StudioChainMaxSegments {
-		return nil, studioInvalid(fmt.Sprintf("a chain needs 1 to %d segments", StudioChainMaxSegments))
+// cleanChainSegmentTexts trims and validates a segment-text list: between
+// 1 and max entries, each non-empty and at most 1000 runes. `label` names
+// the list in the error ("a chain" for a fresh chain, "a continuation"
+// for from-video segments).
+func cleanChainSegmentTexts(texts []string, max int, label string) ([]string, error) {
+	if len(texts) < 1 || len(texts) > max {
+		return nil, studioInvalid(fmt.Sprintf("%s needs 1 to %d segments", label, max))
 	}
 	cleaned := make([]string, 0, len(texts))
 	for _, text := range texts {
@@ -142,6 +145,22 @@ func (s *StudioService) CreateChain(ctx context.Context, userID int64, character
 			return nil, studioInvalid("segment text must be at most 1000 characters")
 		}
 		cleaned = append(cleaned, trimmed)
+	}
+	return cleaned, nil
+}
+
+// CreateChain validates the segment list, charges for segment 1, and
+// starts it immediately. The chain is created even when segment 1 fails
+// to start: the failure is recorded on the segment and the chain (status
+// failed, charge refunded), mirroring how CreateVideo returns a failed
+// creation instead of an error.
+func (s *StudioService) CreateChain(ctx context.Context, userID int64, characterID *string, texts []string) (*StudioChain, error) {
+	if s == nil || s.store == nil {
+		return nil, &StudioRequestError{Status: http.StatusServiceUnavailable, Code: StudioCodeInvalidRequest, Message: "Creation Center is unavailable"}
+	}
+	cleaned, err := cleanChainSegmentTexts(texts, StudioChainMaxSegments, "a chain")
+	if err != nil {
+		return nil, err
 	}
 	var character *StudioCharacter
 	if characterID != nil && strings.TrimSpace(*characterID) != "" {
@@ -183,6 +202,112 @@ func (s *StudioService) CreateChain(ctx context.Context, userID int64, character
 	// Segment 1 is charged already; startChainSegment only submits it.
 	// On failure it marks the segment and the chain failed and refunds.
 	_ = s.startChainSegment(ctx, chain, character, 0, price)
+	return chain, nil
+}
+
+// CreateChainFromVideo starts a chain from one of the caller's finished
+// videos (the from-video merge): segment 0 IS that video — done, $0,
+// never regenerated — and the caller supplies 1–5 continuation segments.
+// The chain lands in awaiting_confirmation; confirming starts the first
+// continuation as an extend of the source video, on the existing
+// ConfirmChain path. CharacterID stays empty: the character, if any,
+// already shaped segment 0 when that video was made.
+//
+// The source must be the caller's completed video whose media task still
+// carries the engine triple (conversation/turn/output): without it the
+// engine cannot extend, so the chain is refused up front with a plain
+// 409 instead of a chain that can never continue. No migration: the
+// source marker rides the segments JSONB.
+func (s *StudioService) CreateChainFromVideo(ctx context.Context, userID int64, videoID string, texts []string) (*StudioChain, error) {
+	if s == nil || s.store == nil {
+		return nil, &StudioRequestError{Status: http.StatusServiceUnavailable, Code: StudioCodeInvalidRequest, Message: "Creation Center is unavailable"}
+	}
+	videoID = strings.TrimSpace(videoID)
+	if videoID == "" {
+		return nil, studioInvalid("video id is required")
+	}
+	cleaned, err := cleanChainSegmentTexts(texts, StudioChainMaxSegments-1, "a continuation")
+	if err != nil {
+		return nil, err
+	}
+	creation, err := s.store.GetByUser(ctx, userID, videoID)
+	if err != nil {
+		return nil, err
+	}
+	if creation == nil {
+		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "video not found"}
+	}
+	if creation.Kind != StudioKindVideo {
+		return nil, studioInvalid("only a video can be continued")
+	}
+	if creation.Status != MuseTaskCompleted {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "the video is not complete yet"}
+	}
+	task, err := s.media.GetStudioVideo(ctx, userID, videoID)
+	if err != nil || task == nil {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "this video cannot be continued"}
+	}
+	if task.Status == MuseTaskExpired {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "this video has expired"}
+	}
+	if task.Status != MuseTaskCompleted {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "the video is not complete yet"}
+	}
+	if strings.TrimSpace(task.MuseConversation) == "" || strings.TrimSpace(task.MuseTurn) == "" || strings.TrimSpace(task.MuseOutput) == "" {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "this video cannot be continued: no continuation data was recorded"}
+	}
+	now := s.now()
+	chain := &StudioChain{
+		ID: newMuseID("chn_"), UserID: userID, CharacterID: nil,
+		TargetSteps: 1 + len(cleaned), Status: StudioChainStatusAwaitingConfirmation, CurrentIndex: 0,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	chain.Segments = make([]*StudioChainSegment, 0, 1+len(cleaned))
+	chain.Segments = append(chain.Segments, &StudioChainSegment{
+		Index: 0, Text: creation.Prompt, Status: StudioChainSegmentDone,
+		VideoID: videoID, SourceVideo: true,
+	})
+	for i, text := range cleaned {
+		chain.Segments = append(chain.Segments, &StudioChainSegment{Index: i + 1, Text: text, Status: StudioChainSegmentPending})
+	}
+	if err := s.store.CreateChain(ctx, chain); err != nil {
+		return nil, err
+	}
+	return chain, nil
+}
+
+// AppendChainSegment adds one pending segment to a chain that is waiting
+// for the user to decide on its current segment — the one-segment-at-a-time
+// writing the merged panel does ("满意，继续拍下一段"). The 6-segment cap
+// counts the source/first segment too, so a chain can grow to at most 6
+// segments in total. Appending charges nothing; the confirm that starts
+// the segment charges $0.15 as usual.
+func (s *StudioService) AppendChainSegment(ctx context.Context, userID int64, id string, text string) (*StudioChain, error) {
+	chain, err := s.getChainOwned(ctx, userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if chain.Status != StudioChainStatusAwaitingConfirmation {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "segments can only be added while the chain is waiting for confirmation"}
+	}
+	if len(chain.Segments) >= StudioChainMaxSegments {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "a chain holds at most 6 segments"}
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil, studioInvalid("segment text is required")
+	}
+	if utf8.RuneCountInString(trimmed) > StudioChainMaxDirectiveChars {
+		return nil, studioInvalid("segment text must be at most 1000 characters")
+	}
+	chain.Segments = append(chain.Segments, &StudioChainSegment{
+		Index: len(chain.Segments), Text: trimmed, Status: StudioChainSegmentPending,
+	})
+	chain.TargetSteps = len(chain.Segments)
+	chain.UpdatedAt = s.now()
+	if err := s.store.UpdateChain(ctx, chain); err != nil {
+		return nil, err
+	}
 	return chain, nil
 }
 
@@ -263,6 +388,13 @@ func (s *StudioService) RegenerateChainSegment(ctx context.Context, userID int64
 		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "segment not found"}
 	}
 	segment := chain.Segments[index]
+	// A from-video chain's segment 0 is the source footage, not a
+	// generation: it costs $0, and re-running it would replace the anchor
+	// the whole chain extends from. (Old chains have no source segment,
+	// so their segment 0 still regenerates as before.)
+	if index == 0 && segment.SourceVideo {
+		return nil, &StudioRequestError{Status: http.StatusConflict, Code: StudioCodeInvalidRequest, Message: "the source video cannot be regenerated"}
+	}
 	switch segment.Status {
 	case StudioChainSegmentDone, StudioChainSegmentFailed, StudioChainSegmentAwaitingConfirmation:
 	default:

@@ -42,9 +42,11 @@ func RegisterStudioRoutes(
 		authenticated.PUT("/characters/:id", h.Studio.UpdateCharacter)
 		authenticated.DELETE("/characters/:id", h.Studio.DeleteCharacter)
 		authenticated.POST("/chains", h.Studio.CreateChain)
+		authenticated.POST("/chains/from-video", h.Studio.CreateChainFromVideo)
 		authenticated.GET("/chains", h.Studio.ListChains)
 		authenticated.GET("/chains/:id", h.Studio.GetChain)
 		authenticated.POST("/chains/:id/confirm", h.Studio.ConfirmChain)
+		authenticated.POST("/chains/:id/segments", h.Studio.AppendChainSegment)
 		authenticated.POST("/chains/:id/segments/:index/regenerate", h.Studio.RegenerateChainSegment)
 		authenticated.POST("/chains/:id/stop", h.Studio.StopChain)
 	}
