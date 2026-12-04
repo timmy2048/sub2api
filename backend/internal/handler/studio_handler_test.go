@@ -26,6 +26,9 @@ type studioBackendFake struct {
 	total           int64
 	characters      map[string]*service.StudioCharacter
 	characterOwners map[string]int64
+	chains          map[string]*service.StudioChain
+	chainOwners     map[string]int64
+	chainErr        error
 }
 
 func (f studioBackendFake) PublicConfig(context.Context) (service.StudioPublicConfig, error) {
@@ -96,6 +99,94 @@ func (f studioBackendFake) DeleteCharacter(_ context.Context, userID int64, id s
 	delete(f.characters, id)
 	delete(f.characterOwners, id)
 	return nil
+}
+
+// Long-form chains (Layer 3): the fake stores one chain per id, scoped by
+// owner, and mirrors the service's validation errors for empty input.
+
+func (f studioBackendFake) CreateChain(_ context.Context, userID int64, characterID *string, texts []string) (*service.StudioChain, error) {
+	if f.chainErr != nil {
+		return nil, f.chainErr
+	}
+	if len(texts) < 1 || len(texts) > service.StudioChainMaxSegments {
+		return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "a chain needs 1 to 6 segments"}
+	}
+	for _, text := range texts {
+		if strings.TrimSpace(text) == "" {
+			return nil, &service.StudioRequestError{Status: http.StatusBadRequest, Code: service.StudioCodeInvalidRequest, Message: "segment text is required"}
+		}
+	}
+	chain := &service.StudioChain{
+		ID: "chn_test", UserID: userID, CharacterID: characterID,
+		Status: service.StudioChainStatusActive, CurrentIndex: 0, TargetSteps: len(texts),
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	for i, text := range texts {
+		status := service.StudioChainSegmentPending
+		if i == 0 {
+			status = service.StudioChainSegmentGenerating
+		}
+		chain.Segments = append(chain.Segments, &service.StudioChainSegment{Index: i, Text: text, Status: status})
+	}
+	if f.chains != nil {
+		f.chains[chain.ID] = chain
+		if f.chainOwners != nil {
+			f.chainOwners[chain.ID] = userID
+		}
+	}
+	return chain, nil
+}
+
+func (f studioBackendFake) ListChains(_ context.Context, userID int64) ([]*service.StudioChain, error) {
+	if f.chainErr != nil {
+		return nil, f.chainErr
+	}
+	items := []*service.StudioChain{}
+	for id, chain := range f.chains {
+		if f.chainOwners == nil || f.chainOwners[id] == userID {
+			items = append(items, chain)
+		}
+	}
+	return items, nil
+}
+
+func (f studioBackendFake) chainOwned(userID int64, id string) (*service.StudioChain, error) {
+	if f.chainErr != nil {
+		return nil, f.chainErr
+	}
+	chain, ok := f.chains[id]
+	if !ok || chain == nil || (f.chainOwners != nil && f.chainOwners[id] != userID) {
+		return nil, &service.StudioRequestError{Status: http.StatusNotFound, Code: service.StudioCodeNotFound, Message: "chain not found"}
+	}
+	return chain, nil
+}
+
+func (f studioBackendFake) GetChain(_ context.Context, userID int64, id string) (*service.StudioChain, error) {
+	return f.chainOwned(userID, id)
+}
+
+func (f studioBackendFake) ConfirmChain(_ context.Context, userID int64, id string) (*service.StudioChain, error) {
+	return f.chainOwned(userID, id)
+}
+
+func (f studioBackendFake) RegenerateChainSegment(_ context.Context, userID int64, id string, index int) (*service.StudioChain, error) {
+	chain, err := f.chainOwned(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	if index < 0 || index >= len(chain.Segments) {
+		return nil, &service.StudioRequestError{Status: http.StatusNotFound, Code: service.StudioCodeNotFound, Message: "segment not found"}
+	}
+	return chain, nil
+}
+
+func (f studioBackendFake) StopChain(_ context.Context, userID int64, id string) (*service.StudioChain, error) {
+	chain, err := f.chainOwned(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	chain.Status = service.StudioChainStatusStopped
+	return chain, nil
 }
 
 func TestStudioConfigIsPublic(t *testing.T) {
@@ -270,4 +361,145 @@ func TestStudioCharactersCRUD(t *testing.T) {
 	// Updating a missing profile is a 404.
 	recorder = call(4, http.MethodPut, "/api/v1/studio/characters/char_missing", `{"id":"char_missing","name":"x"}`, gin.Params{{Key: "id", Value: "char_missing"}})
 	require.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
+func TestStudioChainRoutesRejectAnonymous(t *testing.T) {
+	handler := newStudioHandler(studioBackendFake{})
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		params gin.Params
+		call   func(*StudioHandler, *gin.Context)
+	}{
+		{name: "create", method: http.MethodPost, path: "/api/v1/studio/chains", call: func(h *StudioHandler, c *gin.Context) { h.CreateChain(c) }},
+		{name: "list", method: http.MethodGet, path: "/api/v1/studio/chains", call: func(h *StudioHandler, c *gin.Context) { h.ListChains(c) }},
+		{name: "get", method: http.MethodGet, path: "/api/v1/studio/chains/chn_1", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.GetChain(c) }},
+		{name: "confirm", method: http.MethodPost, path: "/api/v1/studio/chains/chn_1/confirm", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.ConfirmChain(c) }},
+		{name: "regenerate", method: http.MethodPost, path: "/api/v1/studio/chains/chn_1/segments/0/regenerate", params: gin.Params{{Key: "id", Value: "chn_1"}, {Key: "index", Value: "0"}}, call: func(h *StudioHandler, c *gin.Context) { h.RegenerateChainSegment(c) }},
+		{name: "stop", method: http.MethodPost, path: "/api/v1/studio/chains/chn_1/stop", params: gin.Params{{Key: "id", Value: "chn_1"}}, call: func(h *StudioHandler, c *gin.Context) { h.StopChain(c) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(`{"segments":[{"text":"x"}]}`))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			ctx.Params = tc.params
+			tc.call(handler, ctx)
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+		})
+	}
+}
+
+func TestStudioChainsCRUD(t *testing.T) {
+	fake := studioBackendFake{
+		chains:      map[string]*service.StudioChain{},
+		chainOwners: map[string]int64{},
+	}
+	handler := newStudioHandler(fake)
+
+	call := func(userID int64, method, path, body string, params gin.Params, which string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		ctx.Request.Header.Set("Content-Type", "application/json")
+		ctx.Params = params
+		ctx.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: userID})
+		switch which {
+		case "create":
+			handler.CreateChain(ctx)
+		case "list":
+			handler.ListChains(ctx)
+		case "get":
+			handler.GetChain(ctx)
+		case "confirm":
+			handler.ConfirmChain(ctx)
+		case "regenerate":
+			handler.RegenerateChainSegment(ctx)
+		case "stop":
+			handler.StopChain(ctx)
+		}
+		return recorder
+	}
+	decodeChain := func(t *testing.T, recorder *httptest.ResponseRecorder) service.StudioChainPublic {
+		t.Helper()
+		var body struct {
+			Data service.StudioChainPublic `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+		return body.Data
+	}
+
+	// Create as user 7: 201, segment 1 generating, segment 2 pending.
+	recorder := call(7, http.MethodPost, "/api/v1/studio/chains", `{"segments":[{"text":"first"},{"text":"second"}]}`, nil, "create")
+	require.Equal(t, http.StatusCreated, recorder.Code, recorder.Body.String())
+	created := decodeChain(t, recorder)
+	require.Equal(t, "chn_test", created.ID)
+	require.Equal(t, service.StudioChainStatusActive, created.Status)
+	require.Equal(t, 2, created.TargetSteps)
+	require.Len(t, created.Segments, 2)
+	require.Equal(t, service.StudioChainSegmentGenerating, created.Segments[0].Status)
+	require.Equal(t, service.StudioChainSegmentPending, created.Segments[1].Status)
+	require.Nil(t, created.Segments[0].VideoID)
+
+	// List shows it for user 7 and not for user 9.
+	recorder = call(7, http.MethodGet, "/api/v1/studio/chains", "", nil, "list")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var listed struct {
+		Data []service.StudioChainPublic `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &listed))
+	require.Len(t, listed.Data, 1)
+	recorder = call(9, http.MethodGet, "/api/v1/studio/chains", "", nil, "list")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &listed))
+	require.Len(t, listed.Data, 0)
+
+	// Get works for the owner and 404s for anyone else.
+	recorder = call(7, http.MethodGet, "/api/v1/studio/chains/chn_test", "", gin.Params{{Key: "id", Value: "chn_test"}}, "get")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	recorder = call(9, http.MethodGet, "/api/v1/studio/chains/chn_test", "", gin.Params{{Key: "id", Value: "chn_test"}}, "get")
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	recorder = call(7, http.MethodGet, "/api/v1/studio/chains/chn_missing", "", gin.Params{{Key: "id", Value: "chn_missing"}}, "get")
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+
+	// Confirm and regenerate pass through; unknown segments 404.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/confirm", "", gin.Params{{Key: "id", Value: "chn_test"}}, "confirm")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/segments/0/regenerate", "", gin.Params{{Key: "id", Value: "chn_test"}, {Key: "index", Value: "0"}}, "regenerate")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/segments/5/regenerate", "", gin.Params{{Key: "id", Value: "chn_test"}, {Key: "index", Value: "5"}}, "regenerate")
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+
+	// A non-numeric or negative segment index is a bad request.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/segments/abc/regenerate", "", gin.Params{{Key: "id", Value: "chn_test"}, {Key: "index", Value: "abc"}}, "regenerate")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/segments/-1/regenerate", "", gin.Params{{Key: "id", Value: "chn_test"}, {Key: "index", Value: "-1"}}, "regenerate")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+
+	// Stop marks the chain stopped.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains/chn_test/stop", "", gin.Params{{Key: "id", Value: "chn_test"}}, "stop")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Equal(t, service.StudioChainStatusStopped, decodeChain(t, recorder).Status)
+
+	// Empty segments and invalid JSON are bad requests.
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains", `{"segments":[]}`, nil, "create")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	recorder = call(7, http.MethodPost, "/api/v1/studio/chains", `{bad json`, nil, "create")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+
+	// A service-level conflict (e.g. confirming a segment that is not
+	// awaiting confirmation) maps through with its status and message.
+	conflictHandler := newStudioHandler(studioBackendFake{chainErr: &service.StudioRequestError{
+		Status: http.StatusConflict, Code: service.StudioCodeInvalidRequest, Message: "the current segment is not awaiting confirmation",
+	}})
+	recorder = httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/studio/chains/chn_test/confirm", nil)
+	ctx.Params = gin.Params{{Key: "id", Value: "chn_test"}}
+	ctx.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 7})
+	conflictHandler.ConfirmChain(ctx)
+	require.Equal(t, http.StatusConflict, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "not awaiting confirmation")
 }

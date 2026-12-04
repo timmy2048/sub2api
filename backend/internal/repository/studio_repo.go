@@ -265,3 +265,140 @@ func (r *studioRepository) DeleteCharacter(ctx context.Context, userID int64, id
 	}
 	return affected > 0, nil
 }
+
+// Long-form chains live in studio_chains: one row per chain, the ordered
+// per-segment state as JSONB. Every query is scoped by user_id.
+
+func (r *studioRepository) CreateChain(ctx context.Context, chain *service.StudioChain) error {
+	if r == nil || r.db == nil || chain == nil {
+		return errors.New("studio store is not configured")
+	}
+	raw, err := json.Marshal(chain.Segments)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO studio_chains (id, user_id, character_id, segments, current_index, target_steps, status, created_at, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		chain.ID, chain.UserID, studioNullStringPtr(chain.CharacterID), raw,
+		chain.CurrentIndex, chain.TargetSteps, chain.Status, chain.CreatedAt, chain.UpdatedAt,
+	)
+	return err
+}
+
+func (r *studioRepository) UpdateChain(ctx context.Context, chain *service.StudioChain) error {
+	if r == nil || r.db == nil || chain == nil {
+		return errors.New("studio store is not configured")
+	}
+	raw, err := json.Marshal(chain.Segments)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `
+		UPDATE studio_chains SET
+			character_id=$3, segments=$4, current_index=$5, target_steps=$6, status=$7, updated_at=$8
+		WHERE id=$1 AND user_id=$2`,
+		chain.ID, chain.UserID, studioNullStringPtr(chain.CharacterID), raw,
+		chain.CurrentIndex, chain.TargetSteps, chain.Status, time.Now(),
+	)
+	return err
+}
+
+func (r *studioRepository) GetChainByUser(ctx context.Context, userID int64, id string) (*service.StudioChain, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	row := r.db.QueryRowContext(ctx, studioChainSelect+` WHERE id=$1 AND user_id=$2`, id, userID)
+	chain, err := scanStudioChain(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return chain, err
+}
+
+func (r *studioRepository) ListChainsByUser(ctx context.Context, userID int64, limit, offset int) ([]*service.StudioChain, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.db.QueryContext(ctx, studioChainSelect+` WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanStudioChains(rows)
+}
+
+func (r *studioRepository) ListActiveChains(ctx context.Context, limit int) ([]*service.StudioChain, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("studio store is not configured")
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := r.db.QueryContext(ctx, studioChainSelect+` WHERE status='active' ORDER BY created_at ASC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanStudioChains(rows)
+}
+
+const studioChainSelect = `
+	SELECT id, user_id, character_id, segments, current_index, target_steps, status,
+	       created_at, updated_at
+	FROM studio_chains`
+
+func scanStudioChains(rows *sql.Rows) ([]*service.StudioChain, error) {
+	var chains []*service.StudioChain
+	for rows.Next() {
+		chain, err := scanStudioChain(rows)
+		if err != nil {
+			return nil, err
+		}
+		chains = append(chains, chain)
+	}
+	return chains, rows.Err()
+}
+
+type studioChainScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanStudioChain(row studioChainScanner) (*service.StudioChain, error) {
+	var chain service.StudioChain
+	var characterID sql.NullString
+	var raw []byte
+	if err := row.Scan(
+		&chain.ID, &chain.UserID, &characterID, &raw,
+		&chain.CurrentIndex, &chain.TargetSteps, &chain.Status,
+		&chain.CreatedAt, &chain.UpdatedAt,
+	); err != nil {
+		return nil, err
+	}
+	if characterID.Valid && characterID.String != "" {
+		value := characterID.String
+		chain.CharacterID = &value
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &chain.Segments); err != nil {
+			return nil, err
+		}
+	}
+	if chain.Segments == nil {
+		chain.Segments = []*service.StudioChainSegment{}
+	}
+	return &chain, nil
+}
+
+func studioNullStringPtr(value *string) sql.NullString {
+	if value == nil || *value == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *value, Valid: true}
+}

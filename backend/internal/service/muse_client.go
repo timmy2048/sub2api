@@ -248,6 +248,21 @@ func (c *MuseEngineClient) GetVideo(ctx context.Context, id string) (map[string]
 	return out, nil
 }
 
+// ExtendVideo asks the engine to continue a completed video by one
+// segment. The directive is the segment text (max 1000 chars, enforced by
+// the engine). Errors use the OpenAI shape: the message is error.message,
+// already extracted by museErrorMessage. A 409 means the source cannot be
+// extended (not completed, no triple recorded, chain already at 6 steps,
+// or the serving account is gone); a head-guard rejection instead arrives
+// later, as a failed task whose error starts "source not extendable: ".
+func (c *MuseEngineClient) ExtendVideo(ctx context.Context, taskID string, directive string) (map[string]any, error) {
+	var out map[string]any
+	if err := c.do(ctx, http.MethodPost, "/v1/videos/"+url.PathEscape(taskID)+"/extend", map[string]any{"directive": directive}, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *MuseEngineClient) DownloadMedia(ctx context.Context, mediaURL string) ([]byte, string, error) {
 	if !c.enabled() {
 		return nil, "", fmt.Errorf("media engine is not configured")

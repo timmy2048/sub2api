@@ -74,6 +74,15 @@ type studioMediaFake struct {
 	usage        []studioUsageCall
 	enabled      bool
 	hours        int
+	// Chain extends (Layer 3).
+	extendErr   error
+	extend      *MuseMediaTask
+	extendCalls []studioExtendCall
+}
+
+type studioExtendCall struct {
+	taskID    string
+	directive string
 }
 
 func (f *studioMediaFake) RetentionHours(context.Context) int {
@@ -116,6 +125,21 @@ func (f *studioMediaFake) RefreshStudioVideo(context.Context, int64, string) (*M
 	return f.refresh, f.refreshErr
 }
 
+func (f *studioMediaFake) ExtendStudioVideo(_ context.Context, _ int64, taskID string, directive string, price float64) (*MuseMediaTask, error) {
+	f.extendCalls = append(f.extendCalls, studioExtendCall{taskID: taskID, directive: directive})
+	if f.extendErr != nil {
+		return nil, f.extendErr
+	}
+	if f.extend != nil {
+		return f.extend, nil
+	}
+	return &MuseMediaTask{ID: newMuseID("vid_"), Status: MuseTaskQueued, RequestID: newMuseID("req_"), PriceUSD: price}, nil
+}
+
+func (f *studioMediaFake) GetStudioVideo(_ context.Context, _ int64, id string) (*MuseMediaTask, error) {
+	return &MuseMediaTask{ID: id, Status: MuseTaskQueued}, nil
+}
+
 func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string) {
 	f.usage = append(f.usage, studioUsageCall{
 		userID: userID, accountID: accountID, model: model, kind: kind,
@@ -126,6 +150,7 @@ func (f *studioMediaFake) RecordStudioUsage(_ context.Context, userID int64, acc
 type studioStoreFake struct {
 	items      []*StudioCreation
 	characters []studioCharacterEntry
+	chains     []*StudioChain
 }
 
 // studioCharacterEntry pairs a profile with its owning user: the real
@@ -226,6 +251,71 @@ func (s *studioStoreFake) ListPendingVideos(_ context.Context, limit int) ([]*St
 		pending = pending[:limit]
 	}
 	return pending, nil
+}
+
+// Long-form chains (Layer 3): in-memory rows scoped by user_id, like the
+// real store. UpdateChain replaces the row in place by id.
+
+func (s *studioStoreFake) CreateChain(_ context.Context, chain *StudioChain) error {
+	s.chains = append(s.chains, chain)
+	return nil
+}
+
+func (s *studioStoreFake) UpdateChain(_ context.Context, chain *StudioChain) error {
+	for i, item := range s.chains {
+		if item != nil && item.ID == chain.ID {
+			s.chains[i] = chain
+			return nil
+		}
+	}
+	s.chains = append(s.chains, chain)
+	return nil
+}
+
+func (s *studioStoreFake) GetChainByUser(_ context.Context, userID int64, id string) (*StudioChain, error) {
+	for _, item := range s.chains {
+		if item != nil && item.UserID == userID && item.ID == id {
+			return item, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *studioStoreFake) ListChainsByUser(_ context.Context, userID int64, limit, offset int) ([]*StudioChain, error) {
+	var owned []*StudioChain
+	for _, item := range s.chains {
+		if item != nil && item.UserID == userID {
+			owned = append(owned, item)
+		}
+	}
+	for i := 0; i < len(owned); i++ {
+		for j := i + 1; j < len(owned); j++ {
+			if owned[j].CreatedAt.After(owned[i].CreatedAt) {
+				owned[i], owned[j] = owned[j], owned[i]
+			}
+		}
+	}
+	if offset > len(owned) {
+		offset = len(owned)
+	}
+	end := offset + limit
+	if end > len(owned) {
+		end = len(owned)
+	}
+	return owned[offset:end], nil
+}
+
+func (s *studioStoreFake) ListActiveChains(_ context.Context, limit int) ([]*StudioChain, error) {
+	var active []*StudioChain
+	for _, item := range s.chains {
+		if item != nil && item.Status == StudioChainStatusActive {
+			active = append(active, item)
+		}
+	}
+	if limit > 0 && len(active) > limit {
+		active = active[:limit]
+	}
+	return active, nil
 }
 
 func TestStudioPublicConfigReadsChannelPrices(t *testing.T) {

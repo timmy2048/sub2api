@@ -66,6 +66,22 @@ type MuseMediaTask struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	CompletedAt    *time.Time
+	// MuseConversation / MuseTurn / MuseOutput is the engine's "triple":
+	// the Muse conversation, turn, and output that produced this video.
+	// A completed video carries it; an extend call replays it, so a video
+	// without a triple can never be extended (the engine 409s). Captured
+	// defensively from upstream responses — missing keys leave these empty
+	// and never break an existing flow.
+	MuseConversation string
+	MuseTurn         string
+	MuseOutput       string
+	// DurationMS is the wall-clock duration of the delivered clip, in
+	// milliseconds, as reported by the engine.
+	DurationMS int64
+	// AttributionVerdict is the engine's extend verdict for this task
+	// ("extended" / "not_extended" / "ambiguous"), empty for a plain
+	// segment-1 video and for tasks that predate the engine change.
+	AttributionVerdict string
 }
 
 // MuseTaskStore persists media jobs for polling, delivery, and refunds.
@@ -321,12 +337,59 @@ func (s *MuseMediaService) createVideo(ctx context.Context, apiKey *APIKey, body
 	if task.UpstreamTaskID == "" {
 		task.UpstreamTaskID, _ = upstream["task_id"].(string)
 	}
+	// The creation response usually carries muse_source: null; capture
+	// whatever is there so a later refresh does not have to be the first
+	// sighting of the triple.
+	applyMuseSource(task, upstream)
 	task.Status = MuseTaskQueued
 	task.UpdatedAt = s.now()
 	if s.tasks != nil {
 		_ = s.tasks.Update(ctx, task)
 	}
 	return task, nil
+}
+
+// ExtendStudioVideo asks the engine to continue an existing video by one
+// segment. It creates a new local task for the extend attempt (a new
+// vid_ id, a fresh request id) and leaves charging and refunds to the
+// caller — the chain service bills per segment attempt. The engine 409s
+// when the source never completed, has no recorded triple, is already at
+// 6 chain steps, or its serving account is gone; that error is returned
+// as-is so the caller can fail the segment with a clear message.
+func (s *MuseMediaService) ExtendStudioVideo(ctx context.Context, userID int64, taskID string, directive string, price float64) (*MuseMediaTask, error) {
+	source, err := s.GetOwnedVideo(ctx, taskID, userID, 0)
+	if err != nil {
+		return nil, err
+	}
+	if source.UpstreamTaskID == "" {
+		return nil, fmt.Errorf("video has no upstream task")
+	}
+	upstream, err := s.settings.Client(ctx).ExtendVideo(ctx, source.UpstreamTaskID, directive)
+	if err != nil {
+		return nil, err
+	}
+	newUpstreamID, _ := upstream["id"].(string)
+	if newUpstreamID == "" {
+		newUpstreamID, _ = upstream["task_id"].(string)
+	}
+	task := &MuseMediaTask{
+		ID: newMuseID("vid_"), UserID: userID, APIKeyID: 0, AccountID: source.AccountID,
+		Kind: "video", Model: source.Model, Prompt: directive, Status: MuseTaskQueued,
+		UpstreamTaskID: newUpstreamID, PriceUSD: price, RequestID: newMuseID("req_"),
+		CreatedAt: s.now(), UpdatedAt: s.now(),
+	}
+	applyMuseSource(task, upstream)
+	if s.tasks != nil {
+		if err := s.tasks.Create(ctx, task); err != nil {
+			return nil, err
+		}
+	}
+	return task, nil
+}
+
+// GetStudioVideo returns one of the caller's studio videos by its vid_ id.
+func (s *MuseMediaService) GetStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error) {
+	return s.GetOwnedVideo(ctx, id, userID, 0)
 }
 
 func (s *MuseMediaService) RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error) {
@@ -435,6 +498,11 @@ func (s *MuseMediaService) RefreshVideo(ctx context.Context, task *MuseMediaTask
 		return task, err
 	}
 	status, _ := upstream["status"].(string)
+	// Capture the triple, duration, and attribution verdict on every
+	// refresh, not just at completion: the in-progress responses already
+	// carry them, and persisting early means a later failure still leaves
+	// the triple on the row for diagnosis.
+	applyMuseSource(task, upstream)
 	switch strings.ToLower(status) {
 	case "completed", "succeeded", "success", "done":
 		mediaURL, name := firstMediaURL(upstream)
@@ -772,8 +840,97 @@ func normalizeMuseReference(raw string) string {
 	return raw
 }
 
-func firstMediaURL(payload map[string]any) (string, string) {
+// parseMuseSource reads the engine's muse_source triple
+// ({conversation, turn, output}) from an upstream video response. Every
+// key is optional: a missing or null muse_source yields empty strings.
+func parseMuseSource(payload map[string]any) (conversation, turn, output string) {
 	if payload == nil {
+		return "", "", ""
+	}
+	source, _ := payload["muse_source"].(map[string]any)
+	if source == nil {
+		return "", "", ""
+	}
+	conversation, _ = source["conversation"].(string)
+	turn, _ = source["turn"].(string)
+	output, _ = source["output"].(string)
+	return conversation, turn, output
+}
+
+// parseMuseDurationMS reads duration_ms from an upstream video response.
+// The engine encodes it as a JSON number; anything else yields 0.
+func parseMuseDurationMS(payload map[string]any) int64 {
+	if payload == nil {
+		return 0
+	}
+	switch raw := payload["duration_ms"].(type) {
+	case float64:
+		if raw > 0 && raw == math.Trunc(raw) {
+			return int64(raw)
+		}
+	case float32:
+		if raw > 0 && float64(raw) == math.Trunc(float64(raw)) {
+			return int64(raw)
+		}
+	case int:
+		if raw > 0 {
+			return int64(raw)
+		}
+	case int64:
+		if raw > 0 {
+			return raw
+		}
+	case json.Number:
+		if value, err := raw.Int64(); err == nil && value > 0 {
+			return value
+		}
+	}
+	return 0
+}
+
+// parseAttributionVerdict reads attribution.verdict from an upstream video
+// response ("extended" / "not_extended" / "ambiguous"). Empty when the
+// response carries no attribution (plain videos, pre-Layer-3 tasks).
+func parseAttributionVerdict(payload map[string]any) string {
+	if payload == nil {
+		return ""
+	}
+	attribution, _ := payload["attribution"].(map[string]any)
+	if attribution == nil {
+		return ""
+	}
+	verdict, _ := attribution["verdict"].(string)
+	return strings.TrimSpace(verdict)
+}
+
+// applyMuseSource copies the triple, duration, and attribution verdict
+// from an upstream video response onto a task. Only non-empty values
+// overwrite: a response without a triple must never wipe one captured
+// earlier, and a missing duration_ms must never zero a known duration.
+func applyMuseSource(task *MuseMediaTask, payload map[string]any) {
+	if task == nil || payload == nil {
+		return
+	}
+	if conversation, turn, output := parseMuseSource(payload); conversation != "" || turn != "" || output != "" {
+		if conversation != "" {
+			task.MuseConversation = conversation
+		}
+		if turn != "" {
+			task.MuseTurn = turn
+		}
+		if output != "" {
+			task.MuseOutput = output
+		}
+	}
+	if duration := parseMuseDurationMS(payload); duration > 0 {
+		task.DurationMS = duration
+	}
+	if verdict := parseAttributionVerdict(payload); verdict != "" {
+		task.AttributionVerdict = verdict
+	}
+}
+
+func firstMediaURL(payload map[string]any) (string, string) {	if payload == nil {
 		return "", ""
 	}
 	if url, _ := payload["url"].(string); url != "" {

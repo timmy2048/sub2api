@@ -24,6 +24,13 @@ type studioBackend interface {
 	CreateCharacter(ctx context.Context, userID int64, item *service.StudioCharacter) (*service.StudioCharacter, error)
 	UpdateCharacter(ctx context.Context, userID int64, id string, item *service.StudioCharacter) (*service.StudioCharacter, error)
 	DeleteCharacter(ctx context.Context, userID int64, id string) error
+	// Long-form chains (Layer 3, step-by-step confirmation mode).
+	CreateChain(ctx context.Context, userID int64, characterID *string, texts []string) (*service.StudioChain, error)
+	ListChains(ctx context.Context, userID int64) ([]*service.StudioChain, error)
+	GetChain(ctx context.Context, userID int64, id string) (*service.StudioChain, error)
+	ConfirmChain(ctx context.Context, userID int64, id string) (*service.StudioChain, error)
+	RegenerateChainSegment(ctx context.Context, userID int64, id string, index int) (*service.StudioChain, error)
+	StopChain(ctx context.Context, userID int64, id string) (*service.StudioChain, error)
 }
 
 // StudioHandler serves the Creation Center. Config is public. Generation uses
@@ -255,6 +262,145 @@ func studioQueryInt(c *gin.Context, key string, fallback int) int {
 		return fallback
 	}
 	return value
+}
+
+// Long-form chains (Layer 3). Creating a chain starts segment 1 at once;
+// every later segment starts only when the user confirms the previous one.
+
+type studioChainCreateRequest struct {
+	CharacterID *string `json:"character_id"`
+	Segments    []struct {
+		Text string `json:"text"`
+	} `json:"segments"`
+}
+
+func (h *StudioHandler) CreateChain(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	var req studioChainCreateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	texts := make([]string, 0, len(req.Segments))
+	for _, segment := range req.Segments {
+		texts = append(texts, segment.Text)
+	}
+	chain, err := h.studio.CreateChain(c.Request.Context(), userID, req.CharacterID, texts)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Created(c, chain.Public())
+}
+
+func (h *StudioHandler) ListChains(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	chains, err := h.studio.ListChains(c.Request.Context(), userID)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	public := make([]service.StudioChainPublic, 0, len(chains))
+	for _, chain := range chains {
+		if chain == nil {
+			continue
+		}
+		public = append(public, chain.Public())
+	}
+	response.Success(c, public)
+}
+
+func (h *StudioHandler) GetChain(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	chain, err := h.studio.GetChain(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, chain.Public())
+}
+
+func (h *StudioHandler) ConfirmChain(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	chain, err := h.studio.ConfirmChain(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, chain.Public())
+}
+
+func (h *StudioHandler) RegenerateChainSegment(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	index, err := strconv.Atoi(strings.TrimSpace(c.Param("index")))
+	if err != nil || index < 0 {
+		response.BadRequest(c, "segment index is required")
+		return
+	}
+	chain, err := h.studio.RegenerateChainSegment(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")), index)
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, chain.Public())
+}
+
+func (h *StudioHandler) StopChain(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	chain, err := h.studio.StopChain(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, chain.Public())
 }
 
 func writeStudioError(c *gin.Context, err error) {
