@@ -282,7 +282,6 @@
           </div>
 
           <div v-else class="studio-characters">
-            <p class="studio-note studio-characters-honesty" data-testid="studio-characters-honesty">{{ t('studio.characters.honesty') }}</p>
             <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
               {{ t(charactersError) }}
               <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
@@ -322,7 +321,6 @@
                 <div class="studio-character-step-1-body">
                   <div class="studio-builder-field">
                     <p class="studio-field">{{ t('studio.characters.fields.canon') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></p>
-                    <p class="studio-field-hint">{{ t('studio.characters.hints.canon') }}</p>
                     <img v-if="canonSelectedImage" :src="canonSelectedImage.media_url" class="studio-character-canon-img" alt="" />
                     <p v-if="imageCreations.length === 0" class="studio-note">{{ t('studio.characters.canonEmpty') }}</p>
                     <div class="studio-character-canon-actions">
@@ -345,11 +343,10 @@
                   <div class="studio-builder-field">
                     <label class="studio-field" for="studio-character-name">{{ t('studio.characters.fields.name') }} <span class="studio-required" aria-hidden="true">*</span> <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
                     <input id="studio-character-name" data-testid="studio-character-name" v-model="editingCharacter.name" type="text" :placeholder="t('studio.characters.placeholders.name')" />
-                    <p class="studio-field-hint">{{ t('studio.characters.hints.name') }}</p>
                   </div>
                 </div>
                 <div class="studio-builder-actions">
-                  <button type="button" class="studio-builder-fill" data-testid="studio-character-next-1" @click="editorStep = 2">{{ t('studio.characters.steps.nextLocked') }}</button>
+                  <button type="button" class="studio-builder-fill" data-testid="studio-character-next-1" @click="editorStep = 2">{{ t('studio.characters.steps.nextFeatures') }}</button>
                   <button type="button" class="studio-builder-clear" @click="cancelCharacterEdit">{{ t('studio.characters.cancel') }}</button>
                 </div>
               </section>
@@ -357,66 +354,60 @@
               <section v-show="editorStep === 2" class="studio-character-step" data-testid="studio-character-step-2">
                 <h3 class="studio-character-step-title">{{ t('studio.characters.steps.step2') }}</h3>
               <div class="studio-builder-field">
-                <p class="studio-field">{{ t('studio.characters.fields.locked') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                <p class="studio-field-hint">{{ t('studio.characters.hints.locked') }}</p>
-                <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.locked')">
-                  <button
-                    v-for="option in studioCharacterLockedOptions"
-                    :key="option.id"
-                    type="button"
-                    :data-testid="`studio-locked-chip-${option.id}`"
-                    :aria-pressed="isLockedOptionSelected(option)"
-                    :class="{ 'is-selected': isLockedOptionSelected(option) }"
-                    @click="toggleLockedOption(option)"
-                  >{{ t(`studio.characters.lockedOptions.${option.id}`) }}</button>
-                </div>
-                <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.locked')">
-                  <button
-                    v-for="item in lockedItems()"
-                    :key="item"
-                    type="button"
-                    data-testid="studio-locked-tag"
-                    :aria-label="t('studio.characters.customRemove', { item })"
-                    @click="removeLockedItem(item)"
-                  >{{ item }} ×</button>
-                  <input v-model="newLockedCustomText" type="text" data-testid="studio-locked-custom-input" :placeholder="t('studio.characters.placeholders.lockedCustom')" @keyup.enter="addLockedCustom" />
-                </div>
+                <label class="studio-field" for="studio-character-age">{{ t('studio.characters.fields.ageRange') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <input id="studio-character-age" v-model="editingCharacter.ageRange" type="text" :placeholder="t('studio.characters.placeholders.ageRange')" />
               </div>
-              <details class="studio-character-extra" data-testid="studio-character-extra">
-                <summary>{{ t('studio.characters.extra.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></summary>
-                <p class="studio-field-hint">{{ t('studio.characters.hints.extra') }}</p>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-age">{{ t('studio.characters.fields.ageRange') }}</label>
-                  <input id="studio-character-age" v-model="editingCharacter.ageRange" type="text" :placeholder="t('studio.characters.placeholders.ageRange')" />
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-build">{{ t('studio.characters.fields.build') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-build" v-model="editingCharacter.build" rows="2" :placeholder="t('studio.characters.placeholders.build')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-face">{{ t('studio.characters.fields.face') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-face" v-model="editingCharacter.face" rows="2" :placeholder="t('studio.characters.placeholders.face')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-hair">{{ t('studio.characters.fields.hair') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-hair" v-model="editingCharacter.hair" rows="2" :placeholder="t('studio.characters.placeholders.hair')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-marks">{{ t('studio.characters.fields.marks') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-marks" v-model="editingCharacter.marks" rows="2" :placeholder="t('studio.characters.placeholders.marks')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-skin">{{ t('studio.characters.fields.skin') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-skin" v-model="editingCharacter.skin" rows="2" :placeholder="t('studio.characters.placeholders.skin')" />
+              </div>
+              <div class="studio-builder-field">
+                <label class="studio-field" for="studio-character-wardrobe">{{ t('studio.characters.fields.wardrobe') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></label>
+                <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
+              </div>
+              <div v-if="hasLiveCanon">
+                <p class="studio-field">{{ t('studio.characters.views.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
+                <div v-for="view in studioCharacterViewIds" :key="view" class="studio-character-view-card" :data-testid="`studio-view-card-${view}`">
+                  <img v-if="editingCharacter.views[view].imageUrl" :src="editingCharacter.views[view].imageUrl" class="studio-view-thumb" alt="" />
+                  <span v-else class="studio-view-thumb studio-view-thumb-empty" aria-hidden="true"></span>
+                  <span class="studio-view-card-copy">
+                    <strong>{{ characterViewLabel(view) }}</strong>
+                    <em>{{ viewStatusLabel(view) }}</em>
+                  </span>
                 </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-build">{{ t('studio.characters.fields.build') }}</label>
-                  <textarea id="studio-character-build" v-model="editingCharacter.build" rows="2" :placeholder="t('studio.characters.placeholders.build')" />
+                <div class="studio-builder-actions">
+                  <button type="button" class="studio-builder-fill" data-testid="studio-views-generate" :disabled="generatingViews" @click="generateViews">{{ generatingViews ? t('studio.characters.views.generating') : t('studio.characters.views.generate') }}</button>
                 </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-face">{{ t('studio.characters.fields.face') }}</label>
-                  <textarea id="studio-character-face" v-model="editingCharacter.face" rows="2" :placeholder="t('studio.characters.placeholders.face')" />
+                <p class="studio-note">{{ t('studio.characters.views.generateNote', { price: formatUSD(config.image_price), total: formatUSD(config.image_price * 3) }) }}</p>
+                <p v-if="viewsError" class="studio-alert" role="alert" data-testid="studio-views-error">{{ viewsError }}</p>
+              </div>
+              <div v-else>
+                <p class="studio-note">{{ t('studio.characters.faceGenerate.pick') }}</p>
+                <div class="studio-builder-actions">
+                  <button type="button" class="studio-builder-fill" data-testid="studio-face-generate" :disabled="faceGenerating" @click="generateFaceImage">{{ faceGenerating ? t('studio.characters.faceGenerate.generating') : t('studio.characters.faceGenerate.generate') }}</button>
                 </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-hair">{{ t('studio.characters.fields.hair') }}</label>
-                  <textarea id="studio-character-hair" v-model="editingCharacter.hair" rows="2" :placeholder="t('studio.characters.placeholders.hair')" />
-                </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-marks">{{ t('studio.characters.fields.marks') }}</label>
-                  <textarea id="studio-character-marks" v-model="editingCharacter.marks" rows="2" :placeholder="t('studio.characters.placeholders.marks')" />
-                </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-skin">{{ t('studio.characters.fields.skin') }}</label>
-                  <textarea id="studio-character-skin" v-model="editingCharacter.skin" rows="2" :placeholder="t('studio.characters.placeholders.skin')" />
-                </div>
-                <div class="studio-builder-field">
-                  <label class="studio-field" for="studio-character-wardrobe">{{ t('studio.characters.fields.wardrobe') }}</label>
-                  <textarea id="studio-character-wardrobe" v-model="editingCharacter.wardrobe" rows="2" :placeholder="t('studio.characters.placeholders.wardrobe')" />
-                </div>
-              </details>
+                <p class="studio-note">{{ t('studio.characters.faceGenerate.price', { price: formatUSD(config.image_price) }) }}</p>
+                <p v-if="faceError" class="studio-alert" role="alert" data-testid="studio-face-error">{{ faceError }}</p>
+              </div>
               <div class="studio-builder-actions">
                 <button type="button" class="studio-builder-clear" data-testid="studio-character-back-2" @click="editorStep = 1">{{ t('studio.characters.steps.back') }}</button>
-                <button type="button" class="studio-builder-fill" data-testid="studio-character-next-2" @click="editorStep = 3">{{ t('studio.characters.steps.nextFree') }}</button>
+                <button type="button" class="studio-builder-fill" data-testid="studio-character-next-2" @click="editorStep = 3">{{ t('studio.characters.steps.nextFixed') }}</button>
               </div>
               </section>
 
@@ -425,8 +416,32 @@
                 <div class="studio-character-step-3-body">
                   <div>
                     <div class="studio-builder-field">
+                      <p class="studio-field">{{ t('studio.characters.fields.locked') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
+                      <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.locked')">
+                        <button
+                          v-for="option in studioCharacterLockedOptions"
+                          :key="option.id"
+                          type="button"
+                          :data-testid="`studio-locked-chip-${option.id}`"
+                          :aria-pressed="isLockedOptionSelected(option)"
+                          :class="{ 'is-selected': isLockedOptionSelected(option) }"
+                          @click="toggleLockedOption(option)"
+                        >{{ t(`studio.characters.lockedOptions.${option.id}`) }}</button>
+                      </div>
+                      <div class="studio-tags" role="group" :aria-label="t('studio.characters.fields.locked')">
+                        <button
+                          v-for="item in lockedItems()"
+                          :key="item"
+                          type="button"
+                          data-testid="studio-locked-tag"
+                          :aria-label="t('studio.characters.customRemove', { item })"
+                          @click="removeLockedItem(item)"
+                        >{{ item }} ×</button>
+                        <input v-model="newLockedCustomText" type="text" data-testid="studio-locked-custom-input" :placeholder="t('studio.characters.placeholders.lockedCustom')" @keyup.enter="addLockedCustom" />
+                      </div>
+                    </div>
+                    <div class="studio-builder-field">
                       <p class="studio-field">{{ t('studio.characters.fields.free') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                      <p class="studio-field-hint">{{ t('studio.characters.hints.free') }}</p>
                       <div class="studio-chips" role="group" :aria-label="t('studio.characters.fields.free')">
                         <button
                           v-for="option in studioCharacterFreeOptions"
@@ -450,39 +465,19 @@
                         <input v-model="newFreeCustomText" type="text" data-testid="studio-free-custom-input" :placeholder="t('studio.characters.placeholders.freeCustom')" @keyup.enter="addFreeCustom" />
                       </div>
                     </div>
+                  </div>
+                  <div>
                     <div class="studio-builder-field">
                       <label class="studio-field" for="studio-character-expressions">{{ t('studio.characters.fields.expressions') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
                       <textarea id="studio-character-expressions" v-model="editingExpressionsText" rows="3" :placeholder="t('studio.characters.placeholders.expressions')" />
-                      <p class="studio-field-hint">{{ t('studio.characters.hints.expressions') }}</p>
                     </div>
                     <div class="studio-builder-field">
                       <label class="studio-field" for="studio-character-clothing">{{ t('studio.characters.fields.clothing') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.both') }}</span></label>
                       <textarea id="studio-character-clothing" v-model="editingClothingText" rows="3" :placeholder="t('studio.characters.placeholders.clothing')" />
-                      <p class="studio-field-hint">{{ t('studio.characters.hints.clothing') }}</p>
-              </div>
-                  </div>
-                  <div>
-                    <p class="studio-field">{{ t('studio.characters.views.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.image') }}</span></p>
-                    <p class="studio-note">{{ t('studio.characters.views.note') }}</p>
-                    <p class="studio-field-hint">{{ t('studio.characters.hints.views') }}</p>
-                    <div v-for="view in studioCharacterViewIds" :key="view" class="studio-character-view-card" :data-testid="`studio-view-card-${view}`">
-                      <img v-if="editingCharacter.views[view].imageUrl" :src="editingCharacter.views[view].imageUrl" class="studio-view-thumb" alt="" />
-                      <span v-else class="studio-view-thumb studio-view-thumb-empty" aria-hidden="true"></span>
-                      <span class="studio-view-card-copy">
-                        <strong>{{ characterViewLabel(view) }}</strong>
-                        <em>{{ viewStatusLabel(view) }}</em>
-                      </span>
                     </div>
-                    <div class="studio-builder-actions">
-                      <button type="button" class="studio-builder-fill" data-testid="studio-views-generate" :disabled="generatingViews" @click="generateViews">{{ generatingViews ? t('studio.characters.views.generating') : t('studio.characters.views.generate') }}</button>
-                    </div>
-                    <p class="studio-note">{{ t('studio.characters.views.generateNote', { price: formatUSD(config.image_price), total: formatUSD(config.image_price * 3) }) }}</p>
-                    <p v-if="viewsError" class="studio-alert" role="alert" data-testid="studio-views-error">{{ viewsError }}</p>
 
                     <p class="studio-field">{{ t('studio.characters.corrections.title') }} <span class="studio-scope-tag">{{ t('studio.characters.scope.none') }}</span></p>
-                    <p class="studio-field-hint">{{ t('studio.characters.hints.corrections') }}</p>
-                    <p v-if="editingCharacter.corrections.length === 0" class="studio-note">{{ t('studio.characters.corrections.empty') }}</p>
-                    <ul v-else class="studio-character-corrections">
+                    <ul v-if="editingCharacter.corrections.length > 0" class="studio-character-corrections">
                       <li v-for="(correction, index) in editingCharacter.corrections" :key="index">{{ correction.text }}</li>
                     </ul>
                     <div class="studio-character-correction-add">
@@ -614,6 +609,8 @@ const generatingViews = ref(false)
 const generatingView = ref<StudioCharacterViewId | null>(null)
 const failedViews = ref<StudioCharacterViewId[]>([])
 const viewsError = ref('')
+const faceGenerating = ref(false)
+const faceError = ref('')
 const stage = ref<StudioCreation | null>(null)
 const creations = ref<StudioCreation[]>([])
 const submitting = ref(false)
@@ -1008,6 +1005,7 @@ function newCharacter() {
   editorStep.value = 1
   canonUploadError.value = ''
   viewsError.value = ''
+  faceError.value = ''
   failedViews.value = []
 }
 
@@ -1021,6 +1019,7 @@ function editCharacter(profile: StudioCharacterProfile) {
   editorStep.value = 1
   canonUploadError.value = ''
   viewsError.value = ''
+  faceError.value = ''
   failedViews.value = []
 }
 
@@ -1089,6 +1088,14 @@ async function deleteCharacter(profile: StudioCharacterProfile): Promise<void> {
   if (draft.selectedCharacterId === profile.id) draft.selectedCharacterId = null
   if (editingCharacter.value?.id === profile.id) cancelCharacterEdit()
 }
+
+/* The branch of the editor flow: a live canon means the face comes from
+ * the photo (edit against the reference); no canon means the face is
+ * described in text and the first image is generated from it. */
+const hasLiveCanon = computed(() => {
+  const editing = editingCharacter.value
+  return !!editing?.canonImageUrl && !isExpiredAt(editing.canonExpiresAt)
+})
 
 /* Canon close-up picker: the dropdown binds the selected image itself;
  * the bound values are unchanged — canon keeps the image id, and the
@@ -1176,6 +1183,30 @@ async function generateViews(): Promise<void> {
   generatingViews.value = false
   if (failed.length > 0) {
     viewsError.value = t('studio.characters.views.generateError', { views: failed.join('、') })
+  }
+  await loadHistory()
+}
+
+/* No canon yet: one image straight from the written description, so the
+ * user can pick a face they like as the canon in step 1. Text-only —
+ * no reference image exists yet — and the result joins My Works like
+ * any other generated image. */
+async function generateFaceImage(): Promise<void> {
+  const editing = editingCharacter.value
+  if (!editing || faceGenerating.value) return
+  faceGenerating.value = true
+  faceError.value = ''
+  try {
+    const created = await generateStudioImage({
+      prompt: buildCharacterDescription(editing),
+      aspectRatio: '3:4',
+    })
+    if (created.status === 'failed') throw new Error(created.error_message || 'generation failed')
+    creations.value = [created, ...creations.value]
+  } catch {
+    faceError.value = t('studio.characters.faceGenerate.error')
+  } finally {
+    faceGenerating.value = false
   }
   await loadHistory()
 }
@@ -1947,13 +1978,6 @@ a:focus-visible {
   align-content: start;
 }
 
-.studio-characters-honesty {
-  margin: 0;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.8rem;
-  background: rgba(120, 53, 15, 0.08);
-}
-
 .studio-character-card {
   cursor: default;
 }
@@ -2045,12 +2069,6 @@ a:focus-visible {
   vertical-align: middle;
 }
 
-.studio-field-hint {
-  margin: 0.25rem 0 0.5rem;
-  color: #71717a;
-  font-size: 0.8125rem;
-}
-
 .studio-required {
   color: #b91c1c;
   font-weight: 600;
@@ -2080,18 +2098,6 @@ a:focus-visible {
 
 .studio-character-upload:disabled {
   opacity: 0.45;
-}
-
-.studio-character-extra {
-  border: 1px solid rgba(24, 24, 27, 0.12);
-  border-radius: 0.8rem;
-  padding: 0.5rem 0.8rem;
-  margin-top: 0.6rem;
-}
-
-.studio-character-extra summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 
 .studio-character-view-card {
