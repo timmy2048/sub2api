@@ -3,9 +3,12 @@
     <p v-if="errorText" class="studio-chain-alert" role="alert" data-testid="studio-chain-error">{{ errorText }}</p>
 
     <!-- Chain detail: one chain open at a time. While a segment is
-      generating the panel polls the chain; when a segment lands in
-      awaiting_confirmation polling stops and the user decides: confirm
-      ("满意，继续") to generate the next segment, or regenerate this one.
+      generating the panel polls the chain; when a segment completes the
+      chain lands in awaiting_confirmation and polling stops, and the user
+      decides: confirm ("满意，继续") to generate the next segment, or
+      regenerate this one. The completed segment itself is "done" — the
+      backend never puts a segment in "awaiting_confirmation" — so the
+      buttons live on the current done segment while the chain awaits.
       The final segment's video IS the cumulative film, so there is no
       separate assemble step — it also appears in 我的作品. -->
     <div v-if="selectedChain" class="studio-chain-detail" data-testid="studio-chain-detail">
@@ -43,7 +46,7 @@
           <span class="studio-chain-video-cover-label">{{ t('studio.actions.openToView') }}</span>
         </button>
         <div class="studio-chain-segment-actions">
-          <template v-if="segment.status === 'awaiting_confirmation'">
+          <template v-if="segment.status === 'awaiting_confirmation' || isAwaitingCurrentSegment(segment)">
             <button
               type="button"
               class="studio-chain-confirm"
@@ -210,6 +213,21 @@ let pollTimer = 0
 function segmentVideo(segment: StudioChainSegment): StudioCreation | null {
   if (!segment.video_id) return null
   return props.creations.find((item) => item.id === segment.video_id && !!item.media_url) ?? null
+}
+
+/* The live awaiting state: the backend marks a completed segment "done"
+ * and the chain "awaiting_confirmation", so the confirm / regenerate
+ * buttons live on the current done segment while the chain awaits. A
+ * done segment that is not current (an earlier segment, already confirmed
+ * past) gets no buttons. The `segment.status === 'awaiting_confirmation'`
+ * branch in the template is kept for the older shape, which the backend
+ * never produces today. */
+function isAwaitingCurrentSegment(segment: StudioChainSegment): boolean {
+  const chain = selectedChain.value
+  return !!chain
+    && chain.status === 'awaiting_confirmation'
+    && segment.index === chain.current_index
+    && segment.status === 'done'
 }
 
 function openMedia(item: StudioCreation | null) {
