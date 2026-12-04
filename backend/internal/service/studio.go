@@ -151,6 +151,17 @@ type StudioCreationStore interface {
 	// DeleteCharacter removes the caller's profile; the bool reports
 	// whether a row was actually deleted.
 	DeleteCharacter(ctx context.Context, userID int64, id string) (bool, error)
+
+	// Long-form chains (Layer 3). Every method is scoped by user_id.
+	CreateChain(ctx context.Context, chain *StudioChain) error
+	UpdateChain(ctx context.Context, chain *StudioChain) error
+	// GetChainByUser returns nil, nil when the chain does not exist for
+	// this user.
+	GetChainByUser(ctx context.Context, userID int64, id string) (*StudioChain, error)
+	ListChainsByUser(ctx context.Context, userID int64, limit, offset int) ([]*StudioChain, error)
+	// ListActiveChains returns chains with a segment still generating,
+	// oldest first, for the background chain worker.
+	ListActiveChains(ctx context.Context, limit int) ([]*StudioChain, error)
 }
 
 type studioEngine interface {
@@ -159,6 +170,10 @@ type studioEngine interface {
 	GenerateStudioImage(ctx context.Context, userID int64, body map[string]any, edit bool) (*MuseImageResult, error)
 	CreateStudioVideo(ctx context.Context, userID int64, body map[string]any, price float64) (*MuseMediaTask, error)
 	RefreshStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error)
+	// ExtendStudioVideo continues a completed studio video by one chain
+	// segment; GetStudioVideo reads one studio video by its vid_ id.
+	ExtendStudioVideo(ctx context.Context, userID int64, taskID string, directive string, price float64) (*MuseMediaTask, error)
+	GetStudioVideo(ctx context.Context, userID int64, id string) (*MuseMediaTask, error)
 	RecordStudioUsage(ctx context.Context, userID int64, accountID int64, model, kind string, price float64, requestID string, images, videos int, imageSize string)
 }
 
@@ -223,6 +238,7 @@ func (s *StudioService) syncLoop() {
 	defer ticker.Stop()
 	for range ticker.C {
 		s.syncPendingVideos(context.Background())
+		s.syncPendingChains(context.Background())
 	}
 }
 
