@@ -56,7 +56,7 @@ vi.mock('@/api/studio', () => ({
 import StudioView from '../StudioView.vue'
 import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
-import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
+import { STUDIO_CHARACTERS_KEY, buildCharacterLockDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 import zhStudio from '@/i18n/locales/zh/studio'
 import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioChains, listStudioCreations, updateStudioCharacter, type StudioCreation } from '@/api/studio'
 
@@ -1228,21 +1228,45 @@ describe('StudioView character profiles (Layer 2)', () => {
     wrapper.unmount()
   })
 
-  it('using a profile injects its identity block verbatim into the builder characters field', async () => {
+  it('using a profile injects the first-frame lock sentence into the builder characters field', async () => {
     const profile = seedProfile()
     seedBackend([profile])
     const wrapper = await openCharactersTab()
     await cardButton(wrapper, 'studio.characters.use').trigger('click')
     await flushPromises()
 
-    // Video mode, builder open, identity block pasted verbatim.
+    // Video mode, builder open, lock sentence pasted — never the
+    // verbatim facial details (Kainative: text beats image).
     expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
     const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterDescription(profile))
-    expect((field.element as HTMLTextAreaElement).value).toContain('Age: 28-32')
-    expect((field.element as HTMLTextAreaElement).value).toContain('Marks: 左眉 3cm 淡色疤痕')
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
+    expect((field.element as HTMLTextAreaElement).value).toContain('用首帧锁定同一张脸')
+    expect((field.element as HTMLTextAreaElement).value).not.toContain('Age: 28-32')
+    expect((field.element as HTMLTextAreaElement).value).not.toContain('Marks: 左眉 3cm 淡色疤痕')
     const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
     expect(stored.selectedCharacterId).toBe(profile.id)
+    wrapper.unmount()
+  })
+
+  it('warns on facial details in the prompt when a reference image is attached', async () => {
+    const profile = seedProfile()
+    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
+    profile.canonCreationId = 'img_live'
+    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
+    seedBackend([profile])
+    const wrapper = await openCharactersTab()
+    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    await flushPromises()
+
+    // The canon is attached as the reference image (live link).
+    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
+    // Facial details in the prompt box + attached reference => warning.
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('瓜子脸，杏眼，暖光，固定机位')
+    const lint = wrapper.get('[data-testid="studio-lint"]')
+    expect(lint.text()).toContain('studio.lint.rules.faceChangeReference')
+    expect(lint.text()).toContain('studio.lint.suggestions.faceChangeReference')
+    // Generation stays enabled: the warning never blocks.
+    expect(wrapper.get('[data-testid="studio-generate"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -1374,9 +1398,9 @@ describe('StudioView character profiles (Layer 2)', () => {
     await cardButton(wrapper, 'studio.characters.use').trigger('click')
     await flushPromises()
 
-    // Identity block is still injected, but the dead link is not attached.
+    // Lock sentence is still injected, but the dead link is not attached.
     const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterDescription(profile))
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
     expect(wrapper.find('.studio-reference img').exists()).toBe(false)
     // The editor shows the slots empty: the expired attachments are gone.
     await cardButton(wrapper, 'studio.characters.edit').trigger('click')
@@ -1680,6 +1704,22 @@ describe('StudioView prompt lint (Layer 2)', () => {
     await wrapper.find('.studio-builder-fill').trigger('click')
     expect(wrapper.get('[data-testid="studio-lint"]').text()).toContain('studio.lint.rules.highRisk')
     expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('shows the Kainative realism tips collapsed by default and expands them', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    await wrapper.find('.studio-builder-toggle').trigger('click')
+    const toggle = wrapper.get('[data-testid="studio-builder-realism-tips-toggle"]')
+    expect(toggle.text()).toContain('studio.builder.realismTips.title')
+    expect(wrapper.find('[data-testid="studio-builder-realism-tips"]').exists()).toBe(false)
+    await toggle.trigger('click')
+    const tips = wrapper.get('[data-testid="studio-builder-realism-tips"]')
+    expect(tips.findAll('li')).toHaveLength(6)
+    expect(tips.text()).toContain('studio.builder.realismTips.item1')
+    expect(tips.text()).toContain('studio.builder.realismTips.item6')
     wrapper.unmount()
   })
 })
