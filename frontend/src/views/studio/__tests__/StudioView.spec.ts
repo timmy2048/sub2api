@@ -42,6 +42,14 @@ vi.mock('@/api/studio', () => ({
   createStudioCharacter: vi.fn(),
   updateStudioCharacter: vi.fn(),
   deleteStudioCharacter: vi.fn(),
+  listStudioChains: vi.fn(),
+  createStudioChain: vi.fn(),
+  getStudioChain: vi.fn(),
+  confirmStudioChain: vi.fn(),
+  regenerateStudioChainSegment: vi.fn(),
+  stopStudioChain: vi.fn(),
+  STUDIO_CHAIN_MAX_SEGMENTS: 6,
+  STUDIO_CHAIN_SEGMENT_MAX_CHARS: 1000,
   isInsufficientBalance: (error: { status?: number; reason?: string }) => error?.status === 402 || error?.reason === 'INSUFFICIENT_BALANCE',
 }))
 
@@ -50,7 +58,7 @@ import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
 import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 import zhStudio from '@/i18n/locales/zh/studio'
-import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioCreations, updateStudioCharacter, type StudioCreation } from '@/api/studio'
+import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioChains, listStudioCreations, updateStudioCharacter, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -491,12 +499,12 @@ describe('StudioView video player', () => {
     return found
   }
 
-  it('has no showcase tab: templates, characters and my works', async () => {
+  it('has no showcase tab: templates, long video, characters and my works', async () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
     const wrapper = mount(StudioView)
     await flushPromises()
     const tabs = wrapper.findAll('.studio-tabs button').map((button) => button.text())
-    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.characters', 'studio.tabs.mine'])
+    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.chains', 'studio.tabs.characters', 'studio.tabs.mine'])
     expect(wrapper.text()).not.toContain('studio.tabs.showcase')
     wrapper.unmount()
   })
@@ -1672,6 +1680,38 @@ describe('StudioView prompt lint (Layer 2)', () => {
     await wrapper.find('.studio-builder-fill').trigger('click')
     expect(wrapper.get('[data-testid="studio-lint"]').text()).toContain('studio.lint.rules.highRisk')
     expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+})
+
+describe('StudioView long-form chains tab (Layer 3)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    push.mockClear()
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockReset()
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
+    vi.mocked(listStudioCharacters).mockReset()
+    vi.mocked(listStudioCharacters).mockResolvedValue([])
+    vi.mocked(listStudioChains).mockReset()
+    vi.mocked(listStudioChains).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    authState.isAuthenticated = false
+  })
+
+  it('shows a 长片 tab that opens the chain editor', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const tab = wrapper.get('[data-testid="studio-chains-tab"]')
+    expect(tab.text()).toBe('studio.tabs.chains')
+    expect(zhStudio.studio.tabs.chains).toBe('长片')
+    await tab.trigger('click')
+    await flushPromises()
+    expect(tab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="studio-chain-editor"]').exists()).toBe(true)
+    expect(listStudioChains).toHaveBeenCalled()
     wrapper.unmount()
   })
 })

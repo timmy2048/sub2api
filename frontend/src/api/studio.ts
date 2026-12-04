@@ -160,3 +160,75 @@ export async function updateStudioCharacter(profile: StudioCharacterProfile): Pr
 export async function deleteStudioCharacter(id: string): Promise<void> {
   await apiClient.delete(`/studio/characters/${encodeURIComponent(id)}`)
 }
+
+/* Long-form video chains (Layer 3): a chain is 1–6 segments generated one
+ * at a time, each extend returning the cumulative MP4. After every segment
+ * the user confirms ("满意，继续") or regenerates that segment before the
+ * next one starts; the final segment's video is the finished film and
+ * shows up in 我的作品 through the normal video list, so there is no
+ * separate "assemble" step. Each segment attempt costs $0.15, charged
+ * server-side. The backend PR implements these endpoints; until it lands
+ * every call here 404s and the panel shows its load error. */
+export type StudioChainStatus = 'active' | 'awaiting_confirmation' | 'completed' | 'failed' | 'stopped'
+export type StudioChainSegmentStatus = 'pending' | 'generating' | 'awaiting_confirmation' | 'done' | 'failed'
+
+export interface StudioChainSegment {
+  index: number
+  text: string
+  status: StudioChainSegmentStatus
+  video_id: string | null
+  error: string | null
+}
+
+export interface StudioChain {
+  id: string
+  user_id: number
+  character_id: string | null
+  status: StudioChainStatus
+  segments: StudioChainSegment[]
+  current_index: number
+  target_steps: number
+  created_at: string
+  updated_at: string
+}
+
+export const STUDIO_CHAIN_MAX_SEGMENTS = 6
+export const STUDIO_CHAIN_SEGMENT_MAX_CHARS = 1000
+export const STUDIO_CHAIN_SEGMENT_PRICE = 0.15
+
+export async function createStudioChain(input: { characterId: string | null; segments: string[] }): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>('/studio/chains', {
+    character_id: input.characterId,
+    segments: input.segments.map((text) => ({ text })),
+  }, { timeout: 60000 })
+  return response.data
+}
+
+export async function listStudioChains(): Promise<StudioChain[]> {
+  const response = await apiClient.get<StudioChain[]>('/studio/chains')
+  return Array.isArray(response.data) ? response.data : []
+}
+
+export async function getStudioChain(id: string): Promise<StudioChain> {
+  const response = await apiClient.get<StudioChain>(`/studio/chains/${encodeURIComponent(id)}`)
+  return response.data
+}
+
+export async function confirmStudioChain(id: string): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>(`/studio/chains/${encodeURIComponent(id)}/confirm`, {})
+  return response.data
+}
+
+export async function regenerateStudioChainSegment(id: string, index: number): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>(
+    `/studio/chains/${encodeURIComponent(id)}/segments/${index}/regenerate`,
+    {},
+    { timeout: 60000 },
+  )
+  return response.data
+}
+
+export async function stopStudioChain(id: string): Promise<StudioChain> {
+  const response = await apiClient.post<StudioChain>(`/studio/chains/${encodeURIComponent(id)}/stop`, {})
+  return response.data
+}
