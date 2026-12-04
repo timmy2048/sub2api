@@ -37,7 +37,7 @@ export default {
       },
       placeholders: {
         scene: '一句话说清画面：地点、时间、人物在做什么。',
-        characters: '年龄、性别、外貌、服装、发型，精确到颜色款式；全片逐字复用。',
+        characters: '只写锁定句：用首帧锁定同一张脸，五官比例全程不变；外貌细节交给参考图。',
         beats: '0–3秒：…；3–7秒：…；7–10秒：… 每镜头一个动作。',
         camera: '机位、运镜、景别；点下面的词拼进去。',
         lighting: '光线、氛围、色调。',
@@ -51,6 +51,18 @@ export default {
         movements: '运镜',
         lenses: '镜头',
         endings: '结尾',
+      },
+      /* Realism writing, from Kainative's Muse prompt breakdown
+       * (X, 2026-11-27): verified only on a 9-second face close-up,
+       * so these are tips, not rules. */
+      realismTips: {
+        title: '真实感写法（Kainative 实测）',
+        item1: '眨眼别写成节拍器：时间点长短不一，落在整帧上。',
+        item2: '动作有先后：眼先动、头再跟、头发最后，别一起动。',
+        item3: '只写一个光源：眼神光随眼球走，合眼时被眼睑遮住。',
+        item4: '主动写不完美：毛孔、绒毛、痣、唇纹，不同部位纹理尺度不一样。',
+        item5: '静止画面也要有动的东西：发丝、耳环的滞后与惯性。',
+        item6: '负面词逐条点名穿帮：换脸、五官漂移、痣换位，每条都和正文对上。',
       },
       source: {
         museTested: 'Muse 实测',
@@ -115,8 +127,8 @@ export default {
       expired: '已过期',
     },
     characters: {
-      honesty: 'Muse 视频不锁脸：逐字复用人物描述 + 三视图参考能让脸稳一点，但跨段可能换脸、参考图可能不像，不承诺同一张脸。',
-      empty: '还没有人物档案。新建一个，填好固定描述，以后每次生成逐字带上。',
+      honesty: 'Muse 视频不锁脸：首帧锁定句 + 参考图能让脸稳一点，但跨段可能换脸、参考图可能不像，不承诺同一张脸。',
+      empty: '还没有人物档案。新建一个，填好固定描述，使用时会带上首帧锁定句。',
       new: '新建人物',
       use: '使用',
       edit: '编辑',
@@ -254,6 +266,8 @@ export default {
         cameraBanned: '空词「{term}」：没说明景别、运镜、落点，模型无法执行。',
         craft: '写法问题「{term}」（{rule}）：',
         structure: '提示词里没写{missing}：模型会自己发挥。',
+        faceChangeReference: '带参考图还写了五官细节「{term}」：图和文字打架时模型更听文字，脸容易被画成别人。',
+        faceChangeMouth: '嘴部动作「{term}」：说话、大笑、撅嘴是变脸高发点。',
       },
       suggestions: {
         highRisk: '改成全套着装，删掉身体细节描写，再提交。',
@@ -266,6 +280,8 @@ export default {
         craftR6: '情绪写成可见线索：眼神、嘴、呼吸、停顿，先给触发再给反应。',
         craftR11: '速度写在画面上：背景靠近、前景掠过一次、主体贴帧边，别写“爆发力”。',
         structure: '在提示词器里把镜头语言和光线填上，或直接写进提示词。',
+        faceChangeReference: '删掉五官描写，换成首帧锁定句，脸交给图。',
+        faceChangeMouth: '改成闭口或微小变化；真要嘴部动作，先确认人物一致性。',
       },
       classes: {
         weapon: '武器',

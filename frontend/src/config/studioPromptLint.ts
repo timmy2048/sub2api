@@ -32,6 +32,24 @@
  *   and cannot be checked from prompt text alone.
  * - structure: video prompts with no camera language or no lighting
  *   language at all. LOW, heuristic — the model will improvise.
+ * - faceChange: Kainative (X, 2026-11-27) face-consistency warnings.
+ *   From the article's flip post-mortem: when image and text fight, the
+ *   model listens to text, so appearance descriptions in the prompt can
+ *   redraw the face of the person in the reference image; speaking, big
+ *   laughs and pouting are the highest-risk mouth actions. Both checks
+ *   are MEDIUM warnings, never blocks, video mode only — still images
+ *   have no frame-to-frame drift to protect.
+ *   - reference: facial-detail words in the prompt AND a reference image
+ *     attached (the caller passes hasReferenceImage). The Kainative lock
+ *     sentence is stripped before scanning, so the safe pattern never
+ *     warns; extra appearance words still do.
+ *   - mouth: speaking / laughing / pouting verbs in the prompt.
+ *   Term lists are heuristic appearance idioms, not anatomy: bare nouns
+ *   like 下巴 (chin, in "下巴略收") or 眉尾 appear in the article's own
+ *   good example as action/lighting, so they are deliberately NOT
+ *   triggers. The method was verified only on a 9-second face close-up;
+ *   these warnings are scoped to video + reference / mouth actions, not
+ *   copied wholesale.
  *
  * Matching: English terms match on word boundaries ("kill" must not
  * match "skilled", "gun" must not match "begun"); Chinese terms match
@@ -40,10 +58,11 @@
  * the cue list comes from another platform. */
 
 import { studioCameraBannedWords } from './studioCameraVocabulary'
+import { STUDIO_CHARACTER_LOCK_SENTENCE } from './studioCharacters'
 
 export type StudioLintSeverity = 'high' | 'medium' | 'low'
 
-export type StudioLintRule = 'highRisk' | 'moderation' | 'trap' | 'cameraBanned' | 'craft' | 'structure'
+export type StudioLintRule = 'highRisk' | 'moderation' | 'trap' | 'cameraBanned' | 'craft' | 'structure' | 'faceChange'
 
 export interface StudioLintIssue {
   rule: StudioLintRule
@@ -154,6 +173,30 @@ const cameraLanguageZh = ['机位', '运镜', '景别', '镜头', '推', '拉', 
 const lightingLanguageEn = ['light', 'lighting', 'lit', 'sunlight', 'moonlight', 'golden hour', 'neon', 'shadow']
 const lightingLanguageZh = ['光', '光线', '窗光', '暖光', '冷光', '日落', '夜景', '灯光', '阴影', '逆光']
 
+/* --- faceChange: Kainative face-consistency warnings (video only) --- */
+/* Appearance-shape idioms. The lock sentence's own vocabulary (骨相/
+ * 脸型/眼距/眉形/眼型/鼻形/唇形/五官) is included on purpose: written
+ * outside the lock sentence it is still a facial description. */
+const faceDetailZh = ['瓜子脸', '鹅蛋脸', '圆脸', '方脸', '长脸', '尖下巴', '双下巴', '高挺鼻', '塌鼻梁', '高鼻梁', '蒜头鼻', '鹰钩鼻', '杏仁眼', '杏眼', '丹凤眼', '桃花眼', '双眼皮', '单眼皮', '大眼睛', '小眼睛', '柳叶眉', '剑眉', '浓眉', '淡眉', '樱桃嘴', '薄唇', '厚唇', '小嘴', '大嘴', '卧蚕', '苹果肌', '法令纹', '骨相', '脸型', '眼距', '眉形', '眼型', '鼻形', '唇形', '五官']
+const faceDetailEn = ['oval face', 'heart-shaped face', 'square jaw', 'round face', 'long face', 'pointed chin', 'double chin', 'high nose bridge', 'flat nose bridge', 'button nose', 'hooked nose', 'almond eyes', 'upturned eyes', 'double eyelid', 'single eyelid', 'big eyes', 'small eyes', 'arched eyebrows', 'thick eyebrows', 'thin eyebrows', 'cherry lips', 'thin lips', 'full lips', 'small mouth', 'wide mouth', 'eye bags', 'apple cheeks', 'nasolabial folds', 'bone structure', 'face shape', 'eye spacing', 'eyebrow shape', 'eye shape', 'nose shape', 'lip shape', 'facial features']
+/* Mouth actions: the article's three (speaking, big laugh, pout) plus
+ * close mouth-shape actions from its own negative list (露齿). A plain
+ * smile (微笑 / smile) is deliberately NOT here — it is not in the
+ * article's high-risk list and expressions use it. */
+const mouthActionZh = ['说话', '张嘴', '大笑', '哈哈', '撅嘴', '嘟嘴', '唱歌', '喊叫', '大叫', '开口', '张口', '咧嘴', '露齿', '咬唇', '舔唇']
+const mouthActionEn = ['speaking', 'laughing', 'laughs', 'laugh out', 'pouting', 'pouts', 'singing', 'shouting', 'open mouth', 'mouth open', 'grinning', 'showing teeth', 'biting lip', 'licking lip']
+
+/* The safe pattern, stripped before the facial-detail scan: the exact
+ * lock sentence plus its standalone fragments, so a user who wrote
+ * their own lock line is not warned for the lock itself. */
+const lockSentenceFragments = [STUDIO_CHARACTER_LOCK_SENTENCE, '以首帧为准', '五官比例全程不变', '不重新设计长相']
+
+function stripLockSentence(text: string): string {
+  let out = text
+  for (const fragment of lockSentenceFragments) out = out.split(fragment).join('')
+  return out
+}
+
 function escapeRegExp(term: string): string {
   return term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -176,7 +219,7 @@ function containsAnyChinese(text: string, terms: string[]): boolean {
 
 const severityRank: Record<StudioLintSeverity, number> = { high: 0, medium: 1, low: 2 }
 
-export function lintPrompt(text: string, mode: 'image' | 'video' = 'video'): StudioLintResult {
+export function lintPrompt(text: string, mode: 'image' | 'video' = 'video', options: { hasReferenceImage?: boolean } = {}): StudioLintResult {
   const issues: StudioLintIssue[] = []
   const input = text || ''
   if (!input.trim()) return { issues, blocked: false }
@@ -236,6 +279,25 @@ export function lintPrompt(text: string, mode: 'image' | 'video' = 'video'): Stu
     if (!hasCamera) issues.push({ rule: 'structure', severity: 'low', term: 'camera', detail: 'camera' })
     const hasLighting = containsAnyEnglish(input, lightingLanguageEn) || containsAnyChinese(input, lightingLanguageZh)
     if (!hasLighting) issues.push({ rule: 'structure', severity: 'low', term: 'lighting', detail: 'lighting' })
+  }
+
+  /* faceChange: Kainative warnings, video mode only, never blocks. */
+  if (mode === 'video') {
+    if (options.hasReferenceImage) {
+      const withoutLock = stripLockSentence(input)
+      for (const term of faceDetailZh) {
+        if (containsChinese(withoutLock, term)) issues.push({ rule: 'faceChange', severity: 'medium', term, detail: 'reference' })
+      }
+      for (const term of faceDetailEn) {
+        if (containsEnglish(withoutLock, term)) issues.push({ rule: 'faceChange', severity: 'medium', term, detail: 'reference' })
+      }
+    }
+    for (const term of mouthActionZh) {
+      if (containsChinese(input, term)) issues.push({ rule: 'faceChange', severity: 'medium', term, detail: 'mouth' })
+    }
+    for (const term of mouthActionEn) {
+      if (containsEnglish(input, term)) issues.push({ rule: 'faceChange', severity: 'medium', term, detail: 'mouth' })
+    }
   }
 
   issues.sort((a, b) => severityRank[a.severity] - severityRank[b.severity])

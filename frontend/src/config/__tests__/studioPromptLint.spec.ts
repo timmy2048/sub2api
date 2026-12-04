@@ -81,6 +81,50 @@ describe('lintPrompt craft rules (R2/R3/R6/R11)', () => {
   })
 })
 
+describe('lintPrompt face-change (Kainative, 2026-11-27)', () => {
+  it('warns on facial details only when a reference image is attached (video)', () => {
+    const withRef = lintPrompt('瓜子脸，杏眼，暖光，固定机位', 'video', { hasReferenceImage: true })
+    expect(withRef.blocked).toBe(false)
+    expect(withRef.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'reference' && issue.severity === 'medium')).toBe(true)
+    expect(withRef.issues.some((issue) => issue.term === '瓜子脸')).toBe(true)
+    expect(withRef.issues.some((issue) => issue.term === '杏眼')).toBe(true)
+    const withoutRef = lintPrompt('瓜子脸，杏眼，暖光，固定机位', 'video')
+    expect(withoutRef.issues.filter((issue) => issue.rule === 'faceChange' && issue.detail === 'reference')).toEqual([])
+  })
+
+  it('does not run the reference check in image mode', () => {
+    const result = lintPrompt('瓜子脸，杏眼', 'image', { hasReferenceImage: true })
+    expect(result.issues.filter((issue) => issue.rule === 'faceChange' && issue.detail === 'reference')).toEqual([])
+  })
+
+  it('does not warn on the lock sentence itself, but still flags extra facial words', () => {
+    const lockOnly = lintPrompt('用首帧锁定同一张脸的骨相、脸型、眼距、眉形、眼型、鼻形、唇形和原有的小痣，五官比例全程不变，不重新设计长相。具体特征全部以首帧为准。皮肤保留首帧的质感和细小肌理，不额外添加首帧没有的粗毛孔、斑点或痣。暖光，固定机位', 'video', { hasReferenceImage: true })
+    expect(lockOnly.issues.filter((issue) => issue.rule === 'faceChange' && issue.detail === 'reference')).toEqual([])
+    const lockPlus = lintPrompt('用首帧锁定同一张脸的骨相、脸型、眼距、眉形、眼型、鼻形、唇形和原有的小痣，五官比例全程不变，不重新设计长相。瓜子脸，杏眼，暖光，固定机位', 'video', { hasReferenceImage: true })
+    expect(lockPlus.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'reference' && issue.term === '瓜子脸')).toBe(true)
+  })
+
+  it('warns on mouth actions in video mode, but not on a plain smile', () => {
+    const result = lintPrompt('她对着镜头说话，又大笑起来，暖光，固定机位', 'video')
+    expect(result.blocked).toBe(false)
+    expect(result.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'mouth' && issue.term === '说话')).toBe(true)
+    expect(result.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'mouth' && issue.term === '大笑')).toBe(true)
+    const smile = lintPrompt('她微微一笑，暖光，固定机位', 'video')
+    expect(smile.issues.filter((issue) => issue.rule === 'faceChange' && issue.detail === 'mouth')).toEqual([])
+  })
+
+  it('does not run the mouth check in image mode', () => {
+    const result = lintPrompt('她对着镜头说话，大笑，暖光', 'image')
+    expect(result.issues.filter((issue) => issue.rule === 'faceChange')).toEqual([])
+  })
+
+  it('matches English facial and mouth terms on word boundaries', () => {
+    const result = lintPrompt('almond eyes, she is speaking to the camera, warm light, locked-off shot', 'video', { hasReferenceImage: true })
+    expect(result.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'reference' && issue.term === 'almond eyes')).toBe(true)
+    expect(result.issues.some((issue) => issue.rule === 'faceChange' && issue.detail === 'mouth' && issue.term === 'speaking')).toBe(true)
+  })
+})
+
 describe('lintPrompt structure', () => {
   it('flags a video prompt with no camera or lighting language as low severity', () => {
     const result = lintPrompt('一个人在房间里走来走去', 'video')

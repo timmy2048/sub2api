@@ -86,6 +86,15 @@
               </button>
               <div v-if="builderOpen" class="studio-builder-body">
                 <p class="studio-note">{{ t('studio.builder.guidance') }}</p>
+                <div class="studio-builder-tips">
+                  <button type="button" class="studio-builder-tips-toggle" data-testid="studio-builder-realism-tips-toggle" :aria-expanded="realismTipsOpen" @click="realismTipsOpen = !realismTipsOpen">
+                    <span>{{ t('studio.builder.realismTips.title') }}</span>
+                    <span aria-hidden="true">{{ realismTipsOpen ? '▾' : '▸' }}</span>
+                  </button>
+                  <ul v-if="realismTipsOpen" class="studio-builder-tips-list" data-testid="studio-builder-realism-tips">
+                    <li v-for="(tip, index) in realismTips" :key="index">{{ tip }}</li>
+                  </ul>
+                </div>
                 <div v-for="key in builderFieldKeys" :key="key" class="studio-builder-field">
                   <label class="studio-field" :for="`studio-builder-${key}`">{{ builderFieldLabel(key) }}</label>
                   <textarea
@@ -471,6 +480,7 @@ import { studioCameraVocabulary, type StudioCameraVocabItem } from '@/config/stu
 import { assembleVideoPrompt, emptyBuilderFields, hasBuilderContent, hasSegment, toggleSegment } from '@/config/studioPromptBuilder'
 import {
   buildCharacterDescription,
+  buildCharacterLockDescription,
   buildThreeViewPrompt,
   clearStoredStudioCharacters,
   emptyStudioCharacter,
@@ -512,6 +522,18 @@ const config = ref<StudioConfig>({
 const tab = ref<'templates' | 'mine' | 'characters' | 'chains'>('templates')
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
+/* Realism-writing tips (Kainative): collapsible, default closed, video
+ * builder only — the method was verified on a 9-second face close-up,
+ * so the tips are offered as guidance, not rules. */
+const realismTipsOpen = ref(false)
+const realismTips = computed(() => [
+  t('studio.builder.realismTips.item1'),
+  t('studio.builder.realismTips.item2'),
+  t('studio.builder.realismTips.item3'),
+  t('studio.builder.realismTips.item4'),
+  t('studio.builder.realismTips.item5'),
+  t('studio.builder.realismTips.item6'),
+])
 /* Character profiles live on the backend (studio_characters, one row per
  * profile per user) and follow the account across browsers and devices.
  * They load from the API; localStorage is only read once, to migrate
@@ -604,8 +626,10 @@ const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
   : t('studio.generateImage', { price: formatUSD(activePrice.value) }))
 /* Prompt lint (Layer 2): runs on the prompt box text in both modes.
- * Only HIGH severity blocks generation; medium/low only warn. */
-const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode))
+ * Only HIGH severity blocks generation; medium/low only warn. The
+ * face-change reference check needs to know whether a reference image
+ * is attached, so the reference state is passed in. */
+const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode, { hasReferenceImage: !!referencePreview.value }))
 /* Completed images the user can attach as a canon close-up or a view
  * reference. Only live links are offered: an expired image cannot be
  * attached, and an attached link that later expires is pruned from the
@@ -777,6 +801,9 @@ function lintIssueText(issue: StudioLintIssue): string {
     case 'cameraBanned': return t('studio.lint.rules.cameraBanned', { term: issue.term })
     case 'craft': return t('studio.lint.rules.craft', { term: issue.term, rule: issue.detail })
     case 'structure': return t('studio.lint.rules.structure', { missing: lintMissingLabel(issue.detail) })
+    case 'faceChange': return issue.detail === 'mouth'
+      ? t('studio.lint.rules.faceChangeMouth', { term: issue.term })
+      : t('studio.lint.rules.faceChangeReference', { term: issue.term })
   }
 }
 
@@ -788,6 +815,9 @@ function lintIssueSuggestion(issue: StudioLintIssue): string {
     case 'cameraBanned': return t('studio.lint.suggestions.cameraBanned')
     case 'craft': return lintCraftSuggestion(issue.detail)
     case 'structure': return t('studio.lint.suggestions.structure')
+    case 'faceChange': return issue.detail === 'mouth'
+      ? t('studio.lint.suggestions.faceChangeMouth')
+      : t('studio.lint.suggestions.faceChangeReference')
   }
 }
 
@@ -887,7 +917,11 @@ function characterViewLabel(view: StudioCharacterViewId): string {
 
 function useCharacter(profile: StudioCharacterProfile) {
   draft.mode = 'video'
-  draft.builder.characters = buildCharacterDescription(profile)
+  /* Kainative: the lock sentence, not the verbatim facial details —
+   * verbatim LOCKED details make the model redraw someone else's face
+   * when the prompt fights the reference image. The still photo is
+   * still set as the reference image below, exactly as before. */
+  draft.builder.characters = buildCharacterLockDescription(profile)
   draft.selectedCharacterId = profile.id
   builderOpen.value = true
   clearReference()
@@ -1732,6 +1766,28 @@ a:focus-visible {
   font-weight: 600;
   padding: 0.6rem 0.8rem;
   cursor: pointer;
+}
+
+.studio-builder-tips-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 0.35rem 0;
+  cursor: pointer;
+}
+
+.studio-builder-tips-list {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.1rem;
+  color: #71717a;
+  font-size: 0.8125rem;
+  line-height: 1.6;
 }
 
 .studio-builder-body {

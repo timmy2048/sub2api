@@ -37,7 +37,7 @@ export default {
       },
       placeholders: {
         scene: 'One sentence: place, time, and what is happening.',
-        characters: 'Age, gender, looks, outfit, hair — exact colours and styles; reuse verbatim everywhere.',
+        characters: 'Lock sentence only: lock the same face to the first frame, proportions unchanged; leave appearance details to the reference image.',
         beats: '0–3s: …; 3–7s: …; 7–10s: … One action per shot.',
         camera: 'Framing, movement, shot size; tap the chips below to add terms.',
         lighting: 'Light, mood, colour grade.',
@@ -51,6 +51,18 @@ export default {
         movements: 'Movement',
         lenses: 'Lens',
         endings: 'Ending',
+      },
+      /* Realism writing, from Kainative's Muse prompt breakdown
+       * (X, 2026-11-27): verified only on a 9-second face close-up,
+       * so these are tips, not rules. */
+      realismTips: {
+        title: 'Realism writing (Kainative-tested)',
+        item1: 'Do not write blinks like a metronome: vary the timings, land on whole frames.',
+        item2: 'Order the action: eyes first, head follows, hair last — never all at once.',
+        item3: 'One light source only: the catchlight moves with the eyeball and is covered by the eyelid.',
+        item4: 'Write imperfections on purpose: pores, peach fuzz, moles, lip lines — different texture scale per area.',
+        item5: 'Give still frames something moving: hair strands and earrings lagging with inertia.',
+        item6: 'Name each failure in the negative prompt: face swap, drifting features, a mole moving — each matching the main text.',
       },
       source: {
         museTested: 'Tested on Muse',
@@ -115,8 +127,8 @@ export default {
       expired: 'Expired',
     },
     characters: {
-      honesty: 'Muse video does not lock a likeness: reusing the description verbatim plus three-view references helps the face hold, but faces can still change between clips and references may not resemble the person. The same face is never promised.',
-      empty: 'No character profiles yet. Create one with a fixed description, and it will be reused verbatim in every generation.',
+      honesty: 'Muse video does not lock a likeness: a first-frame lock sentence plus the reference image helps the face hold, but faces can still change between clips and references may not resemble the person. The same face is never promised.',
+      empty: 'No character profiles yet. Create one with a fixed description; using it adds the first-frame lock sentence.',
       new: 'New character',
       use: 'Use',
       edit: 'Edit',
@@ -254,6 +266,8 @@ export default {
         cameraBanned: 'Empty phrase "{term}": it names no shot size, move, endpoint or speed, so the model cannot execute it.',
         craft: 'Craft issue "{term}" ({rule}):',
         structure: 'No {missing} in the prompt: the model will improvise.',
+        faceChangeReference: 'Facial detail "{term}" with a reference image attached: when image and text fight, the model listens to text, and the face can be redrawn as someone else.',
+        faceChangeMouth: 'Mouth action "{term}": speaking, big laughs and pouting are where faces change most.',
       },
       suggestions: {
         highRisk: 'Switch to a fully clothed outfit and cut the body detail, then submit.',
@@ -266,6 +280,8 @@ export default {
         craftR6: 'Show emotion through visible cues: gaze, mouth, breath, a pause — trigger first, then reaction.',
         craftR11: 'Put speed on screen: background closing in, a foreground object crossing once, the subject clipped at the frame edge — not "explosive power".',
         structure: 'Fill in camera and lighting in the prompt builder, or write them into the prompt.',
+        faceChangeReference: 'Delete the appearance description and use the first-frame lock sentence instead — leave the face to the image.',
+        faceChangeMouth: 'Keep the mouth closed or barely moving; if a mouth action is essential, check likeness first.',
       },
       classes: {
         weapon: 'weapon',

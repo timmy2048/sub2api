@@ -14,10 +14,17 @@
  * the backend list is empty and the local key still holds profiles, they
  * are uploaded once and the key is deleted. After that the key is never
  * read again. The identity block is pasted VERBATIM into the prompt
- * (builder characters field / prompt box) on every use.
+ * (three-view prompt / editor "fill prompt") on those paths.
+ *
+ * "Use" is different since the Kainative optimisation:
+ * it inserts the first-frame lock sentence below instead of the verbatim
+ * identity block — the article showed verbatim facial details make the
+ * model redraw someone else's face when image and text fight. The profile
+ * itself (LOCKED/FREE fields, three views) is unchanged; only what "use"
+ * pastes changed.
  *
  * Honesty line, enforced by the UI: Muse video does not lock a person's
- * likeness. Verbatim reuse + three-view references make the face hold
+ * likeness. The lock sentence + first-frame reference make the face hold
  * more often, but never promise the same face. */
 
 export type StudioCharacterViewId = 'front' | 'threeQuarter' | 'rear'
@@ -283,6 +290,31 @@ export function buildIdentityBlock(profile: Pick<StudioCharacterProfile, 'name' 
  * list and outfit options as single lines. */
 export function buildCharacterDescription(profile: StudioCharacterProfile): string {
   const parts = [buildIdentityBlock(profile)]
+  if (profile.expressions.length > 0) parts.push(`Expressions: ${profile.expressions.join(', ')}.`)
+  if (profile.clothing.length > 0) parts.push(`Outfit options: ${profile.clothing.join('; ')}.`)
+  return parts.join('\n')
+}
+
+/* First-frame lock sentence, VERBATIM from Kainative's article
+ * "一条 6000 字的 Muse 提示词，为什么能逼真到这个程度？" (X, 2026-11-27),
+ * section 五 复制 1. The article's fix in one line — 脸交给图，文字只管动作:
+ * delete every appearance description and replace it with this sentence,
+ * so the model keeps the face from the first frame instead of redrawing
+ * it from text. Deliberately overrides the PR #35 design (verbatim LOCKED
+ * details into the builder characters field): the user approved that
+ * conflict on 2026-12-04. Only the sentence is used here, not the
+ * surrounding 复制 1 block — its first paragraph is a 9-second face
+ * close-up preamble, not a lock sentence. */
+export const STUDIO_CHARACTER_LOCK_SENTENCE =
+  '用首帧锁定同一张脸的骨相、脸型、眼距、眉形、眼型、鼻形、唇形和原有的小痣，五官比例全程不变，不重新设计长相。具体特征全部以首帧为准。皮肤保留首帧的质感和细小肌理，不额外添加首帧没有的粗毛孔、斑点或痣。'
+
+/* What "use" pastes into the builder characters field: the lock sentence
+ * (never the verbatim facial details), then the changeable FREE parts —
+ * expressions and outfit options — in the same format as
+ * buildCharacterDescription. The still photo is still set as the
+ * reference image by the caller, exactly as before. */
+export function buildCharacterLockDescription(profile: StudioCharacterProfile): string {
+  const parts = [`IDENTITY — ${profile.name.trim() || 'Character'}`, STUDIO_CHARACTER_LOCK_SENTENCE]
   if (profile.expressions.length > 0) parts.push(`Expressions: ${profile.expressions.join(', ')}.`)
   if (profile.clothing.length > 0) parts.push(`Outfit options: ${profile.clothing.join('; ')}.`)
   return parts.join('\n')

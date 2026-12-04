@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildCharacterDescription,
+  buildCharacterLockDescription,
   buildIdentityBlock,
   buildThreeViewPrompt,
   clearStoredStudioCharacters,
@@ -17,6 +18,7 @@ import {
   studioCharacterFreeOptions,
   studioCharacterLockedOptions,
   STUDIO_CHARACTERS_KEY,
+  STUDIO_CHARACTER_LOCK_SENTENCE,
   type StudioCharacterProfile,
 } from '../studioCharacters'
 
@@ -70,6 +72,28 @@ describe('buildCharacterDescription', () => {
     expect(text.startsWith('IDENTITY — 阿棠')).toBe(true)
     expect(text).toContain('Expressions: 平静, 好奇, 微笑.')
     expect(text).toContain('Outfit options: 深蓝工装外套; 米色风衣.')
+  })
+})
+
+describe('buildCharacterLockDescription (Kainative)', () => {
+  it('inserts the verbatim lock sentence instead of the identity block', () => {
+    const text = buildCharacterLockDescription(makeProfile())
+    expect(text).toContain(STUDIO_CHARACTER_LOCK_SENTENCE)
+    expect(text).toContain('用首帧锁定同一张脸的骨相、脸型、眼距、眉形、眼型、鼻形、唇形和原有的小痣')
+    expect(text).toContain('五官比例全程不变，不重新设计长相')
+    // No verbatim facial details: the identity block lines are gone.
+    expect(text).not.toContain('Face: 鹅蛋脸，杏眼，鼻梁窄直')
+    expect(text).not.toContain('Marks: 左眉 3cm 淡色疤痕')
+    expect(text).not.toContain('Age: 28-32')
+    expect(text).not.toContain('LOCKED:')
+    // The changeable FREE parts are still carried, same format as before.
+    expect(text).toContain('Expressions: 平静, 好奇, 微笑.')
+    expect(text).toContain('Outfit options: 深蓝工装外套; 米色风衣.')
+  })
+
+  it('keeps the profile name as the header line', () => {
+    const text = buildCharacterLockDescription(makeProfile())
+    expect(text.startsWith('IDENTITY — 阿棠')).toBe(true)
   })
 })
 
