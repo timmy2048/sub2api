@@ -365,6 +365,10 @@ func (s *StudioService) refreshChainSegment(ctx context.Context, chain *StudioCh
 			// First completion: record the charged segment in the main
 			// usage pipeline, exactly like a completed studio video.
 			s.recordUsage(ctx, chain.UserID, task.AccountID, MuseModelVideo, StudioKindVideo, segment.Cost, segment.RequestID, 0, 1, "")
+			// And file the segment in 我的作品, so the chain panel's
+			// video lookup (by video id) finds it and the user can open
+			// the segment like any other studio video.
+			s.recordChainSegmentCreation(ctx, chain, segment, task)
 		} else {
 			s.failChainSegment(ctx, chain, segment, chainAttributionError(verdict))
 		}
@@ -377,6 +381,64 @@ func (s *StudioService) refreshChainSegment(ctx context.Context, chain *StudioCh
 	default:
 		// Still queued or in progress: leave the state alone.
 	}
+}
+
+// recordChainSegmentCreation files a completed chain segment in 我的作品,
+// mirroring the row the normal CreateVideo path writes at generation start
+// (and refreshVideo completes). Chain segments bypass that path — they call
+// the media engine directly — so without this the panel's video lookup (by
+// video id) never finds the segment: no preview cover renders and the video
+// never appears in 我的作品, even though the footage exists.
+//
+// The write is best-effort and idempotent, and must never break completion:
+// a second refresh of the same completion (background ticker racing the
+// read-path refresh) finds the row by video id and updates it in place
+// instead of creating a second one. The frontend RefreshVideo sync only
+// ever updates the row it finds, so it cannot duplicate this row either.
+// Usage is recorded separately by the caller; this row never triggers a
+// second usage record (refreshVideo returns early for terminal rows).
+func (s *StudioService) recordChainSegmentCreation(ctx context.Context, chain *StudioChain, segment *StudioChainSegment, task *MuseMediaTask) {
+	if s == nil || s.store == nil || chain == nil || segment == nil || task == nil || task.ID == "" {
+		return
+	}
+	now := s.now()
+	expires := task.ExpiresAt
+	if expires == nil {
+		e := now.Add(time.Duration(s.retention(ctx)) * time.Hour)
+		expires = &e
+	}
+	// The delivered clip's own length when the engine reported it (an
+	// extend returns the cumulative film); otherwise the requested length.
+	duration := museVideoDurationDefault
+	if task.DurationMS > 0 {
+		duration = int(task.DurationMS / 1000)
+	}
+	existing, err := s.store.GetByUser(ctx, chain.UserID, task.ID)
+	if err != nil {
+		return
+	}
+	if existing != nil {
+		existing.Status = MuseTaskCompleted
+		existing.MediaURL = task.PublicURL
+		existing.R2Key = task.R2Key
+		existing.ErrorMessage = ""
+		existing.Charged = segment.Charged
+		existing.Refunded = segment.Refunded
+		existing.ExpiresAt = expires
+		existing.UpdatedAt = now
+		_ = s.store.Update(ctx, existing)
+		return
+	}
+	item := &StudioCreation{
+		ID: task.ID, UserID: chain.UserID, Kind: StudioKindVideo, Mode: StudioModeGenerate,
+		Prompt: segment.Text, Model: MuseModelVideo, AspectRatio: "16:9",
+		Duration: duration, Status: MuseTaskCompleted,
+		MediaURL: task.PublicURL, R2Key: task.R2Key, Cost: segment.Cost,
+		MuseTaskID: task.ID, RequestID: segment.RequestID,
+		Charged: segment.Charged, Refunded: segment.Refunded,
+		ExpiresAt: expires, CreatedAt: now, UpdatedAt: now,
+	}
+	_ = s.store.Create(ctx, item)
 }
 
 // failChainSegment fails one segment, refunds its charge, and stops the

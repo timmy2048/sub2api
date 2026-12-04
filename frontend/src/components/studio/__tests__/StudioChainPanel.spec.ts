@@ -267,6 +267,43 @@ describe('StudioChainPanel step-by-step confirmation (Layer 3)', () => {
     wrapper.unmount()
   })
 
+  it('shows confirm for a done current segment while the chain awaits confirmation (live state)', async () => {
+    // The backend marks a completed segment "done" and the chain
+    // "awaiting_confirmation" — no segment is ever "awaiting_confirmation"
+    // itself. This is the state the paid live test hit: without this the
+    // detail page shows no confirm button at all.
+    const waiting = makeChain({ status: 'awaiting_confirmation', segments: [
+      segment(0, { status: 'done', video_id: 'vid_1' }),
+      segment(1),
+    ], current_index: 0 })
+    const generating = makeChain({ status: 'active', segments: [
+      segment(0, { status: 'done', video_id: 'vid_1' }),
+      segment(1, { status: 'generating' }),
+    ], current_index: 1 })
+    vi.mocked(confirmStudioChain).mockResolvedValue(generating)
+    const wrapper = await openChain(waiting, { creations: [videoCreation('vid_1')] })
+    expect(wrapper.get('[data-testid="studio-chain-confirm"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="studio-chain-regenerate"]').exists()).toBe(true)
+    // The filed creation renders the segment video cover in the same view.
+    expect(wrapper.get('[data-testid="studio-chain-video-0"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="studio-chain-confirm"]').trigger('click')
+    await flushPromises()
+    expect(confirmStudioChain).toHaveBeenCalledWith('chn_1')
+    expect(wrapper.get('[data-testid="studio-chain-progress"]').text()).toBe('studio.chains.progress')
+    wrapper.unmount()
+  })
+
+  it('a done segment that is not current shows no confirm button', async () => {
+    const waiting = makeChain({ status: 'awaiting_confirmation', segments: [
+      segment(0, { status: 'done', video_id: 'vid_1' }),
+      segment(1, { status: 'done', video_id: 'vid_2' }),
+    ], current_index: 1 })
+    const wrapper = await openChain(waiting, { creations: [videoCreation('vid_1'), videoCreation('vid_2')] })
+    expect(wrapper.findAll('[data-testid="studio-chain-confirm"]')).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="studio-chain-regenerate"]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('a 409 on confirm shows the confirm error, not a generic failure', async () => {
     const waiting = makeChain({ status: 'awaiting_confirmation', segments: [
       segment(0, { status: 'awaiting_confirmation', video_id: 'vid_1' }),

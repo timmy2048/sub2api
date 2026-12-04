@@ -231,6 +231,53 @@ func TestStudioChainConfirmFlowCompletesChain(t *testing.T) {
 	require.Zero(t, users.refunds)
 }
 
+func TestStudioChainCompletionRecordsCreation(t *testing.T) {
+	svc, _, media, store := chainTestService(2)
+	ctx := context.Background()
+	chain, err := svc.CreateChain(ctx, 7, nil, []string{"first", "second"})
+	require.NoError(t, err)
+
+	// Segment 1 completes: the segment video is filed in 我的作品, so the
+	// chain panel's video lookup (by video id) finds it and renders the
+	// preview cover.
+	completeChainSegment(t, svc, media, chain, "")
+	require.Len(t, store.items, 1)
+	item := store.items[0]
+	require.Equal(t, "vid_test", item.ID)
+	require.Equal(t, int64(7), item.UserID)
+	require.Equal(t, StudioKindVideo, item.Kind)
+	require.Equal(t, StudioModeGenerate, item.Mode)
+	require.Equal(t, "first", item.Prompt)
+	require.Equal(t, MuseModelVideo, item.Model)
+	require.Equal(t, "16:9", item.AspectRatio)
+	require.Equal(t, MuseTaskCompleted, item.Status)
+	require.Equal(t, "https://cdn.example/video.mp4", item.MediaURL)
+	require.Equal(t, "muse/video/key.mp4", item.R2Key)
+	require.Equal(t, 0.15, item.Cost)
+	require.True(t, item.Charged)
+	require.False(t, item.Refunded)
+	require.Equal(t, "vid_test", item.MuseTaskID)
+	require.Equal(t, chain.Segments[0].RequestID, item.RequestID)
+	require.Equal(t, 10, item.Duration)
+	require.NotNil(t, item.ExpiresAt)
+
+	// A second read of the completed chain must not file a second row.
+	_, err = svc.GetChain(ctx, 7, chain.ID)
+	require.NoError(t, err)
+	require.Len(t, store.items, 1)
+
+	// The writer itself is idempotent when called twice for one task.
+	segment := chain.Segments[0]
+	task := &MuseMediaTask{
+		ID: segment.VideoID, UserID: chain.UserID, AccountID: 5, Kind: StudioKindVideo, Model: MuseModelVideo,
+		Status: MuseTaskCompleted, RequestID: segment.RequestID, PriceUSD: 0.15,
+		PublicURL: "https://cdn.example/video.mp4", R2Key: "muse/video/key.mp4",
+	}
+	svc.recordChainSegmentCreation(ctx, chain, segment, task)
+	require.Len(t, store.items, 1)
+	require.Equal(t, "https://cdn.example/video.mp4", store.items[0].MediaURL)
+}
+
 func TestStudioChainNotExtendedVerdictFailsAndRefunds(t *testing.T) {
 	svc, users, media, _ := chainTestService(2)
 	ctx := context.Background()
