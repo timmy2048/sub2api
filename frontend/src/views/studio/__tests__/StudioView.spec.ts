@@ -575,7 +575,25 @@ describe('StudioView video player', () => {
   it('stage action row uses short labels that fit on one line', async () => {
     const wrapper = await mountWithStageVideo(completedVideo())
     const labels = wrapper.findAll('.studio-stage-actions button').map((button) => button.text())
-    expect(labels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.regenerate', 'studio.actions.reuse'])
+    expect(labels).toEqual(['studio.actions.download', 'studio.actions.regenerate', 'studio.actions.reuse', 'studio.actions.edit'])
+    wrapper.unmount()
+  })
+
+  it('stage video edit puts its first frame into the video form', async () => {
+    const wrapper = await mountWithStageVideo(completedVideo())
+    const editButton = wrapper.find('.studio-stage-actions').findAll('button')
+      .find((button) => button.text() === 'studio.actions.edit')
+    if (!editButton) throw new Error('missing stage video edit button')
+    await editButton.trigger('click')
+    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    wrapper.unmount()
+  })
+
+  it('stage video without a first frame shows no edit button', async () => {
+    const wrapper = await mountWithStageVideo(completedVideo({ reference_image_url: '' }))
+    expect(wrapper.findAll('.studio-stage-actions button').map((button) => button.text()))
+      .not.toContain('studio.actions.edit')
     wrapper.unmount()
   })
 
@@ -768,9 +786,9 @@ describe('StudioView history cards', () => {
     const cards = wrapper.findAll('.studio-history')
     expect(cards).toHaveLength(2)
     const videoLabels = cards[0].findAll('.studio-history-actions button').map((button) => button.text())
-    expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.openView', 'studio.actions.continueChain', 'studio.actions.reuse'])
+    expect(videoLabels).toEqual(['studio.actions.download', 'studio.actions.continueChain', 'studio.actions.reuse'])
     const imageLabels = cards[1].findAll('.studio-history-actions button').map((button) => button.text())
-    expect(imageLabels).toEqual(['studio.actions.download', 'studio.actions.videoFromImage', 'studio.actions.reuse'])
+    expect(imageLabels).toEqual(['studio.actions.download', 'studio.actions.reuse', 'studio.actions.edit'])
     wrapper.unmount()
   })
 
@@ -924,12 +942,6 @@ describe('StudioView image to video', () => {
     return found
   }
 
-  function selectedRatio(wrapper: ReturnType<typeof mount>): string {
-    const selected = wrapper.findAll('.studio-ratios button').find((button) => button.classes().includes('is-selected'))
-    if (!selected) throw new Error('no ratio selected')
-    return selected.text()
-  }
-
   it('shows the first-frame reference area in video mode', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
@@ -937,38 +949,6 @@ describe('StudioView image to video', () => {
     expect(wrapper.text()).toContain('studio.firstFrame')
     expect(wrapper.text()).toContain('studio.firstFrameHint')
     expect(wrapper.find('.studio-drop').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('starts a video from a history image: first frame set, ratio follows the image, prompt left empty', async () => {
-    authState.isAuthenticated = true
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [imageItem()], total: 1, page: 1, page_size: 24, pages: 1 })
-    const wrapper = mount(StudioView)
-    await flushPromises()
-    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
-    await historyAction(wrapper, 'studio.actions.videoFromImage').trigger('click')
-
-    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
-    expect(selectedRatio(wrapper)).toBe('9:16')
-    expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toBe('')
-    // The picked image is attached as the first frame and the prompt hint
-    // switches to the image-to-video wording.
-    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
-    expect(wrapper.get('[data-testid="studio-prompt"]').attributes('placeholder')).toBe('studio.promptPlaceholderI2V')
-    wrapper.unmount()
-  })
-
-  it('picks the closest video ratio for a picked image', async () => {
-    authState.isAuthenticated = true
-    vi.mocked(listStudioCreations).mockResolvedValue({
-      items: [imageItem({ id: 'img_wide', aspect_ratio: '3:4', media_url: 'https://media.sujinai.com/muse/image/2026/12/def.webp' })],
-      total: 1, page: 1, page_size: 24, pages: 1,
-    })
-    const wrapper = mount(StudioView)
-    await flushPromises()
-    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
-    await historyAction(wrapper, 'studio.actions.videoFromImage').trigger('click')
-    expect(selectedRatio(wrapper)).toBe('9:16')
     wrapper.unmount()
   })
 
@@ -990,6 +970,30 @@ describe('StudioView image to video', () => {
     expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
     expect((wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value).toBe('mist drifts, slow push-in')
     expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    wrapper.unmount()
+  })
+
+  it('edit on an image card carries the reference into video mode and starts image-to-video', async () => {
+    authState.isAuthenticated = true
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [imageItem()], total: 1, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await tabButton(wrapper, 'studio.tabs.mine').trigger('click')
+    await historyAction(wrapper, 'studio.actions.edit').trigger('click')
+    // The image lands in the image form's reference slot.
+    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    // Switching to video mode keeps the shared reference: it becomes the first frame.
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    expect(wrapper.find('.studio-reference img').attributes('src')).toBe('https://media.sujinai.com/muse/image/2026/12/abc.webp')
+    expect(wrapper.get('[data-testid="studio-prompt"]').attributes('placeholder')).toBe('studio.promptPlaceholderI2V')
+    // And a video generation can be started from it.
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('mist drifts, slow push-in')
+    await wrapper.get('[data-testid="studio-generate"]').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(generateStudioVideo)).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'mist drifts, slow push-in',
+      referenceUrl: 'https://media.sujinai.com/muse/image/2026/12/abc.webp',
+    }))
     wrapper.unmount()
   })
 
@@ -1319,7 +1323,7 @@ describe('StudioView character profiles (simplified model)', () => {
     wrapper.unmount()
   })
 
-  it('warns on facial details in the video prompt when a reference image is attached', async () => {
+  it('leaves generation enabled on facial details in the video prompt when a reference image is attached', async () => {
     const profile = seedProfile()
     seedBackend([profile])
     const wrapper = mount(StudioView)
@@ -1334,10 +1338,8 @@ describe('StudioView character profiles (simplified model)', () => {
     expect(wrapper.find('.studio-reference img').exists()).toBe(true)
     // Facial details in the video prompt box + attached reference => warning.
     await wrapper.get('[data-testid="studio-prompt"]').setValue('瓜子脸，杏眼，暖光，固定机位')
-    const lint = wrapper.get('[data-testid="studio-lint"]')
-    expect(lint.text()).toContain('studio.lint.rules.faceChangeReference')
-    expect(lint.text()).toContain('studio.lint.suggestions.faceChangeReference')
-    // Generation stays enabled: the warning never blocks.
+    // The warning no longer has a panel; generation stays enabled.
+    expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="studio-generate"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
@@ -1579,11 +1581,8 @@ describe('StudioView character profiles (simplified model)', () => {
     wrapper.unmount()
   })
 
-  it('sets a finished image as the character reference from My Works', async () => {
+  it('image card is always download / reuse / edit, with or without a character selected', async () => {
     const profile = seedProfile()
-    profile.referenceImageUrl = ''
-    profile.referenceCreationId = ''
-    profile.referenceExpiresAt = ''
     seedBackend([profile])
     const future = new Date(Date.now() + 3600000).toISOString()
     const live: StudioCreation = {
@@ -1595,24 +1594,19 @@ describe('StudioView character profiles (simplified model)', () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
     const wrapper = mount(StudioView)
     await flushPromises()
-    // No character selected: no set-as-reference button on the card.
     await wrapper.findAll('.studio-tabs button').find((button) => button.text() === 'studio.tabs.mine')!.trigger('click')
-    expect(wrapper.findAll('.studio-history-actions button').map((button) => button.text())).not.toContain('studio.characters.editor.setReference')
-    // Select the character, then the button appears on the image card.
+    const labels = () => wrapper.findAll('.studio-history-actions button').map((button) => button.text())
+    // No character selected: same three buttons, no generate-video.
+    expect(labels()).toEqual(['studio.actions.download', 'studio.actions.reuse', 'studio.actions.edit'])
+    // Selecting a character changes nothing on the card.
     await picker(wrapper).setValue(profile.id)
+    expect(labels()).toEqual(['studio.actions.download', 'studio.actions.reuse', 'studio.actions.edit'])
+    // Edit puts the image into the image form's reference slot.
     const card = wrapper.find('.studio-history-actions')
-    const setButton = card.findAll('button').find((button) => button.text() === 'studio.characters.editor.setReference')
-    if (!setButton) throw new Error('missing set-as-reference button')
-    await setButton.trigger('click')
+    const editButton = card.findAll('button').find((button) => button.text() === 'studio.actions.edit')
+    if (!editButton) throw new Error('missing edit button')
+    await editButton.trigger('click')
     await flushPromises()
-
-    expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.referenceCreationId).toBe('img_live')
-    expect(sent.referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(sent.referenceExpiresAt).toBe(future)
-    // The button now shows the reference is set, and the form reference slot shows the image.
-    expect(wrapper.findAll('.studio-history-actions button').map((button) => button.text())).toContain('studio.characters.editor.referenceSet')
     expect(wrapper.find('.studio-reference img').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -1685,62 +1679,44 @@ describe('StudioView prompt lint (Layer 2)', () => {
     return wrapper.get('[data-testid="studio-generate"]')
   }
 
-  it('blocks generation on a high-risk prompt and names the term', async () => {
+  it('blocks generation on a high-risk prompt without showing a lint panel', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     await promptBox(wrapper).setValue('私房写真，蕾丝内衣，固定机位，暖光')
-    const lint = wrapper.get('[data-testid="studio-lint"]')
-    expect(lint.text()).toContain('studio.lint.rules.highRisk')
-    expect(lint.text()).toContain('studio.lint.blocked')
+    expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="studio-lint-pass"]').exists()).toBe(false)
     expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 
-  it('warns on a medium-severity prompt but leaves generation enabled', async () => {
+  it('leaves generation enabled on a medium-severity prompt without showing a lint panel', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     await promptBox(wrapper).setValue('竹林舞剑，剑光一闪，固定机位，暖光')
-    const lint = wrapper.get('[data-testid="studio-lint"]')
-    expect(lint.text()).toContain('studio.lint.rules.moderation')
+    expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
     expect(generateButton(wrapper).attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('shows a pass line for a clean prompt and no lint panel', async () => {
+  it('shows no lint panel for a clean prompt', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     await promptBox(wrapper).setValue('Slow push-in, warm window light, a woman reads by the window')
     expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="studio-lint-pass"]').text()).toBe('studio.lint.pass')
+    expect(wrapper.find('[data-testid="studio-lint-pass"]').exists()).toBe(false)
     expect(generateButton(wrapper).attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('lints a builder-assembled prompt after filling from the builder', async () => {
+  it('still blocks generation on a builder-assembled high-risk prompt', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
     await wrapper.find('.studio-builder-toggle').trigger('click')
     await wrapper.get('[data-testid="studio-builder-characters"]').setValue('私房写真，蕾丝内衣')
     await wrapper.find('.studio-builder-fill').trigger('click')
-    expect(wrapper.get('[data-testid="studio-lint"]').text()).toContain('studio.lint.rules.highRisk')
+    expect(wrapper.find('[data-testid="studio-lint"]').exists()).toBe(false)
     expect(generateButton(wrapper).attributes('disabled')).toBeDefined()
-    wrapper.unmount()
-  })
-
-  it('shows the Kainative realism tips collapsed by default and expands them', async () => {
-    const wrapper = mount(StudioView)
-    await flushPromises()
-    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
-    await wrapper.find('.studio-builder-toggle').trigger('click')
-    const toggle = wrapper.get('[data-testid="studio-builder-realism-tips-toggle"]')
-    expect(toggle.text()).toContain('studio.builder.realismTips.title')
-    expect(wrapper.find('[data-testid="studio-builder-realism-tips"]').exists()).toBe(false)
-    await toggle.trigger('click')
-    const tips = wrapper.get('[data-testid="studio-builder-realism-tips"]')
-    expect(tips.findAll('li')).toHaveLength(6)
-    expect(tips.text()).toContain('studio.builder.realismTips.item1')
-    expect(tips.text()).toContain('studio.builder.realismTips.item6')
     wrapper.unmount()
   })
 })

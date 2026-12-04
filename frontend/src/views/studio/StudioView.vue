@@ -38,16 +38,6 @@
             :placeholder="promptPlaceholder"
           />
 
-          <div v-if="lintResult.issues.length > 0" class="studio-lint" data-testid="studio-lint">
-            <p class="studio-lint-title">{{ t('studio.lint.title') }}</p>
-            <p v-for="issue in lintResult.issues" :key="`${issue.rule}-${issue.term}`" :class="`studio-lint-${issue.severity}`">
-              <span>{{ lintIssueText(issue) }}</span>
-              <span class="studio-lint-suggestion">{{ lintIssueSuggestion(issue) }}</span>
-            </p>
-            <p v-if="lintResult.blocked" class="studio-lint-blocked">{{ t('studio.lint.blocked') }}</p>
-          </div>
-          <p v-else-if="draft.prompt.trim()" class="studio-lint-pass" data-testid="studio-lint-pass">{{ t('studio.lint.pass') }}</p>
-
           <p class="studio-field">{{ t('studio.chipsLabel') }}</p>
           <div class="studio-chips">
             <button
@@ -85,16 +75,6 @@
                 <span aria-hidden="true">{{ builderOpen ? '▾' : '▸' }}</span>
               </button>
               <div v-if="builderOpen" class="studio-builder-body">
-                <p class="studio-note">{{ t('studio.builder.guidance') }}</p>
-                <div class="studio-builder-tips">
-                  <button type="button" class="studio-builder-tips-toggle" data-testid="studio-builder-realism-tips-toggle" :aria-expanded="realismTipsOpen" @click="realismTipsOpen = !realismTipsOpen">
-                    <span>{{ t('studio.builder.realismTips.title') }}</span>
-                    <span aria-hidden="true">{{ realismTipsOpen ? '▾' : '▸' }}</span>
-                  </button>
-                  <ul v-if="realismTipsOpen" class="studio-builder-tips-list" data-testid="studio-builder-realism-tips">
-                    <li v-for="(tip, index) in realismTips" :key="index">{{ tip }}</li>
-                  </ul>
-                </div>
                 <div v-for="key in builderFieldKeys" :key="key" class="studio-builder-field">
                   <label class="studio-field" :for="`studio-builder-${key}`">{{ builderFieldLabel(key) }}</label>
                   <textarea
@@ -238,11 +218,10 @@
             <div class="studio-stage-actions">
               <template v-if="stage && !busy">
                 <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
-                <button v-if="stage.kind === 'video' && stage.media_url && !stage.expired" type="button" @click="openMedia(stage)">{{ t('studio.actions.openView') }}</button>
                 <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
                 <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
                 <button v-if="stage.kind === 'image' && stage.media_url && !stage.expired" type="button" @click="editImage(stage)">{{ t('studio.actions.edit') }}</button>
-                <button v-if="canSetAsReference(stage)" type="button" :disabled="isCurrentReference(stage)" @click="setWorkAsReference(stage)">{{ isCurrentReference(stage) ? t('studio.characters.editor.referenceSet') : t('studio.characters.editor.setReference') }}</button>
+                <button v-if="stage.kind === 'video' && stage.reference_image_url && !stage.expired" type="button" @click="editVideoFirstFrame(stage)">{{ t('studio.actions.edit') }}</button>
               </template>
             </div>
           </section>
@@ -299,11 +278,9 @@
               </span>
               <span class="studio-history-actions">
                 <button v-if="item.media_url" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
-                <button v-if="item.kind === 'video' && item.media_url" type="button" @click="openMedia(item)">{{ t('studio.actions.openView') }}</button>
                 <button v-if="item.kind === 'video' && item.media_url && item.status === 'completed'" type="button" @click="startChainFromVideo(item)">{{ t('studio.actions.continueChain') }}</button>
-                <button v-if="item.kind === 'image' && item.media_url" type="button" @click="videoFromImage(item)">{{ t('studio.actions.videoFromImage') }}</button>
-                <button v-if="canSetAsReference(item)" type="button" :disabled="isCurrentReference(item)" @click="setWorkAsReference(item)">{{ isCurrentReference(item) ? t('studio.characters.editor.referenceSet') : t('studio.characters.editor.setReference') }}</button>
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
+                <button v-if="item.kind === 'image' && item.media_url && !item.expired" type="button" @click="editImage(item)">{{ t('studio.actions.edit') }}</button>
               </span>
             </article>
           </div>
@@ -426,7 +403,7 @@ import {
   type StudioCharacterProfile,
   type StudioCharacterViewId,
 } from '@/config/studioCharacters'
-import { lintPrompt, type StudioLintIssue } from '@/config/studioPromptLint'
+import { lintPrompt } from '@/config/studioPromptLint'
 import { loadStudioDraft, saveStudioDraft, type StudioDraft } from '@/composables/useStudioDraft'
 import { useAuthStore } from '@/stores/auth'
 
@@ -462,18 +439,6 @@ watch(tab, (value) => {
 })
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
-/* Realism-writing tips (Kainative): collapsible, default closed, video
- * builder only — the method was verified on a 9-second face close-up,
- * so the tips are offered as guidance, not rules. */
-const realismTipsOpen = ref(false)
-const realismTips = computed(() => [
-  t('studio.builder.realismTips.item1'),
-  t('studio.builder.realismTips.item2'),
-  t('studio.builder.realismTips.item3'),
-  t('studio.builder.realismTips.item4'),
-  t('studio.builder.realismTips.item5'),
-  t('studio.builder.realismTips.item6'),
-])
 /* Character profiles live on the backend (studio_characters, one row per
  * profile per user) and follow the account across browsers and devices.
  * They load from the API; localStorage is only read once, to migrate
@@ -497,9 +462,6 @@ const generatingView = ref<StudioCharacterViewId | null>(null)
 const failedViews = ref<StudioCharacterViewId[]>([])
 const viewsError = ref('')
 
-/* The profile the pickers currently have selected (shared by the image
- * form and the video builder — one "current character"). */
-const selectedCharacter = computed(() => characters.value.find((item) => item.id === draft.selectedCharacterId) ?? null)
 /* True when the profile being edited already exists on the backend. */
 const editingIsNew = computed(() => {
   const editing = editingCharacter.value
@@ -776,64 +738,6 @@ function clearBuilder() {
   draft.builder = emptyBuilderFields()
 }
 
-/* Lint issue text: static t() keys per rule family (like
- * builderFieldLabel) so the locale-completeness test verifies them. */
-function lintIssueText(issue: StudioLintIssue): string {
-  switch (issue.rule) {
-    case 'highRisk': return t('studio.lint.rules.highRisk', { term: issue.term })
-    case 'moderation': return t('studio.lint.rules.moderation', { term: issue.term, className: lintClassLabel(issue.detail) })
-    case 'trap': return t('studio.lint.rules.trap', { term: issue.term })
-    case 'cameraBanned': return t('studio.lint.rules.cameraBanned', { term: issue.term })
-    case 'craft': return t('studio.lint.rules.craft', { term: issue.term, rule: issue.detail })
-    case 'structure': return t('studio.lint.rules.structure', { missing: lintMissingLabel(issue.detail) })
-    case 'faceChange': return issue.detail === 'mouth'
-      ? t('studio.lint.rules.faceChangeMouth', { term: issue.term })
-      : t('studio.lint.rules.faceChangeReference', { term: issue.term })
-  }
-}
-
-function lintIssueSuggestion(issue: StudioLintIssue): string {
-  switch (issue.rule) {
-    case 'highRisk': return t('studio.lint.suggestions.highRisk')
-    case 'moderation': return t('studio.lint.suggestions.moderation')
-    case 'trap': return t('studio.lint.suggestions.trap')
-    case 'cameraBanned': return t('studio.lint.suggestions.cameraBanned')
-    case 'craft': return lintCraftSuggestion(issue.detail)
-    case 'structure': return t('studio.lint.suggestions.structure')
-    case 'faceChange': return issue.detail === 'mouth'
-      ? t('studio.lint.suggestions.faceChangeMouth')
-      : t('studio.lint.suggestions.faceChangeReference')
-  }
-}
-
-function lintCraftSuggestion(ruleId: string): string {
-  switch (ruleId) {
-    case 'R2': return t('studio.lint.suggestions.craftR2')
-    case 'R3': return t('studio.lint.suggestions.craftR3')
-    case 'R6': return t('studio.lint.suggestions.craftR6')
-    case 'R11': return t('studio.lint.suggestions.craftR11')
-    default: return t('studio.lint.suggestions.craft')
-  }
-}
-
-function lintClassLabel(classId: string): string {
-  switch (classId) {
-    case 'weapon': return t('studio.lint.classes.weapon')
-    case 'injury': return t('studio.lint.classes.injury')
-    case 'crime': return t('studio.lint.classes.crime')
-    case 'minor': return t('studio.lint.classes.minor')
-    case 'institution': return t('studio.lint.classes.institution')
-    case 'substance': return t('studio.lint.classes.substance')
-    case 'horror': return t('studio.lint.classes.horror')
-    case 'identity_and_symbols': return t('studio.lint.classes.identityAndSymbols')
-    default: return classId
-  }
-}
-
-function lintMissingLabel(detail: string): string {
-  return detail === 'lighting' ? t('studio.lint.missing.lighting') : t('studio.lint.missing.camera')
-}
-
 /* Character profiles (Layer 2): stored on the backend, one row per
  * profile per user, so they follow the account across browsers and
  * devices. A profile is a name, one reference image and the feature
@@ -1084,41 +988,6 @@ async function generateSelectedViews(): Promise<void> {
   await loadHistory()
 }
 
-/* "Set as reference": a finished image in My Works (or on the stage)
- * becomes the selected character's reference image. The profile is
- * saved straight away, and the image also lands in the form's reference
- * slot, so the next generation uses it. */
-async function setWorkAsReference(creation: StudioCreation | null): Promise<void> {
-  const profile = selectedCharacter.value
-  if (!profile || !creation || creation.kind !== 'image' || !creation.media_url) return
-  const updated: StudioCharacterProfile = {
-    ...profile,
-    referenceImageUrl: creation.media_url,
-    referenceCreationId: creation.id,
-    referenceExpiresAt: creation.expires_at ?? '',
-  }
-  try {
-    const saved = await updateStudioCharacter(updated)
-    const index = characters.value.findIndex((item) => item.id === saved.id)
-    if (index >= 0) characters.value[index] = saved
-    draft.selectedCharacterId = saved.id
-    clearReference()
-    referenceUrl.value = saved.referenceImageUrl
-    charactersError.value = ''
-  } catch {
-    charactersError.value = 'studio.characters.saveError'
-  }
-}
-
-/* Whether the "设为参考图" button shows for this work: only when a
- * character is selected and the work is a live image. */
-function canSetAsReference(creation: StudioCreation | null): boolean {
-  return !!selectedCharacter.value && !!creation && creation.kind === 'image' && !!creation.media_url && !creation.expired
-}
-
-function isCurrentReference(creation: StudioCreation | null): boolean {
-  return !!creation && !!selectedCharacter.value && selectedCharacter.value.referenceCreationId === creation.id
-}
 function sourceLabel(source: StudioTemplateSource): string {
   return source === 'muse-tested'
     ? t('studio.builder.source.museTested')
@@ -1245,16 +1114,13 @@ function editImage(item: StudioCreation) {
   referenceUrl.value = item.media_url
 }
 
-// Start a video from one of the user's own images: the image becomes the
-// first frame, the video ratio follows the image, and the prompt is left
-// empty so the user writes only what should move.
-function videoFromImage(item: StudioCreation) {
+// Edit a finished video from its first frame: the frame becomes the
+// video form's first-frame slot, so the next generation starts from it.
+function editVideoFirstFrame(item: StudioCreation) {
   draft.mode = 'video'
   draft.selectedTemplateId = null
   setReferenceFile(null)
-  referenceUrl.value = item.media_url
-  draft.aspectRatio = closestVideoRatio(item.aspect_ratio)
-  draft.prompt = ''
+  referenceUrl.value = item.reference_image_url ?? ''
 }
 
 function download(item: StudioCreation) {
@@ -1724,37 +1590,11 @@ a:focus-visible {
   cursor: pointer;
 }
 
-.studio-builder-tips-toggle {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.8125rem;
-  padding: 0.35rem 0;
-  cursor: pointer;
-}
-
-.studio-builder-tips-list {
-  margin: 0.25rem 0 0.5rem;
-  padding-left: 1.1rem;
-  color: #71717a;
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
 .studio-builder-body {
   display: grid;
   gap: 0.2rem;
   border-top: 1px solid rgba(24, 24, 27, 0.08);
   padding: 0.2rem 0.8rem 0.8rem;
-}
-
-.studio-builder-body .studio-note {
-  margin-top: 0.5rem;
 }
 
 .studio-builder-field textarea {
@@ -1854,58 +1694,6 @@ a:focus-visible {
   align-items: center;
   gap: 0.5rem;
   font: inherit;
-}
-
-/* Prompt lint (Layer 2): high blocks generation, medium warns, low is a
- * hint. Only the message text is coloured; the suggestion stays muted. */
-.studio-lint {
-  display: grid;
-  gap: 0.35rem;
-  margin-top: 0.7rem;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.8rem;
-  background: rgba(24, 24, 27, 0.04);
-  font-size: 0.8125rem;
-}
-
-:global(.dark) .studio-lint {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.studio-lint p {
-  margin: 0;
-}
-
-.studio-lint-title {
-  font-weight: 600;
-}
-
-.studio-lint-high {
-  color: #b91c1c;
-}
-
-.studio-lint-medium {
-  color: #92400e;
-}
-
-.studio-lint-low {
-  color: #71717a;
-}
-
-.studio-lint-suggestion {
-  display: block;
-  color: #71717a;
-}
-
-.studio-lint-blocked {
-  font-weight: 600;
-  color: #b91c1c;
-}
-
-.studio-lint-pass {
-  margin: 0.55rem 0 0;
-  color: #15803d;
-  font-size: 0.8125rem;
 }
 
 .studio-camera-group-label {

@@ -22,7 +22,6 @@ export default {
     },
     builder: {
       title: '提示詞器',
-      guidance: '主體和主動作放最前面；有首幀圖時只寫圖裡沒有的東西；每鏡頭一個動作，結尾加一句鎖定行。',
       fillPrompt: '填入提示詞',
       clear: '清空',
       fields: {
@@ -51,18 +50,6 @@ export default {
         movements: '運鏡',
         lenses: '鏡頭',
         endings: '結尾',
-      },
-      /* Realism writing, from Kainative's Muse prompt breakdown
-       * (X, 2026-11-27): verified only on a 9-second face close-up,
-       * so these are tips, not rules. */
-      realismTips: {
-        title: '真實感寫法（Kainative 實測）',
-        item1: '眨眼別寫成節拍器：時間點長短不一，落在整幀上。',
-        item2: '動作有先後：眼先動、頭再跟、頭髮最後，別一起動。',
-        item3: '只寫一個光源：眼神光隨眼球走，合眼時被眼瞼遮住。',
-        item4: '主動寫不完美：毛孔、絨毛、痣、唇紋，不同部位紋理尺度不一樣。',
-        item5: '靜止畫面也要有動的東西：髮絲、耳環的滯後與慣性。',
-        item6: '負面詞逐條點名穿幫：換臉、五官漂移、痣換位，每條都和正文對上。',
       },
       source: {
         museTested: 'Muse 實測',
@@ -106,12 +93,10 @@ export default {
     },
     actions: {
       download: '下載',
-      openView: '打開查看',
       openToView: '點擊打開查看',
       regenerate: '重新生成',
       reuse: '沿用參數',
       edit: '編輯',
-      videoFromImage: '生成影片',
       continueChain: '續拍成長片',
     },
     status: {
@@ -159,8 +144,6 @@ export default {
         referenceUploadError: '上傳失敗，請重試。',
         save: '儲存',
         cancel: '取消',
-        setReference: '設為參考圖',
-        referenceSet: '已設為參考圖',
       },
       placeholders: {
         name: '給人物起個名字',
@@ -247,49 +230,6 @@ export default {
         awaiting_confirmation: '等你確認',
         done: '已完成',
         failed: '失敗',
-      },
-    },
-    lint: {
-      title: '提示詞檢查',
-      pass: '檢查通過，沒有發現問題。',
-      blocked: '有高風險內容，生成已被攔下：按下面的建議改掉再提交。',
-      rules: {
-        highRisk: '高風險詞「{term}」：上游模型很可能直接拒絕這條提示詞。',
-        moderation: '敏感詞「{term}」（{className}類）：另一平台觀測到這類詞可能觸發審核，Muse 上未驗證，僅作提醒。',
-        trap: '提示詞陷阱「{term}」：模型會按字面畫出來，或把人畫成木偶。',
-        cameraBanned: '空詞「{term}」：沒說明景別、運鏡、落點，模型無法執行。',
-        craft: '寫法問題「{term}」（{rule}）：',
-        structure: '提示詞裡沒寫{missing}：模型會自己發揮。',
-        faceChangeReference: '帶參考圖還寫了五官細節「{term}」：圖和文字打架時模型更聽文字，臉容易被畫成別人。',
-        faceChangeMouth: '嘴部動作「{term}」：說話、大笑、撅嘴是變臉高發點。',
-      },
-      suggestions: {
-        highRisk: '改成全套著裝，刪掉身體細節描寫，再提交。',
-        moderation: '能換詞就換詞；留著也能提交，只是被拒風險高一點。',
-        trap: '改成字面動作：感受詞加身體錨點，別寫成語；別寫「都不動」，寫每個人在做的閒事。',
-        cameraBanned: '換成具體的景別、運鏡、落點和速度。',
-        craft: '按提示詞器上方的指引改寫。',
-        craftR2: '只寫動作，別寫結果：寫「走向遠處的門」，不寫「越變越小」。',
-        craftR3: '只寫鏡頭能看見的東西：畫外的人和事寫成可見的效果或聲音。',
-        craftR6: '情緒寫成可見線索：眼神、嘴、呼吸、停頓，先給觸發再給反應。',
-        craftR11: '速度寫在畫面上：背景靠近、前景掠過一次、主體貼幀邊，別寫「爆發力」。',
-        structure: '在提示詞器裡把鏡頭語言和光線填上，或直接寫進提示詞。',
-        faceChangeReference: '刪掉五官描寫，換成首幀鎖定句，臉交給圖。',
-        faceChangeMouth: '改成閉口或微小變化；真要嘴部動作，先確認人物一致性。',
-      },
-      classes: {
-        weapon: '武器',
-        injury: '傷害',
-        crime: '犯罪',
-        minor: '未成年',
-        institution: '機構',
-        substance: '煙酒藥物',
-        horror: '恐怖',
-        identityAndSymbols: '身份與標誌',
-      },
-      missing: {
-        camera: '機位和鏡頭',
-        lighting: '光線',
       },
     },
     previewPending: '樣式預覽',
