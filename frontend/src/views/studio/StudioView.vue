@@ -211,6 +211,7 @@
 
           <div class="studio-tabs" role="tablist">
             <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
+            <button v-if="authenticated" type="button" role="tab" data-testid="studio-chains-tab" :aria-selected="tab === 'chains'" :class="{ 'is-selected': tab === 'chains' }" @click="tab = 'chains'">{{ t('studio.tabs.chains') }}</button>
             <button v-if="authenticated" type="button" role="tab" data-testid="studio-characters-tab" :aria-selected="tab === 'characters'" :class="{ 'is-selected': tab === 'characters' }" @click="openCharactersTab">{{ t('studio.tabs.characters') }}</button>
             <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
           </div>
@@ -265,6 +266,10 @@
                 <button type="button" @click="reuse(item)">{{ t('studio.actions.reuse') }}</button>
               </span>
             </article>
+          </div>
+
+          <div v-else-if="tab === 'chains'" class="studio-chains-tab">
+            <StudioChainPanel :characters="characters" :creations="creations" />
           </div>
 
           <div v-else class="studio-characters">
@@ -446,6 +451,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import StudioImageSelect from '@/components/studio/StudioImageSelect.vue'
+import StudioChainPanel from '@/components/studio/StudioChainPanel.vue'
 import {
   createStudioCharacter,
   deleteStudioCharacter,
@@ -503,7 +509,7 @@ const config = ref<StudioConfig>({
   retention_hours: 12,
   max_video_duration: 10,
 })
-const tab = ref<'templates' | 'mine' | 'characters'>('templates')
+const tab = ref<'templates' | 'mine' | 'characters' | 'chains'>('templates')
 const category = ref<'all' | StudioCategory>('all')
 const builderOpen = ref(false)
 /* Character profiles live on the backend (studio_characters, one row per
