@@ -23,14 +23,12 @@ func testStudioCharacter(id, name string) *StudioCharacter {
 		Build:       "medium height, slim",
 		Face:        "oval face, almond eyes",
 		Marks:       "3cm faint scar on the left eyebrow",
-		Wardrobe:    "charcoal knit cardigan with light beige trousers",
-		Locked:      "face shape, scar, hairstyle, outfit",
-		Free:        "expression, pose",
-		Expressions: []string{"calm", "curious"},
-		Clothing:    []string{"cardigan set"},
-		Views: StudioCharacterViews{
-			Front: StudioCharacterViewRef{ImageURL: "https://cdn.example/front.webp", ExpiresAt: "2030-01-01T00:00:00Z"},
-		},
+		Wardrobe:           "charcoal knit cardigan with light beige trousers",
+		Expressions:         []string{"calm", "curious"},
+		Clothing:            []string{"cardigan set"},
+		ReferenceImageURL:   "https://cdn.example/reference.webp",
+		ReferenceCreationID: "img_reference",
+		ReferenceExpiresAt:  "2030-01-01T00:00:00Z",
 	}
 }
 
@@ -66,6 +64,23 @@ func TestNormalizeStudioCharacterDropsUnknownFields(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(roundTripped), "admin")
 	require.NotContains(t, string(roundTripped), "secret")
+}
+
+// Legacy fields from the old model (canon slot, LOCKED / FREE, stored
+// views, correction log) never survive a round trip: decoding drops
+// them, and the normalized profile has no place for them.
+func TestNormalizeStudioCharacterDropsLegacyFields(t *testing.T) {
+	raw := `{"id":"char_1","name":"阿棠","locked":"face shape","free":"expression","canonImageUrl":"https://cdn.example/canon.webp","canonCreationId":"img_canon","views":{"front":{"imageUrl":"https://cdn.example/front.webp"}},"corrections":[{"text":"face drifted","createdAt":"2026-12-01T00:00:00Z"}]}`
+	var profile StudioCharacter
+	require.NoError(t, json.Unmarshal([]byte(raw), &profile))
+	normalized, err := NormalizeStudioCharacter(&profile)
+	require.NoError(t, err)
+	roundTripped, err := json.Marshal(normalized)
+	require.NoError(t, err)
+	require.NotContains(t, string(roundTripped), "locked")
+	require.NotContains(t, string(roundTripped), "canonImageUrl")
+	require.NotContains(t, string(roundTripped), "views")
+	require.NotContains(t, string(roundTripped), "corrections")
 }
 
 func TestStudioCharacterCreateListUpdateDelete(t *testing.T) {

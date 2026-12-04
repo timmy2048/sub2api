@@ -148,7 +148,6 @@ func TestStudioChainCreateWithCharacterBuildsIdentityPrompt(t *testing.T) {
 		item: &StudioCharacter{
 			ID: "char_1", Name: "阿棠", AgeRange: "28-32", Build: "slim", Face: "round face",
 			Hair: "black bob", Marks: "mole on left cheek", Skin: "fair", Wardrobe: "linen shirt",
-			Locked: "same face", Free: "smile",
 		},
 	})
 	chain, err := svc.CreateChain(context.Background(), 7, chainTestStr("char_1"), []string{"she turns to the window"})

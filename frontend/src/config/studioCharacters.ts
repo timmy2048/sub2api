@@ -1,53 +1,50 @@
-/* Character profiles for the studio (Layer 2).
- * Sources: character-continuity-skill (identity-block format, turnaround
- * phrasing, LOCKED/FREE lines), hechucaixuanzhi/character-anchor-skill
- * (anchor-card structure, feedback loop), nigo-studio/ai-film-skills
- * (three-view recipe: bust-up / full body front / full body rear, and
- * the Brief fields EYES/SKIN/HAIR expanded into specifics).
- * Adapted to Muse: no @Image syntax, no Seedance model IDs, no combined
- * three-panel sheet — continuity wins, so the three views are THREE
- * SEPARATE generations, one angle each, from the canon close-up.
- * First version stored profiles in browser localStorage only. Profiles now
- * live on the backend (studio_characters, one row per profile per user) and
- * follow the account across browsers and devices. localStorage is only
- * read once, to migrate profiles created before the backend existed: if
- * the backend list is empty and the local key still holds profiles, they
- * are uploaded once and the key is deleted. After that the key is never
- * read again. The identity block is pasted VERBATIM into the prompt
- * (three-view prompt / editor "fill prompt") on those paths.
+/* Character profiles for the studio: a reusable person for image and
+ * video generation.
  *
- * "Use" is different since the Kainative optimisation:
- * it inserts the first-frame lock sentence below instead of the verbatim
+ * The model is deliberately small — a prompt can cover everything, and
+ * the feature items exist only to help a new user start creating, the
+ * way a game's character creator ("捏脸") lets you shape a character
+ * without writing the prompt from scratch. A profile is:
+ *   name + one reference image + feature items (age, build, face, hair,
+ *   marks, skin, wardrobe, expressions, clothing).
+ * One rule for every item: filled means "change it to this", empty means
+ * "keep it as in the reference image". There is no canon slot, no
+ * LOCKED / FREE, no correction log, no stored three-view slots — the
+ * reference image is just the reference image, shared by image and
+ * video generation, and the prompt carries the change / keep
+ * instructions each time.
+ *
+ * Profiles live on the backend (studio_characters, one row per profile
+ * per user) and follow the account across browsers and devices.
+ * localStorage is only read once, to migrate profiles created before
+ * the backend existed: if the backend list is empty and the local key
+ * still holds profiles, they are uploaded once and the key is deleted.
+ * After that the key is never read again.
+ *
+ * Prompt assembly: the identity block is pasted into the prompt (the
+ * editor "fill" path). When a reference image is set, the description
+ * ends with "其余与参考图一致。" so "empty means keep" actually holds —
+ * without that line the model is free to improvise the unfilled parts.
+ * "Use" for video is different since the Kainative optimisation: it
+ * inserts the first-frame lock sentence below instead of the verbatim
  * identity block — the article showed verbatim facial details make the
- * model redraw someone else's face when image and text fight. The profile
- * itself (LOCKED/FREE fields, three views) is unchanged; only what "use"
- * pastes changed.
+ * model redraw someone else's face when image and text fight. The
+ * first frame there is the same reference image.
  *
  * Honesty line, enforced by the UI: Muse video does not lock a person's
- * likeness. The lock sentence + first-frame reference make the face hold
+ * likeness. The lock sentence + reference image make the face hold
  * more often, but never promise the same face. */
 
 export type StudioCharacterViewId = 'front' | 'threeQuarter' | 'rear'
 
 export const studioCharacterViewIds: StudioCharacterViewId[] = ['front', 'threeQuarter', 'rear']
 
-export interface StudioCharacterViewRef {
-  imageUrl: string
-  /* Expiry of the attached media link (from the source creation's
-   * expires_at). Absent = unknown expiry (legacy record): kept. */
-  expiresAt?: string
-}
-
-export interface StudioCharacterCorrection {
-  text: string
-  createdAt: string
-}
-
 export interface StudioCharacterProfile {
   id: string
   name: string
-  /* Identity block, continuity format. Age is a RANGE, marks carry
-   * position + size, LOCKED/FREE declare where the model may improvise. */
+  /* Feature items ("捏脸" fields). Age is a RANGE, marks carry position
+   * + size. Filled = change this aspect to the written value; empty =
+   * keep it as in the reference image. */
   ageRange: string
   build: string
   face: string
@@ -55,22 +52,18 @@ export interface StudioCharacterProfile {
   marks: string
   skin: string
   wardrobe: string
-  locked: string
-  free: string
-  /* Expression list (ai-film: six expressions) and outfit options. */
+  /* Expression list (ai-film: six expressions) and outfit options. Same
+   * rule: listed = use one of these, unlisted = keep as in the
+   * reference image. */
   expressions: string[]
   clothing: string[]
-  /* Canon close-up reference (a My Works image URL), and one attached
-   * reference image per view. URLs are the 12-hour media links; when a
-   * link expires the slot is dropped — expired references never survive
-   * as prompt-only slots, and expired works never appear in My Works. */
-  canonImageUrl: string
-  canonCreationId: string
-  canonExpiresAt: string
-  views: Record<StudioCharacterViewId, StudioCharacterViewRef>
-  /* Correction log (anchor's feedback loop, simplified): what drifted
-   * and what to change next time, appended by the user. */
-  corrections: StudioCharacterCorrection[]
+  /* The reference image (a My Works image URL). URLs are the 12-hour
+   * media links; when the link expires the slot is dropped — an expired
+   * reference never survives as a prompt-only slot, and expired works
+   * never appear in My Works. */
+  referenceImageUrl: string
+  referenceCreationId: string
+  referenceExpiresAt: string
   createdAt: string
   updatedAt: string
 }
@@ -102,19 +95,11 @@ export function emptyStudioCharacter(): StudioCharacterProfile {
     marks: '',
     skin: '',
     wardrobe: '',
-    locked: '',
-    free: '',
     expressions: [],
     clothing: [],
-    canonImageUrl: '',
-    canonCreationId: '',
-    canonExpiresAt: '',
-    views: {
-      front: { imageUrl: '' },
-      threeQuarter: { imageUrl: '' },
-      rear: { imageUrl: '' },
-    },
-    corrections: [],
+    referenceImageUrl: '',
+    referenceCreationId: '',
+    referenceExpiresAt: '',
     createdAt: now,
     updatedAt: now,
   }
@@ -132,20 +117,13 @@ export function isExpiredAt(expiresAt: string | undefined | null, nowMs: number 
   return Number.isFinite(time) && time <= nowMs
 }
 
-/* Drop reference slots whose media link has expired: the canon close-up
- * and any attached view image. Slots with no expiry info are kept. */
-export function pruneExpiredCharacterRefs(profile: StudioCharacterProfile, nowMs: number = Date.now()): void {
-  if (isExpiredAt(profile.canonExpiresAt, nowMs)) {
-    profile.canonImageUrl = ''
-    profile.canonCreationId = ''
-    profile.canonExpiresAt = ''
-  }
-  for (const id of studioCharacterViewIds) {
-    const slot = profile.views[id]
-    if (isExpiredAt(slot.expiresAt, nowMs)) {
-      slot.imageUrl = ''
-      delete slot.expiresAt
-    }
+/* Drop the reference slot when its media link has expired. A slot with
+ * no expiry info is kept. */
+export function pruneExpiredCharacterReference(profile: StudioCharacterProfile, nowMs: number = Date.now()): void {
+  if (isExpiredAt(profile.referenceExpiresAt, nowMs)) {
+    profile.referenceImageUrl = ''
+    profile.referenceCreationId = ''
+    profile.referenceExpiresAt = ''
   }
 }
 
@@ -159,31 +137,14 @@ function cleanList(value: unknown, max: number): string[] {
 }
 
 /* Validate one stored record; unknown fields are dropped, bad records
- * return null instead of throwing. */
+ * return null instead of throwing. Records from the old model (canon,
+ * LOCKED / FREE, views, corrections) parse cleanly with those fields
+ * dropped — the new model has no place for them. */
 export function parseStudioCharacter(value: unknown): StudioCharacterProfile | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Partial<StudioCharacterProfile>
   if (typeof source.id !== 'string' || !source.id) return null
   if (typeof source.name !== 'string' || !source.name.trim()) return null
-  const views: Record<StudioCharacterViewId, StudioCharacterViewRef> = { front: { imageUrl: '' }, threeQuarter: { imageUrl: '' }, rear: { imageUrl: '' } }
-  const rawViews = source.views as Partial<Record<StudioCharacterViewId, Partial<StudioCharacterViewRef>>> | undefined
-  if (rawViews && typeof rawViews === 'object') {
-    for (const id of studioCharacterViewIds) {
-      const slot = rawViews[id]
-      if (slot && typeof slot === 'object') {
-        const imageUrl = cleanLine(slot.imageUrl)
-        const expiresAt = cleanLine(slot.expiresAt)
-        views[id] = expiresAt ? { imageUrl, expiresAt } : { imageUrl }
-      }
-    }
-  }
-  const corrections = Array.isArray(source.corrections)
-    ? source.corrections
-      .filter((item): item is StudioCharacterCorrection =>
-        !!item && typeof item === 'object' && typeof (item as StudioCharacterCorrection).text === 'string' &&
-        !!(item as StudioCharacterCorrection).text.trim())
-      .map((item) => ({ text: item.text.trim(), createdAt: typeof item.createdAt === 'string' ? item.createdAt : '' }))
-    : []
   const now = new Date().toISOString()
   const profile: StudioCharacterProfile = {
     id: source.id,
@@ -195,21 +156,17 @@ export function parseStudioCharacter(value: unknown): StudioCharacterProfile | n
     marks: cleanLine(source.marks),
     skin: cleanLine(source.skin),
     wardrobe: cleanLine(source.wardrobe),
-    locked: cleanLine(source.locked),
-    free: cleanLine(source.free),
     expressions: cleanList(source.expressions, STUDIO_CHARACTER_MAX_EXPRESSIONS),
     clothing: cleanList(source.clothing, STUDIO_CHARACTER_MAX_CLOTHING),
-    canonImageUrl: cleanLine(source.canonImageUrl),
-    canonCreationId: cleanLine(source.canonCreationId),
-    canonExpiresAt: cleanLine(source.canonExpiresAt),
-    views,
-    corrections,
+    referenceImageUrl: cleanLine(source.referenceImageUrl),
+    referenceCreationId: cleanLine(source.referenceCreationId),
+    referenceExpiresAt: cleanLine(source.referenceExpiresAt),
     createdAt: typeof source.createdAt === 'string' && source.createdAt ? source.createdAt : now,
     updatedAt: typeof source.updatedAt === 'string' && source.updatedAt ? source.updatedAt : now,
   }
-  /* Expired attachments vanish on load: the slot is gone, not kept as a
-   * prompt-only reference. */
-  pruneExpiredCharacterRefs(profile)
+  /* An expired reference vanishes on load: the slot is gone, not kept
+   * as a prompt-only reference. */
+  pruneExpiredCharacterReference(profile)
   return profile
 }
 
@@ -259,7 +216,7 @@ export function clearStoredStudioCharacters(storage: Storage | null = safeStorag
 
 /* Assemble the identity block in continuity format. Empty fields are
  * skipped; the block is the verbatim text injected into prompts. */
-export function buildIdentityBlock(profile: Pick<StudioCharacterProfile, 'name' | 'ageRange' | 'build' | 'face' | 'hair' | 'marks' | 'skin' | 'wardrobe' | 'locked' | 'free'>): string {
+export function buildIdentityBlock(profile: Pick<StudioCharacterProfile, 'name' | 'ageRange' | 'build' | 'face' | 'hair' | 'marks' | 'skin' | 'wardrobe'>): string {
   const lines: string[] = [`IDENTITY — ${profile.name.trim() || 'Character'}`]
   const fields: [string, string][] = [
     ['Age', profile.ageRange],
@@ -276,22 +233,22 @@ export function buildIdentityBlock(profile: Pick<StudioCharacterProfile, 'name' 
   const wardrobe = profile.wardrobe.trim()
   if (wardrobe) {
     lines.push('')
-    lines.push(`WARDROBE (locked): ${wardrobe}`)
+    lines.push(`WARDROBE: ${wardrobe}`)
   }
-  const locked = profile.locked.trim()
-  const free = profile.free.trim()
-  if (locked || free) lines.push('')
-  if (locked) lines.push(`LOCKED: ${locked}`)
-  if (free) lines.push(`FREE: ${free}`)
   return lines.join('\n')
 }
 
-/* The full verbatim description: identity block, then the expression
- * list and outfit options as single lines. */
+/* The full description for image generation: identity block, then the
+ * expression list and outfit options as single lines. When a reference
+ * image is set, the description ends with the keep line — filled items
+ * say what to change, and everything else stays as in the reference
+ * image. Without a reference image there is nothing to keep, so the
+ * line is left out. */
 export function buildCharacterDescription(profile: StudioCharacterProfile): string {
   const parts = [buildIdentityBlock(profile)]
   if (profile.expressions.length > 0) parts.push(`Expressions: ${profile.expressions.join(', ')}.`)
   if (profile.clothing.length > 0) parts.push(`Outfit options: ${profile.clothing.join('; ')}.`)
+  if (profile.referenceImageUrl.trim()) parts.push('其余与参考图一致。')
   return parts.join('\n')
 }
 
@@ -300,19 +257,17 @@ export function buildCharacterDescription(profile: StudioCharacterProfile): stri
  * section 五 复制 1. The article's fix in one line — 脸交给图，文字只管动作:
  * delete every appearance description and replace it with this sentence,
  * so the model keeps the face from the first frame instead of redrawing
- * it from text. Deliberately overrides the PR #35 design (verbatim LOCKED
- * details into the builder characters field): the user approved that
- * conflict on 2026-12-04. Only the sentence is used here, not the
- * surrounding 复制 1 block — its first paragraph is a 9-second face
- * close-up preamble, not a lock sentence. */
+ * it from text. Only the sentence is used here, not the surrounding
+ * 复制 1 block — its first paragraph is a 9-second face close-up
+ * preamble, not a lock sentence. The first frame is the character's
+ * reference image, the same one image generation uses. */
 export const STUDIO_CHARACTER_LOCK_SENTENCE =
   '用首帧锁定同一张脸的骨相、脸型、眼距、眉形、眼型、鼻形、唇形和原有的小痣，五官比例全程不变，不重新设计长相。具体特征全部以首帧为准。皮肤保留首帧的质感和细小肌理，不额外添加首帧没有的粗毛孔、斑点或痣。'
 
 /* What "use" pastes into the builder characters field: the lock sentence
- * (never the verbatim facial details), then the changeable FREE parts —
- * expressions and outfit options — in the same format as
- * buildCharacterDescription. The still photo is still set as the
- * reference image by the caller, exactly as before. */
+ * (never the verbatim facial details), then the expressions and outfit
+ * options — in the same format as buildCharacterDescription. The
+ * reference image is set as the first frame by the caller. */
 export function buildCharacterLockDescription(profile: StudioCharacterProfile): string {
   const parts = [`IDENTITY — ${profile.name.trim() || 'Character'}`, STUDIO_CHARACTER_LOCK_SENTENCE]
   if (profile.expressions.length > 0) parts.push(`Expressions: ${profile.expressions.join(', ')}.`)
@@ -340,11 +295,12 @@ export const studioCharacterViewSpecs: StudioCharacterViewSpec[] = [
   },
 ]
 
-/* One view prompt per generation, from the canon close-up. Continuity's
- * turnaround phrasing: "rotate the camera", never "turn the head" —
- * the second invites a new pose and often a new face. The negative list
- * states what must not change. Never a combined three-panel sheet. */
-export function buildThreeViewPrompt(profile: StudioCharacterProfile, view: StudioCharacterViewId): string {
+/* One per-side prompt, from the reference image. Continuity's turnaround
+ * phrasing: "rotate the camera", never "turn the head" — the second
+ * invites a new pose and often a new face. The negative list states what
+ * must not change. Never a combined three-panel sheet. Sides are
+ * generated one at a time, only the sides the user checked. */
+export function buildCharacterViewPrompt(profile: StudioCharacterProfile, view: StudioCharacterViewId): string {
   const spec = studioCharacterViewSpecs.find((item) => item.id === view) ?? studioCharacterViewSpecs[0]
   const identity = buildIdentityBlock(profile)
   return [
@@ -367,77 +323,4 @@ export function splitLines(text: string, max: number): string[] {
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .slice(0, max)
-}
-
-/* LOCKED / FREE chip options. The stored value is the plain Chinese
- * term; the profile string joins items with 、 (the old placeholder's
- * convention). The editor shows the options as toggleable chips plus
- * a custom input, and composes the same string — no backend change,
- * no migration. The displayed chip label is translated via
- * studio.characters.lockedOptions.<id> / freeOptions.<id>; the term
- * itself is what gets stored. */
-export interface StudioCharacterLockedFreeOption {
-  id: string
-  term: string
-}
-
-export const studioCharacterLockedOptions: StudioCharacterLockedFreeOption[] = [
-  { id: 'faceShape', term: '脸型' },
-  { id: 'eyeShape', term: '眼睛形状' },
-  { id: 'eyeColor', term: '眼睛颜色' },
-  { id: 'nose', term: '鼻子' },
-  { id: 'mouth', term: '嘴' },
-  { id: 'marks', term: '特征标记' },
-  { id: 'hairstyle', term: '发型' },
-  { id: 'hairColor', term: '发色' },
-  { id: 'skin', term: '肤色' },
-  { id: 'build', term: '体型' },
-  { id: 'ageRange', term: '年龄区间' },
-]
-
-export const studioCharacterFreeOptions: StudioCharacterLockedFreeOption[] = [
-  { id: 'expression', term: '表情' },
-  { id: 'clothing', term: '服装' },
-  { id: 'pose', term: '姿势' },
-  { id: 'headAngle', term: '头角度' },
-  { id: 'background', term: '背景' },
-  { id: 'lighting', term: '光线' },
-  { id: 'camera', term: '镜头' },
-  { id: 'action', term: '动作' },
-]
-
-/* Split a LOCKED / FREE string into items. Only 、 separates: any
- * other punctuation stays inside one item, so legacy free text
- * round-trips untouched. Duplicates collapse, order is kept. */
-export function splitLockedFreeItems(value: string): string[] {
-  const seen = new Set<string>()
-  const items: string[] = []
-  for (const part of value.split('、')) {
-    const item = part.trim()
-    if (item && !seen.has(item)) {
-      seen.add(item)
-      items.push(item)
-    }
-  }
-  return items
-}
-
-export function joinLockedFreeItems(items: string[]): string {
-  return items.join('、')
-}
-
-/* Partition a stored string into the known chips it contains and the
- * custom items left over. Custom items keep their original order. */
-export function partitionLockedFreeItems(
-  value: string,
-  options: StudioCharacterLockedFreeOption[],
-): { selected: string[]; custom: string[] } {
-  const terms = new Set(options.map((option) => option.term))
-  const selected: string[] = []
-  const custom: string[] = []
-  for (const item of splitLockedFreeItems(value)) {
-    if (terms.has(item)) selected.push(item)
-    else custom.push(item)
-  }
-  return { selected, custom }
 }

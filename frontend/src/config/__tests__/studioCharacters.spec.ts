@@ -2,21 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   buildCharacterDescription,
   buildCharacterLockDescription,
+  buildCharacterViewPrompt,
   buildIdentityBlock,
-  buildThreeViewPrompt,
   clearStoredStudioCharacters,
   emptyStudioCharacter,
   isExpiredAt,
-  joinLockedFreeItems,
   loadStudioCharacters,
   parseStudioCharacter,
-  partitionLockedFreeItems,
-  pruneExpiredCharacterRefs,
+  pruneExpiredCharacterReference,
   saveStudioCharacters,
   splitLines,
-  splitLockedFreeItems,
-  studioCharacterFreeOptions,
-  studioCharacterLockedOptions,
   STUDIO_CHARACTERS_KEY,
   STUDIO_CHARACTER_LOCK_SENTENCE,
   type StudioCharacterProfile,
@@ -34,10 +29,11 @@ function makeProfile(): StudioCharacterProfile {
     marks: '左眉 3cm 淡色疤痕',
     skin: '冷白，可见毛孔',
     wardrobe: '炭灰针织开衫配浅米长裤',
-    locked: '脸型、眼睛颜色、左眉疤痕、发型、服装',
-    free: '表情、姿势、头角度',
     expressions: ['平静', '好奇', '微笑'],
     clothing: ['深蓝工装外套', '米色风衣'],
+    referenceImageUrl: 'https://media.sujinai.com/muse/image/2026/12/live.webp',
+    referenceCreationId: 'img_live',
+    referenceExpiresAt: new Date(Date.now() + 3600000).toISOString(),
   }
 }
 
@@ -47,9 +43,10 @@ describe('buildIdentityBlock', () => {
     expect(block).toContain('IDENTITY — 阿棠')
     expect(block).toContain('Age: 28-32')
     expect(block).toContain('Marks: 左眉 3cm 淡色疤痕')
-    expect(block).toContain('WARDROBE (locked): 炭灰针织开衫配浅米长裤')
-    expect(block).toContain('LOCKED: 脸型、眼睛颜色、左眉疤痕、发型、服装')
-    expect(block).toContain('FREE: 表情、姿势、头角度')
+    expect(block).toContain('WARDROBE: 炭灰针织开衫配浅米长裤')
+    // No LOCKED / FREE rows any more: the model has no fixed-vs-free split.
+    expect(block).not.toContain('LOCKED:')
+    expect(block).not.toContain('FREE:')
     // Field order is the continuity order: Age, Build, Face, Hair, Marks, Skin.
     const order = ['Age:', 'Build:', 'Face:', 'Hair:', 'Marks:', 'Skin:']
     const positions = order.map((label) => block.indexOf(label))
@@ -73,6 +70,17 @@ describe('buildCharacterDescription', () => {
     expect(text).toContain('Expressions: 平静, 好奇, 微笑.')
     expect(text).toContain('Outfit options: 深蓝工装外套; 米色风衣.')
   })
+
+  it('ends with the keep line when a reference image is set, and omits it without one', () => {
+    // "Filled means change it, empty means keep it as in the reference
+    // image" only holds if the prompt says so.
+    const withReference = buildCharacterDescription(makeProfile())
+    expect(withReference).toContain('其余与参考图一致。')
+    const noReference = buildCharacterDescription({ ...makeProfile(), referenceImageUrl: '' })
+    expect(noReference).not.toContain('其余与参考图一致。')
+    // The keep line is the last line, after expressions and outfits.
+    expect(withReference.trimEnd().endsWith('其余与参考图一致。')).toBe(true)
+  })
 })
 
 describe('buildCharacterLockDescription (Kainative)', () => {
@@ -86,7 +94,7 @@ describe('buildCharacterLockDescription (Kainative)', () => {
     expect(text).not.toContain('Marks: 左眉 3cm 淡色疤痕')
     expect(text).not.toContain('Age: 28-32')
     expect(text).not.toContain('LOCKED:')
-    // The changeable FREE parts are still carried, same format as before.
+    // Expressions and outfits are still carried, same format as before.
     expect(text).toContain('Expressions: 平静, 好奇, 微笑.')
     expect(text).toContain('Outfit options: 深蓝工装外套; 米色风衣.')
   })
@@ -97,12 +105,12 @@ describe('buildCharacterLockDescription (Kainative)', () => {
   })
 })
 
-describe('buildThreeViewPrompt', () => {
+describe('buildCharacterViewPrompt', () => {
   it('produces three distinct prompts, one angle each, each carrying the identity block', () => {
     const profile = makeProfile()
-    const front = buildThreeViewPrompt(profile, 'front')
-    const threeQuarter = buildThreeViewPrompt(profile, 'threeQuarter')
-    const rear = buildThreeViewPrompt(profile, 'rear')
+    const front = buildCharacterViewPrompt(profile, 'front')
+    const threeQuarter = buildCharacterViewPrompt(profile, 'threeQuarter')
+    const rear = buildCharacterViewPrompt(profile, 'rear')
     expect(front).not.toBe(threeQuarter)
     expect(threeQuarter).not.toBe(rear)
     for (const prompt of [front, threeQuarter, rear]) {
@@ -142,7 +150,7 @@ describe('studio characters storage', () => {
     expect(loaded).toHaveLength(1)
     expect(loaded[0].name).toBe('阿棠')
     expect(loaded[0].expressions).toEqual(['平静', '好奇', '微笑'])
-    expect(loaded[0].views.front.imageUrl).toBe('')
+    expect(loaded[0].referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
   })
 
   it('returns an empty list on bad JSON or a non-array payload', () => {
@@ -159,12 +167,36 @@ describe('studio characters storage', () => {
     storage.setItem(STUDIO_CHARACTERS_KEY, JSON.stringify([
       { id: '', name: 'no id' },
       { id: 'x1' },
-      { ...good, injectedField: 'should be dropped', views: { front: { imageUrl: 'a.png', extra: 1 } } },
+      { ...good, injectedField: 'should be dropped' },
     ]))
     const loaded = loadStudioCharacters(storage)
     expect(loaded).toHaveLength(1)
     expect(loaded[0]).not.toHaveProperty('injectedField')
-    expect(loaded[0].views.front).toEqual({ imageUrl: 'a.png' })
+  })
+
+  it('drops legacy fields from the old model (canon, LOCKED / FREE, views, corrections)', () => {
+    const storage = memoryStorage()
+    const legacy = {
+      ...makeProfile(),
+      locked: '脸型、发型',
+      free: '表情',
+      canonImageUrl: 'canon.webp',
+      canonCreationId: 'img_canon',
+      canonExpiresAt: new Date(Date.now() + 3600000).toISOString(),
+      views: { front: { imageUrl: 'front.webp' } },
+      corrections: [{ text: 'face drifted', createdAt: '2026-12-01T00:00:00.000Z' }],
+    }
+    storage.setItem(STUDIO_CHARACTERS_KEY, JSON.stringify([legacy]))
+    const loaded = loadStudioCharacters(storage)
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0]).not.toHaveProperty('locked')
+    expect(loaded[0]).not.toHaveProperty('free')
+    expect(loaded[0]).not.toHaveProperty('canonImageUrl')
+    expect(loaded[0]).not.toHaveProperty('views')
+    expect(loaded[0]).not.toHaveProperty('corrections')
+    // The rest of the profile survives the migration.
+    expect(loaded[0].name).toBe('阿棠')
+    expect(loaded[0].face).toBe('鹅蛋脸，杏眼，鼻梁窄直')
   })
 
   it('caps expressions at 6 and clothing at 8', () => {
@@ -175,15 +207,6 @@ describe('studio characters storage', () => {
     })
     expect(parsed?.expressions).toHaveLength(6)
     expect(parsed?.clothing).toHaveLength(8)
-  })
-
-  it('keeps a correction log on the profile', () => {
-    const profile = makeProfile()
-    profile.corrections = [{ text: '眼睛画大了，下次把眼睛写小一点', createdAt: '2026-12-03T00:00:00.000Z' }]
-    const storage = memoryStorage()
-    saveStudioCharacters([profile], storage)
-    const loaded = loadStudioCharacters(storage)
-    expect(loaded[0].corrections).toEqual([{ text: '眼睛画大了，下次把眼睛写小一点', createdAt: '2026-12-03T00:00:00.000Z' }])
   })
 
   it('clearStoredStudioCharacters removes the legacy local key', () => {
@@ -221,76 +244,62 @@ describe('studio character expiry', () => {
     expect(isExpiredAt('not a date')).toBe(false)
   })
 
-  it('parse drops an expired view attachment but keeps a live one with its expiry', () => {
+  it('parse drops an expired reference but keeps a live one with its expiry', () => {
     const parsed = parseStudioCharacter({
       ...makeProfile(),
-      views: {
-        front: { imageUrl: 'front.webp', expiresAt: past },
-        threeQuarter: { imageUrl: 'side.webp', expiresAt: future },
-        rear: { imageUrl: 'rear.webp' },
-      },
+      referenceImageUrl: 'dead.webp',
+      referenceCreationId: 'img_dead',
+      referenceExpiresAt: past,
     })
     // Expired slot: gone entirely, not kept as a prompt-only slot.
-    expect(parsed?.views.front.imageUrl).toBe('')
-    expect(parsed?.views.front.expiresAt).toBeUndefined()
-    expect(parsed?.views.threeQuarter).toEqual({ imageUrl: 'side.webp', expiresAt: future })
-    // No expiry info (legacy): kept.
-    expect(parsed?.views.rear.imageUrl).toBe('rear.webp')
-    expect(parsed?.views.rear.expiresAt).toBeUndefined()
+    expect(parsed?.referenceImageUrl).toBe('')
+    expect(parsed?.referenceCreationId).toBe('')
+    expect(parsed?.referenceExpiresAt).toBe('')
+    const live = parseStudioCharacter({
+      ...makeProfile(),
+      referenceImageUrl: 'live.webp',
+      referenceCreationId: 'img_live',
+      referenceExpiresAt: future,
+    })
+    expect(live?.referenceImageUrl).toBe('live.webp')
+    expect(live?.referenceCreationId).toBe('img_live')
+    expect(live?.referenceExpiresAt).toBe(future)
   })
 
-  it('parse drops an expired canon attachment', () => {
+  it('parse keeps a reference with no expiry info (legacy record)', () => {
     const parsed = parseStudioCharacter({
       ...makeProfile(),
-      canonImageUrl: 'canon.webp',
-      canonCreationId: 'img_dead',
-      canonExpiresAt: past,
+      referenceImageUrl: 'ref.webp',
+      referenceCreationId: 'img_x',
+      referenceExpiresAt: '',
     })
-    expect(parsed?.canonImageUrl).toBe('')
-    expect(parsed?.canonCreationId).toBe('')
-    expect(parsed?.canonExpiresAt).toBe('')
-  })
-
-  it('parse keeps a canon attachment with no expiry info (legacy record)', () => {
-    const parsed = parseStudioCharacter({
-      ...makeProfile(),
-      canonImageUrl: 'canon.webp',
-      canonCreationId: 'img_x',
-    })
-    expect(parsed?.canonImageUrl).toBe('canon.webp')
-    expect(parsed?.canonCreationId).toBe('img_x')
+    expect(parsed?.referenceImageUrl).toBe('ref.webp')
+    expect(parsed?.referenceCreationId).toBe('img_x')
   })
 
   it('expiresAt round-trips through localStorage', () => {
     const profile = makeProfile()
-    profile.canonImageUrl = 'canon.webp'
-    profile.canonCreationId = 'img_live'
-    profile.canonExpiresAt = future
-    profile.views.front = { imageUrl: 'front.webp', expiresAt: future }
     const storage = expiryStorage()
     saveStudioCharacters([profile], storage)
     const loaded = loadStudioCharacters(storage)
     expect(loaded).toHaveLength(1)
-    expect(loaded[0].canonExpiresAt).toBe(future)
-    expect(loaded[0].views.front).toEqual({ imageUrl: 'front.webp', expiresAt: future })
+    expect(loaded[0].referenceExpiresAt).toBe(profile.referenceExpiresAt)
+    expect(loaded[0].referenceImageUrl).toBe(profile.referenceImageUrl)
   })
 
-  it('pruneExpiredCharacterRefs clears only the expired slots', () => {
+  it('pruneExpiredCharacterReference clears only the expired reference slot', () => {
     const profile = makeProfile()
-    profile.canonImageUrl = 'canon.webp'
-    profile.canonCreationId = 'img_dead'
-    profile.canonExpiresAt = past
-    profile.views.front = { imageUrl: 'front.webp', expiresAt: past }
-    profile.views.threeQuarter = { imageUrl: 'side.webp', expiresAt: future }
-    profile.views.rear = { imageUrl: 'rear.webp' }
-    pruneExpiredCharacterRefs(profile)
-    expect(profile.canonImageUrl).toBe('')
-    expect(profile.canonCreationId).toBe('')
-    expect(profile.canonExpiresAt).toBe('')
-    expect(profile.views.front.imageUrl).toBe('')
-    expect(profile.views.front.expiresAt).toBeUndefined()
-    expect(profile.views.threeQuarter).toEqual({ imageUrl: 'side.webp', expiresAt: future })
-    expect(profile.views.rear.imageUrl).toBe('rear.webp')
+    profile.referenceImageUrl = 'dead.webp'
+    profile.referenceCreationId = 'img_dead'
+    profile.referenceExpiresAt = past
+    pruneExpiredCharacterReference(profile)
+    expect(profile.referenceImageUrl).toBe('')
+    expect(profile.referenceCreationId).toBe('')
+    expect(profile.referenceExpiresAt).toBe('')
+    // A live reference survives the prune.
+    const live = makeProfile()
+    pruneExpiredCharacterReference(live)
+    expect(live.referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
   })
 })
 
@@ -298,52 +307,5 @@ describe('splitLines', () => {
   it('splits one-per-line input, trims, drops empties, caps the count', () => {
     expect(splitLines('平静\n\n 好奇 \n微笑\n', 6)).toEqual(['平静', '好奇', '微笑'])
     expect(splitLines('a\nb\nc\nd', 2)).toEqual(['a', 'b'])
-  })
-})
-
-describe('LOCKED / FREE chip items', () => {
-  it('splits on 、 only, trims, drops empties and duplicates', () => {
-    expect(splitLockedFreeItems('脸型、 左眉疤痕 、、发型、脸型')).toEqual(['脸型', '左眉疤痕', '发型'])
-    expect(splitLockedFreeItems('')).toEqual([])
-    expect(splitLockedFreeItems('表情、姿势')).toEqual(['表情', '姿势'])
-  })
-
-  it('keeps other punctuation inside one item so legacy text survives', () => {
-    // A legacy item written with commas must not be torn apart.
-    expect(splitLockedFreeItems('左眉疤痕，长3cm、发型')).toEqual(['左眉疤痕，长3cm', '发型'])
-    expect(joinLockedFreeItems(splitLockedFreeItems('左眉疤痕，长3cm、发型'))).toBe('左眉疤痕，长3cm、发型')
-  })
-
-  it('joins items with 、', () => {
-    expect(joinLockedFreeItems(['脸型', '发型'])).toBe('脸型、发型')
-    expect(joinLockedFreeItems([])).toBe('')
-  })
-
-  it('partitions a stored string into known chips and custom items', () => {
-    expect(partitionLockedFreeItems('脸型、左眉疤痕、发型、服装', studioCharacterLockedOptions)).toEqual({
-      selected: ['脸型', '发型'],
-      custom: ['左眉疤痕', '服装'],
-    })
-    expect(partitionLockedFreeItems('表情、姿势', studioCharacterFreeOptions)).toEqual({
-      selected: ['表情', '姿势'],
-      custom: [],
-    })
-    expect(partitionLockedFreeItems('', studioCharacterLockedOptions)).toEqual({ selected: [], custom: [] })
-  })
-
-  it('round-trips a legacy free-text value without losing anything', () => {
-    const legacy = '脸型、眼睛颜色、左眉疤痕、发型、服装'
-    expect(joinLockedFreeItems(splitLockedFreeItems(legacy))).toBe(legacy)
-    const { selected, custom } = partitionLockedFreeItems(legacy, studioCharacterLockedOptions)
-    expect([...selected, ...custom].sort()).toEqual(splitLockedFreeItems(legacy).sort())
-  })
-
-  it('chip option terms are unique within each list', () => {
-    for (const options of [studioCharacterLockedOptions, studioCharacterFreeOptions]) {
-      const terms = options.map((option) => option.term)
-      expect(new Set(terms).size).toBe(terms.length)
-      const ids = options.map((option) => option.id)
-      expect(new Set(ids).size).toBe(ids.length)
-    }
   })
 })

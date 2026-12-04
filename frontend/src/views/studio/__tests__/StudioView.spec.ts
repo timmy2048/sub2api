@@ -60,7 +60,7 @@ vi.mock('@/api/studio', () => ({
 import StudioView from '../StudioView.vue'
 import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
-import { STUDIO_CHARACTERS_KEY, buildCharacterLockDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
+import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, buildCharacterLockDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 import zhStudio from '@/i18n/locales/zh/studio'
 import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioChains, listStudioCreations, updateStudioCharacter, uploadStudioReferenceImage, type StudioCreation } from '@/api/studio'
 
@@ -141,6 +141,30 @@ describe('StudioView template filtering', () => {
     expect(filterButton(wrapper, 'studio.categories.all').classes()).toContain('is-selected')
   })
 
+  it('only offers categories that have templates in the current mode', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // Image templates: ecommerce x2, portrait x2, nature x1 — no cinematic or short video.
+    const imageFilters = wrapper.findAll('.studio-filters button').map((button) => button.text())
+    expect(imageFilters).toEqual([
+      'studio.categories.all',
+      'studio.categories.ecommerce',
+      'studio.categories.portrait',
+      'studio.categories.nature',
+    ])
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    const videoFilters = wrapper.findAll('.studio-filters button').map((button) => button.text())
+    expect(videoFilters).toEqual([
+      'studio.categories.all',
+      'studio.categories.ecommerce',
+      'studio.categories.cinematic',
+      'studio.categories.short_video',
+      'studio.categories.portrait',
+      'studio.categories.nature',
+    ])
+    wrapper.unmount()
+  })
+
   it('marks the selected aspect ratio', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
@@ -170,11 +194,23 @@ describe('StudioView style chips', () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     const chips = chipButtons(wrapper)
-    expect(chips).toHaveLength(6)
+    // Image mode hides the movement chip (slow push-in): five chips, not six.
+    expect(chips).toHaveLength(5)
+    expect(chips.map((chip) => chip.text())).not.toContain('studio.chips.pushIn')
     await chips[0].trigger('click')
     expect(promptValue(wrapper)).toBe('cinematic lighting')
     expect(chips[0].classes()).toContain('is-selected')
     expect(chips[0].attributes('aria-pressed')).toBe('true')
+  })
+
+  it('video mode shows all six style chips including the movement chip', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    const chips = chipButtons(wrapper)
+    expect(chips).toHaveLength(6)
+    expect(chips.map((chip) => chip.text())).toContain('studio.chips.pushIn')
+    wrapper.unmount()
   })
 
   it('toggles a chip off: removes its text and clears the selected state', async () => {
@@ -192,9 +228,10 @@ describe('StudioView style chips', () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     const chips = chipButtons(wrapper)
-    await chips[3].trigger('click')
-    await chips[3].trigger('click')
-    await chips[3].trigger('click')
+    // Image mode order without the movement chip: cinematic, macro, golden, product, dof.
+    await chips[2].trigger('click')
+    await chips[2].trigger('click')
+    await chips[2].trigger('click')
     expect(promptValue(wrapper)).toBe('golden hour')
     expect(promptValue(wrapper).split('golden hour')).toHaveLength(2)
   })
@@ -204,10 +241,10 @@ describe('StudioView style chips', () => {
     await flushPromises()
     await wrapper.get('[data-testid="studio-prompt"]').setValue('a quiet lake, golden hour')
     const chips = chipButtons(wrapper)
-    expect(chips[3].classes()).toContain('is-selected')
+    expect(chips[2].classes()).toContain('is-selected')
     expect(chips[0].classes()).not.toContain('is-selected')
     await wrapper.get('[data-testid="studio-prompt"]').setValue('')
-    expect(chips[3].classes()).not.toContain('is-selected')
+    expect(chips[2].classes()).not.toContain('is-selected')
   })
 
   it('clears chip state when a template replaces the prompt', async () => {
@@ -240,7 +277,7 @@ describe('StudioView camera chips by mode', () => {
     return (wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value
   }
 
-  it('image mode shows four groups: no movements group, no movement chips', async () => {
+  it('image mode shows three groups: no movements group, no endings group, no movement chips', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
     expect(wrapper.get('[data-testid="studio-mode-image"]').attributes('aria-checked')).toBe('true')
@@ -248,7 +285,6 @@ describe('StudioView camera chips by mode', () => {
       'studio.builder.cameraGroups.shotSizes',
       'studio.builder.cameraGroups.angles',
       'studio.builder.cameraGroups.lenses',
-      'studio.builder.cameraGroups.endings',
     ])
     const texts = cameraChipButtons(wrapper).map((button) => button.text())
     expect(texts).toContain('wide shot')
@@ -256,6 +292,8 @@ describe('StudioView camera chips by mode', () => {
     expect(texts).toContain('50mm lens')
     expect(texts).not.toContain('slow push-in')
     expect(texts).not.toContain('locked-off shot')
+    expect(texts).not.toContain('ends with the action completed and motion settled')
+    expect(texts).not.toContain('ends on a clean cut point')
     wrapper.unmount()
   })
 
@@ -503,13 +541,14 @@ describe('StudioView video player', () => {
     return found
   }
 
-  it('has no showcase tab: templates, long video, characters and my works', async () => {
+  it('has no showcase tab and no characters tab: templates, long video and my works', async () => {
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 24, pages: 0 })
     const wrapper = mount(StudioView)
     await flushPromises()
     const tabs = wrapper.findAll('.studio-tabs button').map((button) => button.text())
-    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.chains', 'studio.tabs.characters', 'studio.tabs.mine'])
+    expect(tabs).toEqual(['studio.tabs.templates', 'studio.tabs.chains', 'studio.tabs.mine'])
     expect(wrapper.text()).not.toContain('studio.tabs.showcase')
+    expect(wrapper.text()).not.toContain('studio.tabs.characters')
     wrapper.unmount()
   })
 
@@ -1154,7 +1193,7 @@ describe('StudioView prompt builder', () => {
   })
 })
 
-describe('StudioView character profiles (Layer 2)', () => {
+describe('StudioView character profiles (simplified model)', () => {
   beforeEach(() => {
     localStorage.clear()
     push.mockClear()
@@ -1171,10 +1210,12 @@ describe('StudioView character profiles (Layer 2)', () => {
     vi.mocked(deleteStudioCharacter).mockResolvedValue(undefined)
     vi.mocked(generateStudioImage).mockReset()
     vi.mocked(uploadStudioReferenceImage).mockReset()
+    vi.stubGlobal('confirm', () => true)
   })
 
   afterEach(() => {
     authState.isAuthenticated = false
+    vi.unstubAllGlobals()
   })
 
   function seedProfile(): StudioCharacterProfile {
@@ -1185,15 +1226,14 @@ describe('StudioView character profiles (Layer 2)', () => {
     profile.face = '鹅蛋脸，杏眼'
     profile.marks = '左眉 3cm 淡色疤痕'
     profile.wardrobe = '炭灰针织开衫配浅米长裤'
-    profile.locked = '脸型、左眉疤痕、发型、服装'
-    profile.free = '表情、姿势'
     profile.expressions = ['平静', '好奇']
+    profile.referenceImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
+    profile.referenceCreationId = 'img_live'
+    profile.referenceExpiresAt = new Date(Date.now() + 3600000).toISOString()
     return profile
   }
 
-  /* Profiles live on the backend now: seed the mocked list endpoint
-   * instead of localStorage. localStorage is only seeded in the
-   * migration tests below. */
+  /* Profiles live on the backend now: seed the mocked list endpoint. */
   function seedBackend(profiles: StudioCharacterProfile[]) {
     vi.mocked(listStudioCharacters).mockResolvedValue(profiles)
   }
@@ -1202,29 +1242,111 @@ describe('StudioView character profiles (Layer 2)', () => {
     localStorage.setItem(STUDIO_CHARACTERS_KEY, JSON.stringify([profile]))
   }
 
-  function tabButton(wrapper: ReturnType<typeof mount>, key: string) {
-    const found = wrapper.findAll('.studio-tabs button').find((button) => button.text() === key)
-    if (!found) throw new Error(`missing tab button ${key}`)
-    return found
+  function picker(wrapper: ReturnType<typeof mount>) {
+    return wrapper.get('[data-testid="studio-character-picker"]')
   }
 
-  function cardButton(wrapper: ReturnType<typeof mount>, key: string) {
-    const found = wrapper.findAll('.studio-character-card button').find((button) => button.text() === key)
-    if (!found) throw new Error(`missing character card button ${key}`)
-    return found
+  function promptValue(wrapper: ReturnType<typeof mount>) {
+    return (wrapper.get('[data-testid="studio-prompt"]').element as HTMLTextAreaElement).value
   }
 
-  async function openCharactersTab() {
+  function editor(wrapper: ReturnType<typeof mount>) {
+    return wrapper.get('[data-testid="studio-character-editor"]')
+  }
+
+  async function openNewEditor(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('[data-testid="studio-character-picker-new"]').trigger('click')
+    return editor(wrapper)
+  }
+
+  it('has no characters tab: the picker lives in the image form', async () => {
     const wrapper = mount(StudioView)
     await flushPromises()
-    await tabButton(wrapper, 'studio.tabs.characters').trigger('click')
-    return wrapper
-  }
+    const tabs = wrapper.findAll('.studio-tabs button').map((button) => button.text())
+    expect(tabs).not.toContain('studio.tabs.characters')
+    expect(wrapper.find('[data-testid="studio-character-picker"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('studio.characters.picker.label')
+    wrapper.unmount()
+  })
 
-  it('creates a profile from the editor and persists it to the backend', async () => {
-    const wrapper = await openCharactersTab()
-    expect(wrapper.text()).toContain('studio.characters.empty')
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+  it('picking a character in image mode fills the prompt and the reference slot', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+
+    expect(promptValue(wrapper)).toBe(buildCharacterDescription(profile))
+    expect(promptValue(wrapper)).toContain('其余与参考图一致。')
+    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
+    expect((wrapper.find('.studio-reference img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
+    expect(stored.selectedCharacterId).toBe(profile.id)
+    wrapper.unmount()
+  })
+
+  it('re-selecting a character never duplicates the description', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+    const description = buildCharacterDescription(profile)
+    expect(promptValue(wrapper)).toBe(description)
+    await picker(wrapper).setValue('')
+    expect(promptValue(wrapper)).toBe(description)
+    await picker(wrapper).setValue(profile.id)
+    expect(promptValue(wrapper)).toBe(description)
+    wrapper.unmount()
+  })
+
+  it('picking a character in video mode fills the lock sentence and opens the builder', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    await wrapper.find('.studio-builder-toggle').trigger('click')
+    await picker(wrapper).setValue(profile.id)
+
+    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
+    const field = wrapper.get('[data-testid="studio-builder-characters"]')
+    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
+    expect((field.element as HTMLTextAreaElement).value).toContain('用首帧锁定同一张脸')
+    expect((field.element as HTMLTextAreaElement).value).not.toContain('Age: 28-32')
+    expect((field.element as HTMLTextAreaElement).value).not.toContain('Marks: 左眉 3cm 淡色疤痕')
+    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('warns on facial details in the video prompt when a reference image is attached', async () => {
+    const profile = seedProfile()
+    seedBackend([profile])
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // The face-consistency warning is video-only: in image mode the
+    // facial details ARE the change the user is asking for.
+    await wrapper.get('[data-testid="studio-mode-video"]').trigger('click')
+    await wrapper.find('.studio-builder-toggle').trigger('click')
+    await picker(wrapper).setValue(profile.id)
+
+    // The reference is attached as the first frame (live link).
+    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
+    // Facial details in the video prompt box + attached reference => warning.
+    await wrapper.get('[data-testid="studio-prompt"]').setValue('瓜子脸，杏眼，暖光，固定机位')
+    const lint = wrapper.get('[data-testid="studio-lint"]')
+    expect(lint.text()).toContain('studio.lint.rules.faceChangeReference')
+    expect(lint.text()).toContain('studio.lint.suggestions.faceChangeReference')
+    // Generation stays enabled: the warning never blocks.
+    expect(wrapper.get('[data-testid="studio-generate"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('creates a profile from the editor and applies it to the image form', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const modal = await openNewEditor(wrapper)
+    expect(modal.text()).toContain('studio.characters.editor.newTitle')
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
     await wrapper.get('#studio-character-age').setValue('28-32')
     await wrapper.get('#studio-character-face').setValue('鹅蛋脸，杏眼')
@@ -1237,60 +1359,162 @@ describe('StudioView character profiles (Layer 2)', () => {
     expect(sent.name).toBe('阿棠')
     expect(sent.ageRange).toBe('28-32')
     expect(sent.marks).toBe('左眉 3cm 淡色疤痕')
-    // Save-and-use: the editor jumps straight into video generation with the lock sentence.
-    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
-    const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(sent))
+    // No legacy fields are sent: no canon, no LOCKED / FREE, no views, no corrections.
+    expect(sent).not.toHaveProperty('canonImageUrl')
+    expect(sent).not.toHaveProperty('locked')
+    expect(sent).not.toHaveProperty('free')
+    expect(sent).not.toHaveProperty('views')
+    expect(sent).not.toHaveProperty('corrections')
+    // The editor closed and the new profile is selected and applied.
+    expect(wrapper.find('[data-testid="studio-character-editor"]').exists()).toBe(false)
+    expect((picker(wrapper).element as HTMLSelectElement).value).toBe(sent.id)
+    expect(promptValue(wrapper)).toBe(buildCharacterDescription(sent))
     wrapper.unmount()
   })
 
-  it('using a profile injects the first-frame lock sentence into the builder characters field', async () => {
+  it('explains why save is disabled until a name is filled', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await openNewEditor(wrapper)
+    expect(wrapper.get('[data-testid="studio-character-save"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="studio-character-name-required"]').text()).toBe('studio.characters.editor.nameRequired')
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    expect(wrapper.get('[data-testid="studio-character-save"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="studio-character-name-required"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('the editor is one flat form: no steps, no LOCKED / FREE, no scope tags, no long hints', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    const modal = await openNewEditor(wrapper)
+    const text = modal.text()
+    expect(text).not.toContain('studio.characters.steps.')
+    expect(text).not.toContain('studio.characters.scope.')
+    expect(text).not.toContain('studio.characters.hints.')
+    expect(wrapper.find('[data-testid="studio-character-step-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid^="studio-locked-chip-"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid^="studio-free-chip-"]').exists()).toBe(false)
+    // The seven feature fields are the body of the form, not a collapsed block.
+    for (const id of ['#studio-character-age', '#studio-character-build', '#studio-character-face', '#studio-character-hair', '#studio-character-marks', '#studio-character-skin', '#studio-character-wardrobe']) {
+      expect(modal.find(id).exists()).toBe(true)
+    }
+    wrapper.unmount()
+  })
+
+  it('edits a profile and keeps the feature fields on a load-save round trip', async () => {
     const profile = seedProfile()
+    profile.hair = '黑色短发，侧分'
+    profile.skin = '冷白，可见毛孔'
     seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+    await wrapper.get('[data-testid="studio-character-picker-edit"]').trigger('click')
+    const modal = editor(wrapper)
+    expect((modal.find('#studio-character-face').element as HTMLTextAreaElement).value).toBe('鹅蛋脸，杏眼')
+    expect((modal.find('#studio-character-hair').element as HTMLTextAreaElement).value).toBe('黑色短发，侧分')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
 
-    // Video mode, builder open, lock sentence pasted — never the
-    // verbatim facial details (Kainative: text beats image).
-    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
-    const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
-    expect((field.element as HTMLTextAreaElement).value).toContain('用首帧锁定同一张脸')
-    expect((field.element as HTMLTextAreaElement).value).not.toContain('Age: 28-32')
-    expect((field.element as HTMLTextAreaElement).value).not.toContain('Marks: 左眉 3cm 淡色疤痕')
-    const stored = JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}')
-    expect(stored.selectedCharacterId).toBe(profile.id)
+    expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
+    expect(sent.face).toBe('鹅蛋脸，杏眼')
+    expect(sent.hair).toBe('黑色短发，侧分')
+    expect(sent.skin).toBe('冷白，可见毛孔')
+    expect(sent.ageRange).toBe('28-32')
+    expect(sent.wardrobe).toBe('炭灰针织开衫配浅米长裤')
     wrapper.unmount()
   })
 
-  it('warns on facial details in the prompt when a reference image is attached', async () => {
+  it('deletes a profile after confirming, and keeps it when the confirm is declined', async () => {
     const profile = seedProfile()
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
-    profile.canonCreationId = 'img_live'
-    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
     seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+    await wrapper.get('[data-testid="studio-character-picker-delete"]').trigger('click')
+    await flushPromises()
+    expect(deleteStudioCharacter).toHaveBeenCalledTimes(1)
+    expect(deleteStudioCharacter).toHaveBeenCalledWith(profile.id)
+    expect((picker(wrapper).element as HTMLSelectElement).value).toBe('')
+    wrapper.unmount()
+
+    // Declined confirm: nothing is deleted.
+    vi.stubGlobal('confirm', () => false)
+    seedBackend([profile])
+    const second = mount(StudioView)
+    await flushPromises()
+    await picker(second).setValue(profile.id)
+    await second.get('[data-testid="studio-character-picker-delete"]').trigger('click')
+    await flushPromises()
+    expect(deleteStudioCharacter).toHaveBeenCalledTimes(1)
+    second.unmount()
+  })
+
+  it('uploads a photo as the reference image without generating one first', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const uploaded: StudioCreation = {
+      id: 'img_upload', kind: 'image', mode: 'upload', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/upload.webp', cost: 0,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    vi.mocked(uploadStudioReferenceImage).mockResolvedValue(uploaded)
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await openNewEditor(wrapper)
+    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
+    // The upload lands in My Works, so the picker can find it afterwards.
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [uploaded], total: 1, page: 1, page_size: 24, pages: 1 })
+    const input = wrapper.get('[data-testid="studio-reference-upload-input"]')
+    const file = new File(['fake-png-bytes'], 'reference.png', { type: 'image/png' })
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
     await flushPromises()
 
-    // The canon is attached as the reference image (live link).
-    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
-    // Facial details in the prompt box + attached reference => warning.
-    await wrapper.get('[data-testid="studio-prompt"]').setValue('瓜子脸，杏眼，暖光，固定机位')
-    const lint = wrapper.get('[data-testid="studio-lint"]')
-    expect(lint.text()).toContain('studio.lint.rules.faceChangeReference')
-    expect(lint.text()).toContain('studio.lint.suggestions.faceChangeReference')
-    // Generation stays enabled: the warning never blocks.
-    expect(wrapper.get('[data-testid="studio-generate"]').attributes('disabled')).toBeUndefined()
+    expect(uploadStudioReferenceImage).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(uploadStudioReferenceImage).mock.calls[0][0]).toBe(file)
+    // The uploaded photo is the reference now: the large preview shows it.
+    const preview = wrapper.get('.studio-character-reference-img')
+    expect((preview.element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/upload.webp')
+    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    await flushPromises()
+    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
+    expect(sent.referenceCreationId).toBe('img_upload')
+    expect(sent.referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/upload.webp')
+    expect(sent.referenceExpiresAt).toBe(future)
     wrapper.unmount()
   })
 
-  it('generates three views and attaches them, showing the cost', async () => {
+  it('offers only live images as reference', async () => {
+    const future = new Date(Date.now() + 3600000).toISOString()
+    const past = new Date(Date.now() - 60000).toISOString()
+    const live: StudioCreation = {
+      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
+      aspect_ratio: '1:1', status: 'completed',
+      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
+      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
+    }
+    const dead: StudioCreation = { ...live, id: 'img_dead', media_url: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expires_at: past, expired: true }
+    const stale: StudioCreation = { ...live, id: 'img_stale', media_url: 'https://media.sujinai.com/muse/image/2026/12/stale.webp', expires_at: past, expired: false }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live, dead, stale], total: 3, page: 1, page_size: 24, pages: 1 })
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await openNewEditor(wrapper)
+    // Only the live image is offered in the reference picker.
+    await wrapper.get('[data-testid="studio-reference-select"]').trigger('click')
+    const pick = wrapper.get('[data-testid="studio-reference-pick-img_live"]')
+    expect((pick.find('img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(wrapper.find('[data-testid="studio-reference-pick-img_dead"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="studio-reference-pick-img_stale"]').exists()).toBe(false)
+    // The none option is present in the reference picker.
+    expect(wrapper.find('[data-testid="studio-reference-none"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('generates only the checked sides and shows the cost', async () => {
     const profile = seedProfile()
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
-    profile.canonCreationId = 'img_live'
-    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
     seedBackend([profile])
     const future = new Date(Date.now() + 3600000).toISOString()
     const made = (view: string, id: string): StudioCreation => ({
@@ -1302,43 +1526,28 @@ describe('StudioView character profiles (Layer 2)', () => {
     vi.mocked(generateStudioImage)
       .mockResolvedValueOnce(made('front', 'img_front'))
       .mockResolvedValueOnce(made('threeQuarter', 'img_threeQuarter'))
-      .mockResolvedValueOnce(made('rear', 'img_rear'))
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    // Three compact cards, no prompt boxes, no per-view pickers.
-    expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
-    expect(wrapper.find('.studio-character-view textarea').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="studio-view-select-front"]').exists()).toBe(false)
-    // The cost is visible next to the button.
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+    await wrapper.get('[data-testid="studio-character-picker-edit"]').trigger('click')
+    // All three sides start checked; uncheck the rear side.
+    await wrapper.get('[data-testid="studio-view-check-rear"]').setChecked(false)
     expect(wrapper.text()).toContain('studio.characters.views.generateNote')
-    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
     await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
     await flushPromises()
 
-    expect(generateStudioImage).toHaveBeenCalledTimes(3)
+    expect(generateStudioImage).toHaveBeenCalledTimes(2)
     const calls = vi.mocked(generateStudioImage).mock.calls
     expect(calls[0][0].prompt).toContain('Rotate the camera')
     expect(calls[0][0].prompt).toContain('front bust-up portrait')
     expect(calls[0][0].aspectRatio).toBe('3:4')
     expect(calls[0][0].referenceUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
     expect(calls[1][0].prompt).toContain('three-quarter full-body view')
-    expect(calls[2][0].prompt).toContain('rear full-body view')
-    // Each finished view is attached with its expiry.
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.views.front.imageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/front.webp')
-    expect(sent.views.front.expiresAt).toBe(future)
-    expect(sent.views.threeQuarter.imageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/threeQuarter.webp')
-    expect(sent.views.rear.imageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/rear.webp')
     wrapper.unmount()
   })
 
-  it('keeps finished views and names the failed one when a view generation fails', async () => {
+  it('keeps finished sides and names the failed one when a side generation fails', async () => {
     const profile = seedProfile()
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
-    profile.canonCreationId = 'img_live'
-    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
     seedBackend([profile])
     const future = new Date(Date.now() + 3600000).toISOString()
     const ok: StudioCreation = {
@@ -1351,286 +1560,31 @@ describe('StudioView character profiles (Layer 2)', () => {
       .mockResolvedValueOnce(ok)
       .mockRejectedValueOnce(new Error('boom'))
       .mockResolvedValueOnce({ ...ok, id: 'img_rear', media_url: 'https://media.sujinai.com/muse/image/2026/12/rear.webp' })
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await picker(wrapper).setValue(profile.id)
+    await wrapper.get('[data-testid="studio-character-picker-edit"]').trigger('click')
     await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
     await flushPromises()
 
     expect(generateStudioImage).toHaveBeenCalledTimes(3)
     expect(wrapper.get('[data-testid="studio-views-error"]').text()).toBe('studio.characters.views.generateError')
-    // Front and rear attached; the failed middle view shows its failed state.
-    expect(wrapper.get('[data-testid="studio-view-card-front"]').text()).toContain('studio.characters.views.statusAttached')
-    expect(wrapper.get('[data-testid="studio-view-card-threeQuarter"]').text()).toContain('studio.characters.views.statusFailed')
-    expect(wrapper.get('[data-testid="studio-view-card-rear"]').text()).toContain('studio.characters.views.statusAttached')
+    // The failed middle side shows its failed state; the others do not.
+    // Labels render in view order: front, threeQuarter, rear.
+    const labels = wrapper.findAll('.studio-character-view-check')
+    expect(labels).toHaveLength(3)
+    expect(labels[1].text()).toContain('studio.characters.views.statusFailed')
+    expect(labels[0].text()).not.toContain('studio.characters.views.statusFailed')
+    expect(labels[2].text()).not.toContain('studio.characters.views.statusFailed')
     wrapper.unmount()
   })
 
-  it('walks the editor in three steps, one visible at a time', async () => {
-    // NOTE: isVisible() is unreliable here — jsdom's getComputedStyle stays
-    // stale after a v-show toggle, so assert on the inline style instead.
-    const wrapper = await openCharactersTab()
-    const styleOf = (testid: string) => wrapper.get(`[data-testid="${testid}"]`).attributes('style') ?? ''
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    expect(styleOf('studio-character-step-1')).not.toContain('display: none')
-    expect(styleOf('studio-character-step-2')).toContain('display: none')
-    expect(styleOf('studio-character-step-3')).toContain('display: none')
-    await wrapper.get('[data-testid="studio-character-next-1"]').trigger('click')
-    expect(styleOf('studio-character-step-1')).toContain('display: none')
-    expect(styleOf('studio-character-step-2')).not.toContain('display: none')
-    expect(wrapper.findAll('.studio-character-step-nav')[1].attributes('aria-current')).toBe('step')
-    await wrapper.get('[data-testid="studio-character-step-nav-3"]').trigger('click')
-    expect(styleOf('studio-character-step-2')).toContain('display: none')
-    expect(styleOf('studio-character-step-3')).not.toContain('display: none')
-    await wrapper.get('[data-testid="studio-character-back-3"]').trigger('click')
-    expect(styleOf('studio-character-step-2')).not.toContain('display: none')
-    expect(styleOf('studio-character-step-3')).toContain('display: none')
-    wrapper.unmount()
-  })
-
-  it('explains why save is disabled until a name is filled', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-character-save"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-testid="studio-character-name-required"]').text()).toBe('studio.characters.steps.nameRequiredHint')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    expect(wrapper.get('[data-testid="studio-character-save"]').attributes('disabled')).toBeUndefined()
-    expect(wrapper.find('[data-testid="studio-character-name-required"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('saving from step 3 jumps straight into generation with the profile', async () => {
+  it('sets a finished image as the character reference from My Works', async () => {
     const profile = seedProfile()
+    profile.referenceImageUrl = ''
+    profile.referenceCreationId = ''
+    profile.referenceExpiresAt = ''
     seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    await wrapper.get('[data-testid="studio-character-step-nav-3"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
-    // Video mode, builder open, lock sentence pasted — the list "使用" step is skipped.
-    expect(wrapper.get('[data-testid="studio-mode-video"]').attributes('aria-checked')).toBe('true')
-    const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
-    wrapper.unmount()
-  })
-
-  it('uploads a photo as the canon without generating one first', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const uploaded: StudioCreation = {
-      id: 'img_upload', kind: 'image', mode: 'upload', prompt: '', model: 'muse-image',
-      aspect_ratio: '1:1', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/upload.webp', cost: 0,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    vi.mocked(uploadStudioReferenceImage).mockResolvedValue(uploaded)
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    // The upload lands in My Works, so the picker can find it afterwards.
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [uploaded], total: 1, page: 1, page_size: 24, pages: 1 })
-    const input = wrapper.get('[data-testid="studio-canon-upload-input"]')
-    const file = new File(['fake-png-bytes'], 'canon.png', { type: 'image/png' })
-    Object.defineProperty(input.element, 'files', { value: [file] })
-    await input.trigger('change')
-    await flushPromises()
-
-    expect(uploadStudioReferenceImage).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(uploadStudioReferenceImage).mock.calls[0][0]).toBe(file)
-    // The uploaded photo is the canon now: the large preview shows it.
-    const preview = wrapper.get('.studio-character-canon-img')
-    expect((preview.element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/upload.webp')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
-    expect(sent.canonCreationId).toBe('img_upload')
-    expect(sent.canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/upload.webp')
-    expect(sent.canonExpiresAt).toBe(future)
-    wrapper.unmount()
-  })
-
-  it('labels inputs with short scope tags and no long hints', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    const text = wrapper.text()
-    // Scope tags: both / image-only / never in a prompt.
-    expect(text).toContain('studio.characters.scope.both')
-    expect(text).toContain('studio.characters.scope.image')
-    expect(text).toContain('studio.characters.scope.none')
-    // No "what is it for" paragraphs and no honesty banner any more:
-    // the explanations live on the tutorial page, not in the editor.
-    expect(text).not.toContain('studio.characters.hints.')
-    expect(wrapper.find('[data-testid="studio-characters-honesty"]').exists()).toBe(false)
-    // The short texts that stay: step titles and the few-words save hint.
-    expect(text).toContain('studio.characters.steps.step1')
-    expect(text).toContain('studio.characters.steps.step2')
-    expect(text).toContain('studio.characters.steps.step3')
-    expect(zhStudio.studio.characters.steps.nameRequiredHint).toBe('请先填写名字。')
-    wrapper.unmount()
-  })
-
-  it('keeps the feature fields on a load-save round trip', async () => {
-    const profile = seedProfile()
-    profile.face = '鹅蛋脸，杏眼'
-    profile.hair = '黑色短发，侧分'
-    profile.skin = '冷白，可见毛孔'
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    // The seven detail fields are the main content of step 2 now, not a
-    // collapsed 补充描述 block.
-    expect(wrapper.find('[data-testid="studio-character-extra"]').exists()).toBe(false)
-    const step2 = wrapper.get('[data-testid="studio-character-step-2"]')
-    expect(step2.find('#studio-character-face').exists()).toBe(true)
-    expect(step2.find('#studio-character-wardrobe').exists()).toBe(true)
-    expect((step2.find('#studio-character-face').element as HTMLTextAreaElement).value).toBe('鹅蛋脸，杏眼')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.face).toBe('鹅蛋脸，杏眼')
-    expect(sent.hair).toBe('黑色短发，侧分')
-    expect(sent.skin).toBe('冷白，可见毛孔')
-    expect(sent.ageRange).toBe('28-32')
-    expect(sent.wardrobe).toBe('炭灰针织开衫配浅米长裤')
-    wrapper.unmount()
-  })
-
-  it('branches step 2 on the canon: three views with a photo, generate-from-text without one', async () => {
-    // No canon: step 2 offers to generate an image from the description,
-    // and the three-view cards are not there.
-    const fresh = await openCharactersTab()
-    await fresh.get('[data-testid="studio-character-new"]').trigger('click')
-    await fresh.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
-    expect(fresh.find('[data-testid="studio-face-generate"]').exists()).toBe(true)
-    expect(fresh.find('[data-testid="studio-views-generate"]').exists()).toBe(false)
-    expect(fresh.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(0)
-    expect(fresh.get('[data-testid="studio-character-step-2"]').find('#studio-character-face').exists()).toBe(true)
-    fresh.unmount()
-
-    // With a live canon: step 2 shows the three-view cards instead.
-    const profile = seedProfile()
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
-    profile.canonCreationId = 'img_live'
-    profile.canonExpiresAt = new Date(Date.now() + 3600000).toISOString()
-    seedBackend([profile])
-    const withCanon = await openCharactersTab()
-    await cardButton(withCanon, 'studio.characters.edit').trigger('click')
-    await withCanon.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
-    expect(withCanon.find('[data-testid="studio-face-generate"]').exists()).toBe(false)
-    expect(withCanon.find('[data-testid="studio-views-generate"]').exists()).toBe(true)
-    expect(withCanon.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
-    withCanon.unmount()
-  })
-
-  it('generates one image from the written description when there is no canon, then offers it as the canon', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const made: StudioCreation = {
-      id: 'img_face', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
-      aspect_ratio: '3:4', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/face.webp', cost: 0.008,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    vi.mocked(generateStudioImage).mockResolvedValue(made)
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [made], total: 1, page: 1, page_size: 24, pages: 1 })
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
-    await wrapper.get('#studio-character-face').setValue('鹅蛋脸，杏眼')
-    await wrapper.get('[data-testid="studio-face-generate"]').trigger('click')
-    await flushPromises()
-
-    // One text-only image from the written description — no reference yet.
-    expect(generateStudioImage).toHaveBeenCalledTimes(1)
-    const call = vi.mocked(generateStudioImage).mock.calls[0][0]
-    expect(call.prompt).toContain('IDENTITY — 阿棠')
-    expect(call.prompt).toContain('Face: 鹅蛋脸，杏眼')
-    expect(call.aspectRatio).toBe('3:4')
-    expect(call.referenceUrl).toBeUndefined()
-    expect(wrapper.find('[data-testid="studio-face-error"]').exists()).toBe(false)
-    // The result joins My Works, so step 1 can pick it as the canon.
-    await wrapper.get('[data-testid="studio-character-step-nav-1"]').trigger('click')
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    expect(wrapper.find('[data-testid="studio-canon-pick-img_face"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('keeps LOCKED in step 3, after the face is set in step 2', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-character-step-3"]').find('[data-testid="studio-locked-chip-faceShape"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="studio-character-step-2"]').find('[data-testid="studio-locked-chip-faceShape"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="studio-character-step-3"]').find('[data-testid="studio-free-chip-expression"]').exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('offers only live images as canon; view cards show the un-generated state', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const past = new Date(Date.now() - 60000).toISOString()
-    const live: StudioCreation = {
-      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
-      aspect_ratio: '1:1', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    const dead: StudioCreation = { ...live, id: 'img_dead', media_url: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expires_at: past, expired: true }
-    const stale: StudioCreation = { ...live, id: 'img_stale', media_url: 'https://media.sujinai.com/muse/image/2026/12/stale.webp', expires_at: past, expired: false }
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live, dead, stale], total: 3, page: 1, page_size: 24, pages: 1 })
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    // Only the live image is offered in the canon picker.
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    const canonPick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
-    expect((canonPick.find('img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(wrapper.find('[data-testid="studio-canon-pick-img_dead"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="studio-canon-pick-img_stale"]').exists()).toBe(false)
-    // The none option is present in the canon picker.
-    expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(true)
-    // No per-view pickers any more: views are cards with a status, not dropdowns.
-    expect(wrapper.find('[data-testid="studio-view-select-front"]').exists()).toBe(false)
-    // Pick the live image as the canon: the three-view cards appear in the un-generated state.
-    await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
-    expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(3)
-    expect(wrapper.text()).toContain('studio.characters.views.statusNone')
-    wrapper.unmount()
-  })
-
-  it('attaching a canon and generating views records their expiry on the profile', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const live: StudioCreation = {
-      id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
-      aspect_ratio: '1:1', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    const viewMade: StudioCreation = {
-      ...live, id: 'img_front', aspect_ratio: '3:4',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/front.webp',
-    }
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
-    vi.mocked(generateStudioImage).mockResolvedValue(viewMade)
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-step-nav-2"]').trigger('click')
-    await wrapper.get('[data-testid="studio-views-generate"]').trigger('click')
-    await flushPromises()
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
-    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
-    expect(sent.canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(sent.canonCreationId).toBe('img_live')
-    expect(sent.canonExpiresAt).toBe(future)
-    expect(sent.views.front).toEqual({ imageUrl: 'https://media.sujinai.com/muse/image/2026/12/front.webp', expiresAt: future })
-    wrapper.unmount()
-  })
-
-  it('the closed canon trigger shows the selected thumbnail', async () => {
     const future = new Date(Date.now() + 3600000).toISOString()
     const live: StudioCreation = {
       id: 'img_live', kind: 'image', mode: 'generate', prompt: '', model: 'muse-image',
@@ -1639,251 +1593,36 @@ describe('StudioView character profiles (Layer 2)', () => {
       error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
     }
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    // Nothing selected yet: the trigger shows the none label, not a thumbnail.
-    expect(wrapper.get('[data-testid="studio-canon-select"]').text()).toContain('studio.characters.canonNone')
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    await wrapper.get('[data-testid="studio-canon-pick-img_live"]').trigger('click')
-    // The dropdown closes and the trigger now shows the chosen thumbnail.
-    expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
-    const triggerImg = wrapper.get('[data-testid="studio-canon-select"]').find('img')
-    expect((triggerImg.element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    // Reopening marks the chosen option visibly.
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    const pick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
-    expect(pick.classes()).toContain('is-selected')
-    expect(pick.attributes('aria-selected')).toBe('true')
-    wrapper.unmount()
-  })
-
-  it('a selected chip appears as a tag and removing the tag untoggles the chip', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-locked-chip-faceShape"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text())).toEqual(['脸型 ×'])
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
-    await wrapper.find('[data-testid="studio-locked-tag"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(0)
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('false')
-    wrapper.unmount()
-  })
-
-  it('an expired canon attachment is pruned on load and never attached as a reference', async () => {
-    const past = new Date(Date.now() - 60000).toISOString()
-    const profile = seedProfile()
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/dead.webp'
-    profile.canonCreationId = 'img_dead'
-    profile.canonExpiresAt = past
-    profile.views.front = { imageUrl: 'https://media.sujinai.com/muse/image/2026/12/dead.webp', expiresAt: past }
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.use').trigger('click')
+    const wrapper = mount(StudioView)
     await flushPromises()
-
-    // Lock sentence is still injected, but the dead link is not attached.
-    const field = wrapper.get('[data-testid="studio-builder-characters"]')
-    expect((field.element as HTMLTextAreaElement).value).toBe(buildCharacterLockDescription(profile))
-    expect(wrapper.find('.studio-reference img').exists()).toBe(false)
-    // The editor shows the slots empty: the expired attachments are gone.
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    // No live images, so the canon picker shows the empty note instead of options.
-    expect(wrapper.text()).toContain('studio.characters.canonEmpty')
-    expect(wrapper.find('[data-testid="studio-canon-none"]').exists()).toBe(false)
-    // No live canon: step 2 offers to generate from text instead of the three-view cards.
-    expect(wrapper.find('[data-testid="studio-face-generate"]').exists()).toBe(true)
-    expect(wrapper.findAll('[data-testid^="studio-view-card-"]')).toHaveLength(0)
-    wrapper.unmount()
-  })
-
-  it('logs a correction on the profile and persists it', async () => {
-    const profile = seedProfile()
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    await wrapper.get('[data-testid="studio-correction-input"]').setValue('眼睛画大了，下次把眼睛写小一点')
-    await wrapper.get('[data-testid="studio-correction-add"]').trigger('click')
-    expect(wrapper.text()).toContain('眼睛画大了，下次把眼睛写小一点')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
+    // No character selected: no set-as-reference button on the card.
+    await wrapper.findAll('.studio-tabs button').find((button) => button.text() === 'studio.tabs.mine')!.trigger('click')
+    expect(wrapper.findAll('.studio-history-actions button').map((button) => button.text())).not.toContain('studio.characters.editor.setReference')
+    // Select the character, then the button appears on the image card.
+    await picker(wrapper).setValue(profile.id)
+    const card = wrapper.find('.studio-history-actions')
+    const setButton = card.findAll('button').find((button) => button.text() === 'studio.characters.editor.setReference')
+    if (!setButton) throw new Error('missing set-as-reference button')
+    await setButton.trigger('click')
     await flushPromises()
 
     expect(updateStudioCharacter).toHaveBeenCalledTimes(1)
     const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.corrections).toHaveLength(1)
-    expect(sent.corrections[0].text).toBe('眼睛画大了，下次把眼睛写小一点')
+    expect(sent.referenceCreationId).toBe('img_live')
+    expect(sent.referenceImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
+    expect(sent.referenceExpiresAt).toBe(future)
+    // The button now shows the reference is set, and the form reference slot shows the image.
+    expect(wrapper.findAll('.studio-history-actions button').map((button) => button.text())).toContain('studio.characters.editor.referenceSet')
+    expect(wrapper.find('.studio-reference img').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it('toggles LOCKED / FREE chips into the stored strings and saves them', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    await wrapper.get('[data-testid="studio-locked-chip-faceShape"]').trigger('click')
-    await wrapper.get('[data-testid="studio-locked-chip-eyeColor"]').trigger('click')
-    await wrapper.get('[data-testid="studio-free-chip-expression"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-locked-chip-eyeColor"]').attributes('aria-pressed')).toBe('true')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    expect(createStudioCharacter).toHaveBeenCalledTimes(1)
-    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('脸型、眼睛颜色')
-    expect(sent.free).toBe('表情')
-    wrapper.unmount()
-  })
-
-  it('toggling a selected LOCKED chip off removes it from the string', async () => {
-    const profile = seedProfile()
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
-    await wrapper.get('[data-testid="studio-locked-chip-faceShape"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('false')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('左眉疤痕、发型、服装')
-    wrapper.unmount()
-  })
-
-  it('adds a custom LOCKED item as a removable tag and saves it', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    await wrapper.get('[data-testid="studio-locked-custom-input"]').setValue('左眉疤痕')
-    await wrapper.get('[data-testid="studio-locked-custom-input"]').trigger('keyup.enter')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(1)
-    expect(wrapper.find('[data-testid="studio-locked-tag"]').text()).toContain('左眉疤痕')
-    // Adding the same item again does not duplicate it.
-    await wrapper.get('[data-testid="studio-locked-custom-input"]').setValue('左眉疤痕')
-    await wrapper.get('[data-testid="studio-locked-custom-input"]').trigger('keyup.enter')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(1)
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('左眉疤痕')
-    wrapper.unmount()
-  })
-
-  it('removing a tag drops it from the stored string', async () => {
-    const profile = seedProfile()
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    // The tag bar lists every current item: two chips and two custom tags.
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text()))
-      .toEqual(['脸型 ×', '左眉疤痕 ×', '发型 ×', '服装 ×'])
-    await wrapper.findAll('[data-testid="studio-locked-tag"]')[0].trigger('click')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]')).toHaveLength(3)
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('左眉疤痕、发型、服装')
-    wrapper.unmount()
-  })
-
-  it('loads legacy free text into chips + custom tags and saves it unchanged', async () => {
-    const profile = seedProfile()
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    expect(wrapper.get('[data-testid="studio-locked-chip-faceShape"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-locked-chip-hairstyle"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-locked-chip-eyeColor"]').attributes('aria-pressed')).toBe('false')
-    expect(wrapper.findAll('[data-testid="studio-locked-tag"]').map((tag) => tag.text())).toEqual(['脸型 ×', '左眉疤痕 ×', '发型 ×', '服装 ×'])
-    expect(wrapper.get('[data-testid="studio-free-chip-expression"]').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-free-chip-pose"]').attributes('aria-pressed')).toBe('true')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.locked).toBe('脸型、左眉疤痕、发型、服装')
-    expect(sent.free).toBe('表情、姿势')
-    wrapper.unmount()
-  })
-
-  it('picking a canon thumbnail sets the bound id and records expiry', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const live: StudioCreation = {
-      id: 'img_live', kind: 'image', mode: 'generate', prompt: 'a quiet portrait', model: 'muse-image',
-      aspect_ratio: '1:1', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    const pick = wrapper.get('[data-testid="studio-canon-pick-img_live"]')
-    expect((pick.find('img').element as HTMLImageElement).getAttribute('src')).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    await pick.trigger('click')
-    // The dropdown closes and the trigger shows the chosen thumbnail.
-    expect(wrapper.get('[data-testid="studio-canon-select"]').find('img').exists()).toBe(true)
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-canon-pick-img_live"]').attributes('aria-selected')).toBe('true')
-    expect(wrapper.get('[data-testid="studio-canon-none"]').attributes('aria-selected')).toBe('false')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(createStudioCharacter).mock.calls[0][0]
-    expect(sent.canonCreationId).toBe('img_live')
-    expect(sent.canonImageUrl).toBe('https://media.sujinai.com/muse/image/2026/12/live.webp')
-    expect(sent.canonExpiresAt).toBe(future)
-    wrapper.unmount()
-  })
-
-  it('picking none clears the canon attachment', async () => {
-    const future = new Date(Date.now() + 3600000).toISOString()
-    const live: StudioCreation = {
-      id: 'img_live', kind: 'image', mode: 'generate', prompt: 'a quiet portrait', model: 'muse-image',
-      aspect_ratio: '1:1', status: 'completed',
-      media_url: 'https://media.sujinai.com/muse/image/2026/12/live.webp', cost: 0.008,
-      error_message: '', created_at: new Date().toISOString(), expires_at: future, expired: false,
-    }
-    const profile = seedProfile()
-    profile.canonCreationId = 'img_live'
-    profile.canonImageUrl = 'https://media.sujinai.com/muse/image/2026/12/live.webp'
-    profile.canonExpiresAt = future
-    seedBackend([profile])
-    vi.mocked(listStudioCreations).mockResolvedValue({ items: [live], total: 1, page: 1, page_size: 24, pages: 1 })
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.edit').trigger('click')
-    await wrapper.get('[data-testid="studio-canon-select"]').trigger('click')
-    expect(wrapper.get('[data-testid="studio-canon-pick-img_live"]').attributes('aria-selected')).toBe('true')
-    await wrapper.get('[data-testid="studio-canon-none"]').trigger('click')
-    await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
-    await flushPromises()
-
-    const sent = vi.mocked(updateStudioCharacter).mock.calls[0][0]
-    expect(sent.canonCreationId).toBe('')
-    expect(sent.canonImageUrl).toBe('')
-    expect(sent.canonExpiresAt).toBe('')
-    wrapper.unmount()
-  })
-
-  it('deletes a profile and clears the selection', async () => {
-    const profile = seedProfile()
-    seedBackend([profile])
-    const wrapper = await openCharactersTab()
-    await cardButton(wrapper, 'studio.characters.delete').trigger('click')
-    await flushPromises()
-    expect(deleteStudioCharacter).toHaveBeenCalledTimes(1)
-    expect(deleteStudioCharacter).toHaveBeenCalledWith(profile.id)
-    expect(wrapper.text()).toContain('studio.characters.empty')
-    wrapper.unmount()
-  })
-
-  it('migrates local profiles to the backend once when the backend is empty', async () => {
+  it('migrates local profiles to the backend once on mount', async () => {
     const profile = seedProfile()
     seedStored(profile)
-    const wrapper = await openCharactersTab()
-    expect(wrapper.text()).toContain('阿棠')
+    const wrapper = mount(StudioView)
+    await flushPromises()
+
     expect(createStudioCharacter).toHaveBeenCalledTimes(1)
     expect(vi.mocked(createStudioCharacter).mock.calls[0][0].name).toBe('阿棠')
     expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).toBeNull()
@@ -1891,49 +1630,47 @@ describe('StudioView character profiles (Layer 2)', () => {
   })
 
   it('does not migrate when the backend already has profiles', async () => {
-    const backendProfile = seedProfile()
-    const localProfile = seedProfile()
-    localProfile.id = 'char_local'
-    localProfile.name = '本地旧档'
-    seedBackend([backendProfile])
-    seedStored(localProfile)
-    const wrapper = await openCharactersTab()
-    expect(wrapper.text()).toContain('阿棠')
-    expect(wrapper.text()).not.toContain('本地旧档')
+    const profile = seedProfile()
+    seedBackend([profile])
+    seedStored(profile)
+    const wrapper = mount(StudioView)
+    await flushPromises()
+
     expect(createStudioCharacter).not.toHaveBeenCalled()
     expect(localStorage.getItem(STUDIO_CHARACTERS_KEY)).not.toBeNull()
     wrapper.unmount()
   })
 
-  it('shows an error with retry when loading profiles fails', async () => {
-    vi.mocked(listStudioCharacters).mockRejectedValueOnce(new Error('boom'))
+  it('load error shows a retry in the picker area', async () => {
+    vi.mocked(listStudioCharacters).mockRejectedValueOnce(new Error('down'))
     const wrapper = mount(StudioView)
     await flushPromises()
-    await tabButton(wrapper, 'studio.tabs.characters').trigger('click')
     const error = wrapper.get('[data-testid="studio-characters-error"]')
     expect(error.text()).toContain('studio.characters.loadError')
-    vi.mocked(listStudioCharacters).mockResolvedValue([seedProfile()])
+    vi.mocked(listStudioCharacters).mockResolvedValue([])
     await error.find('button').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('阿棠')
     expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('keeps the editor open when saving fails', async () => {
-    const wrapper = await openCharactersTab()
-    await wrapper.get('[data-testid="studio-character-new"]').trigger('click')
+  it('save error keeps the editor open so no work is lost', async () => {
+    vi.mocked(createStudioCharacter).mockRejectedValueOnce(new Error('down'))
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    await openNewEditor(wrapper)
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
-    vi.mocked(createStudioCharacter).mockRejectedValueOnce(new Error('boom'))
     await wrapper.get('[data-testid="studio-character-save"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="studio-characters-error"]').exists()).toBe(true)
-    // The editor is still open with the name intact: no work is lost.
-    expect((wrapper.get('[data-testid="studio-character-name"]').element as HTMLInputElement).value).toBe('阿棠')
+
+    expect(wrapper.find('[data-testid="studio-character-editor"]').exists()).toBe(true)
+    // The error shows both in the modal and in the picker area behind it.
+    const errors = wrapper.findAll('[data-testid="studio-characters-error"]')
+    expect(errors.length).toBeGreaterThan(0)
+    expect(errors[0].text()).toContain('studio.characters.saveError')
     wrapper.unmount()
   })
 })
-
 describe('StudioView prompt lint (Layer 2)', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -2039,3 +1776,4 @@ describe('StudioView long-form chains tab (Layer 3)', () => {
     wrapper.unmount()
   })
 })
+
