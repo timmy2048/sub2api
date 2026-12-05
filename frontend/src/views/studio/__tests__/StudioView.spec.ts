@@ -95,6 +95,20 @@ describe('StudioView draft', () => {
     expect(push).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/studio' } })
     expect(JSON.parse(localStorage.getItem(STUDIO_DRAFT_KEY) || '{}').prompt).toBe('keep this draft')
   })
+
+  it('names the mode group "mode", not the page title', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.get('.studio-mode').attributes('aria-label')).toBe('studio.modeLabel')
+    wrapper.unmount()
+  })
+
+  it('announces stage copy changes through a live region', async () => {
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.get('.studio-stage-copy').attributes('role')).toBe('status')
+    wrapper.unmount()
+  })
 })
 
 describe('StudioView template filtering', () => {
@@ -900,6 +914,30 @@ describe('StudioView history cards', () => {
     vi.unstubAllGlobals()
     wrapper.unmount()
   })
+
+  it('links each tab to its panel with aria-controls and tabpanel roles', async () => {
+    vi.mocked(listStudioChains).mockResolvedValue([])
+    const wrapper = await mountWithHistory([])
+    // mountWithHistory lands on 我的作品.
+    expect(wrapper.get('#studio-panel-mine').attributes('role')).toBe('tabpanel')
+    expect(tabButton(wrapper, 'studio.tabs.mine').attributes('aria-controls')).toBe('studio-panel-mine')
+    await tabButton(wrapper, 'studio.tabs.templates').trigger('click')
+    expect(wrapper.get('#studio-panel-templates').attributes('role')).toBe('tabpanel')
+    expect(tabButton(wrapper, 'studio.tabs.templates').attributes('aria-controls')).toBe('studio-panel-templates')
+    await tabButton(wrapper, 'studio.tabs.chains').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#studio-panel-chains').attributes('role')).toBe('tabpanel')
+    expect(tabButton(wrapper, 'studio.tabs.chains').attributes('aria-controls')).toBe('studio-panel-chains')
+    wrapper.unmount()
+  })
+
+  it('shows "less than 1 minute" instead of "0 hours 0 minutes" near expiry', async () => {
+    const soon = new Date(Date.now() + 30000).toISOString()
+    const wrapper = await mountWithHistory([imageItem({ expires_at: soon })])
+    expect(wrapper.text()).toContain('studio.history.lessThanMinute')
+    expect(wrapper.text()).not.toContain('studio.history.expires')
+    wrapper.unmount()
+  })
 })
 
 describe('StudioView image to video', () => {
@@ -1383,6 +1421,25 @@ describe('StudioView character profiles (simplified model)', () => {
     await wrapper.get('[data-testid="studio-character-name"]').setValue('阿棠')
     expect(wrapper.get('[data-testid="studio-character-save"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[data-testid="studio-character-name-required"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('the editor is a labelled native dialog: focus moves in, and back out on cancel', async () => {
+    // Focus only moves in a real document tree: attach this mount so
+    // activeElement assertions mean something.
+    const wrapper = mount(StudioView, { attachTo: document.body })
+    await flushPromises()
+    const trigger = wrapper.get('[data-testid="studio-character-picker-new"]').element as HTMLElement
+    trigger.focus()
+    const modal = await openNewEditor(wrapper)
+    await flushPromises()
+    expect(modal.attributes('aria-labelledby')).toBe('studio-character-editor-title')
+    expect(wrapper.get('#studio-character-editor-title').text()).toBe('studio.characters.editor.newTitle')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="studio-character-name"]').element)
+    await modal.find('.studio-builder-clear').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="studio-character-editor"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(trigger)
     wrapper.unmount()
   })
 

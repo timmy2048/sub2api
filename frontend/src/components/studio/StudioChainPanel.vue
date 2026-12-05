@@ -36,7 +36,7 @@
       </div>
       <p class="studio-chain-progress" data-testid="studio-chain-progress">{{ progressText(selectedChain) }}</p>
       <p v-if="selectedChain.status === 'active'" class="studio-chain-note">{{ generatingNote(selectedChain) }}</p>
-      <p class="studio-chain-spent" data-testid="studio-chain-spent">{{ spentLine(selectedChain) }}</p>
+      <p class="studio-chain-spent tabular-nums" data-testid="studio-chain-spent">{{ spentLine(selectedChain) }}</p>
       <p v-if="selectedChain.status === 'completed'" class="studio-chain-note">{{ t('studio.chains.completedNote') }}</p>
       <p v-else-if="selectedChain.status === 'stopped'" class="studio-chain-note">{{ t('studio.chains.stoppedNote') }}</p>
       <p v-else-if="selectedChain.status === 'failed'" class="studio-chain-note">{{ t('studio.chains.failedNote') }}</p>
@@ -192,7 +192,7 @@
           <span class="studio-chain-video-cover-label">{{ t('studio.actions.openToView') }}</span>
         </button>
       </div>
-      <p class="studio-chain-spent" data-testid="studio-chain-spent">{{ t('studio.chains.spent', { spent: '$0.00', remaining: STUDIO_CHAIN_MAX_SEGMENTS - 1 }) }}</p>
+      <p class="studio-chain-spent tabular-nums" data-testid="studio-chain-spent">{{ t('studio.chains.spent', { spent: '$0.00', remaining: STUDIO_CHAIN_MAX_SEGMENTS - 1 }) }}</p>
       <label class="studio-chain-label" for="studio-chain-composer-input">{{ t('studio.chains.nextSegmentLabel') }}</label>
       <textarea
         id="studio-chain-composer-input"
@@ -240,7 +240,7 @@
         >
           <strong>{{ t('studio.chains.segmentLabel', { index: chain.current_index + 1 }) }} / {{ chain.target_steps }}</strong>
           <span>{{ chainStatusLabel(chain.status) }}</span>
-          <small>{{ chain.created_at }}</small>
+          <small>{{ formatChainDate(chain.created_at) }}</small>
         </button>
       </div>
     </div>
@@ -278,7 +278,7 @@ const emit = defineEmits<{
   (event: 'refresh-creations'): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const chainSteps = ['write', 'generate', 'watch', 'decide'] as const
 
@@ -353,6 +353,25 @@ const currentStep = computed(() => {
 function openMedia(item: StudioCreation | null) {
   if (!item?.media_url) return
   window.open(item.media_url, '_blank', 'noopener')
+}
+
+/* List dates are shown as local date + time ("2026-12-04 18:46"), never
+ * the raw ISO timestamp the API returns. The digits come from Intl so
+ * they follow the page language; the order is fixed so the shape is the
+ * same in every locale. */
+function formatChainDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const parts = new Intl.DateTimeFormat(locale.value, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`
 }
 
 function chainStatusLabel(status: StudioChainStatus): string {
@@ -643,6 +662,10 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
 }
 
+:global(.dark) .studio-chain-alert {
+  background: rgba(251, 191, 36, 0.12);
+}
+
 .studio-chain-alert button {
   border: 1px solid rgba(24, 24, 27, 0.12);
   background: transparent;
@@ -657,6 +680,10 @@ onBeforeUnmount(() => {
   margin: 0;
   color: #71717a;
   font-size: 0.8125rem;
+}
+
+:global(.dark) .studio-chain-note {
+  color: #a1a1aa;
 }
 
 .studio-chain-concept {
@@ -682,6 +709,10 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
 }
 
+:global(.dark) .studio-chain-steps li {
+  color: #a1a1aa;
+}
+
 .studio-chain-steps li.is-current {
   border-color: #18181b;
   background: #18181b;
@@ -705,6 +736,10 @@ onBeforeUnmount(() => {
   margin: 0;
   color: #71717a;
   font-size: 0.8125rem;
+}
+
+:global(.dark) .studio-chain-spent {
+  color: #a1a1aa;
 }
 
 .studio-chain-list-title {
@@ -736,6 +771,10 @@ onBeforeUnmount(() => {
 .studio-chain-item small {
   color: #71717a;
   font-size: 0.75rem;
+}
+
+:global(.dark) .studio-chain-item small {
+  color: #a1a1aa;
 }
 
 :global(.dark) .studio-chain-item {
@@ -771,6 +810,10 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
 }
 
+:global(.dark) .studio-chain-status {
+  color: #a1a1aa;
+}
+
 .studio-chain-progress {
   margin: 0;
   font-weight: 600;
@@ -801,6 +844,10 @@ onBeforeUnmount(() => {
   color: #71717a;
 }
 
+:global(.dark) .studio-chain-segment-head span {
+  color: #a1a1aa;
+}
+
 .studio-chain-segment-text {
   margin: 0;
   font-size: 0.8125rem;
@@ -810,6 +857,10 @@ onBeforeUnmount(() => {
   margin: 0;
   color: #b91c1c;
   font-size: 0.8125rem;
+}
+
+:global(.dark) .studio-chain-segment-error {
+  color: #f87171;
 }
 
 /* A finished segment plays inline. If the in-page player errors (the
@@ -863,7 +914,7 @@ onBeforeUnmount(() => {
 
 .studio-chain-segment-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.4rem;
 }
 

@@ -6,6 +6,7 @@ export default {
     login: '登录',
     modeImage: '图片',
     modeVideo: '视频',
+    modeLabel: '模式',
     modelImage: 'muse-image',
     modelVideo: 'muse-video',
     prompt: '提示词',
@@ -107,9 +108,10 @@ export default {
       expired: '已过期',
     },
     history: {
-      empty: '你的作品会显示在这里。',
+      empty: '还没有作品。写一段提示词，点生成，成品会出现在这里。',
       expires: '剩余 {hours} 小时 {minutes} 分',
       expired: '已过期',
+      lessThanMinute: '不到 1 分钟',
     },
     characters: {
         title: '人物',

@@ -208,6 +208,7 @@ onUnmounted(() => {
   width: 100%;
   max-height: 15rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.5rem;
   background: #ffffff;
   border: 1px solid rgba(24, 24, 27, 0.12);
