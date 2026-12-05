@@ -185,7 +185,7 @@
             />
           </template>
 
-          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy || lintResult.blocked" @click="generate">
+          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy" @click="generate">
             {{ generateLabel }}
           </button>
           <p class="studio-note">{{ authenticated ? t('studio.refundNote') : t('studio.signInGenerate') }}</p>
@@ -403,7 +403,6 @@ import {
   type StudioCharacterProfile,
   type StudioCharacterViewId,
 } from '@/config/studioCharacters'
-import { lintPrompt } from '@/config/studioPromptLint'
 import { loadStudioDraft, saveStudioDraft, type StudioDraft } from '@/composables/useStudioDraft'
 import { useAuthStore } from '@/stores/auth'
 
@@ -572,11 +571,6 @@ const activePrice = computed(() => draft.mode === 'video' ? config.value.video_p
 const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
   : t('studio.generateImage', { price: formatUSD(activePrice.value) }))
-/* Prompt lint (Layer 2): runs on the prompt box text in both modes.
- * Only HIGH severity blocks generation; medium/low only warn. The
- * face-change reference check needs to know whether a reference image
- * is attached, so the reference state is passed in. */
-const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode, { hasReferenceImage: !!referencePreview.value }))
 /* Completed images the user can attach as a character's reference image.
  * Only live links are offered: an expired image cannot be attached, and
  * an attached link that later expires is pruned from the profile instead
