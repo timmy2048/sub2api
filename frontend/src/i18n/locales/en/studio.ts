@@ -22,7 +22,6 @@ export default {
     },
     builder: {
       title: 'Prompt builder',
-      guidance: 'Subject and main action first; with a first frame, only write what is not in the image; one action per shot, end each shot with a lock line.',
       fillPrompt: 'Fill prompt',
       clear: 'Clear',
       fields: {
@@ -51,18 +50,6 @@ export default {
         movements: 'Movement',
         lenses: 'Lens',
         endings: 'Ending',
-      },
-      /* Realism writing, from Kainative's Muse prompt breakdown
-       * (X, 2026-11-27): verified only on a 9-second face close-up,
-       * so these are tips, not rules. */
-      realismTips: {
-        title: 'Realism writing (Kainative-tested)',
-        item1: 'Do not write blinks like a metronome: vary the timings, land on whole frames.',
-        item2: 'Order the action: eyes first, head follows, hair last — never all at once.',
-        item3: 'One light source only: the catchlight moves with the eyeball and is covered by the eyelid.',
-        item4: 'Write imperfections on purpose: pores, peach fuzz, moles, lip lines — different texture scale per area.',
-        item5: 'Give still frames something moving: hair strands and earrings lagging with inertia.',
-        item6: 'Name each failure in the negative prompt: face swap, drifting features, a mole moving — each matching the main text.',
       },
       source: {
         museTested: 'Tested on Muse',
@@ -106,12 +93,10 @@ export default {
     },
     actions: {
       download: 'Download',
-      openView: 'Open to view',
       openToView: 'Click to open and view',
       regenerate: 'Regenerate',
       reuse: 'Reuse parameters',
       edit: 'Edit',
-      videoFromImage: 'Make a video',
       continueChain: 'Continue as long video',
     },
     status: {
@@ -159,8 +144,6 @@ export default {
         referenceUploadError: 'Upload failed. Please try again.',
         save: 'Save',
         cancel: 'Cancel',
-        setReference: 'Set as reference',
-        referenceSet: 'Reference set',
       },
       placeholders: {
         name: 'Name this character',
@@ -247,49 +230,6 @@ export default {
         awaiting_confirmation: 'Waiting for you',
         done: 'Done',
         failed: 'Failed',
-      },
-    },
-    lint: {
-      title: 'Prompt check',
-      pass: 'Check passed — nothing flagged.',
-      blocked: 'High-risk content found, so generation is blocked: fix it with the suggestions below and submit again.',
-      rules: {
-        highRisk: 'High-risk term "{term}": the upstream model is likely to refuse this prompt outright.',
-        moderation: 'Sensitive term "{term}" ({className}): observed to trigger review on another platform; unverified on Muse, advisory only.',
-        trap: 'Prompt trap "{term}": the model renders it literally, or turns people into mannequins.',
-        cameraBanned: 'Empty phrase "{term}": it names no shot size, move, endpoint or speed, so the model cannot execute it.',
-        craft: 'Craft issue "{term}" ({rule}):',
-        structure: 'No {missing} in the prompt: the model will improvise.',
-        faceChangeReference: 'Facial detail "{term}" with a reference image attached: when image and text fight, the model listens to text, and the face can be redrawn as someone else.',
-        faceChangeMouth: 'Mouth action "{term}": speaking, big laughs and pouting are where faces change most.',
-      },
-      suggestions: {
-        highRisk: 'Switch to a fully clothed outfit and cut the body detail, then submit.',
-        moderation: 'Reword it if you can; keeping it is allowed, just riskier.',
-        trap: 'Write literal action: a plain feeling word plus a body anchor, never an idiom; never write "nobody moves" — write what each person is doing.',
-        cameraBanned: 'Replace it with a concrete shot size, movement, endpoint and speed.',
-        craft: 'Rewrite it following the guidance above the prompt builder.',
-        craftR2: 'Write the motion, not the outcome: "walks toward the far door", not "grows smaller".',
-        craftR3: 'Only write what the camera can see: off-screen people and events become a visible effect or a sound.',
-        craftR6: 'Show emotion through visible cues: gaze, mouth, breath, a pause — trigger first, then reaction.',
-        craftR11: 'Put speed on screen: background closing in, a foreground object crossing once, the subject clipped at the frame edge — not "explosive power".',
-        structure: 'Fill in camera and lighting in the prompt builder, or write them into the prompt.',
-        faceChangeReference: 'Delete the appearance description and use the first-frame lock sentence instead — leave the face to the image.',
-        faceChangeMouth: 'Keep the mouth closed or barely moving; if a mouth action is essential, check likeness first.',
-      },
-      classes: {
-        weapon: 'weapon',
-        injury: 'injury',
-        crime: 'crime',
-        minor: 'minor',
-        institution: 'institution',
-        substance: 'substances',
-        horror: 'horror',
-        identityAndSymbols: 'identity and symbols',
-      },
-      missing: {
-        camera: 'camera and framing',
-        lighting: 'lighting',
       },
     },
     previewPending: 'Sample preview',

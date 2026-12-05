@@ -99,8 +99,8 @@ export const studioCameraBannedWords: { en: string; reason: string }[] = [
 ]
 
 /* One-line camera-field guidance (R2/R7/R9/R10/R11/R14 + eyeline-as-angle
- * + one-primary-move). Kept for the Layer 2 lint; the builder shows the
- * short guidance note instead (studio.builder.guidance). */
+ * + one-primary-move). Kept for the Layer 2 lint; the builder no longer
+ * shows a guidance note. */
 export const studioCameraRules: string[] = [
   "R2 只写动作不写结果：写“走向远处的门”，不写“越变越小”",
   "R7 镜头和光要具体指定、不赞美：写“低角度跟拍、向门口推进”，不写“动态镜头”",
