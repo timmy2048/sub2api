@@ -6,6 +6,7 @@ export default {
     login: 'Sign in',
     modeImage: 'Image',
     modeVideo: 'Video',
+    modeLabel: 'Mode',
     modelImage: 'muse-image',
     modelVideo: 'muse-video',
     prompt: 'Prompt',
@@ -107,9 +108,10 @@ export default {
       expired: 'Expired',
     },
     history: {
-      empty: 'Your generations will land here.',
+      empty: 'No generations yet. Write a prompt, hit generate, and your work will show up here.',
       expires: '{hours}h {minutes}m left',
       expired: 'Expired',
+      lessThanMinute: 'Less than 1 minute',
     },
     characters: {
         title: 'Character',

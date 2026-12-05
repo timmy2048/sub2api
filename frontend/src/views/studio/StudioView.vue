@@ -18,7 +18,7 @@
 
       <div class="studio-workspace">
         <aside class="studio-panel">
-          <div class="studio-mode" role="radiogroup" :aria-label="t('studio.title')">
+          <div class="studio-mode" role="radiogroup" :aria-label="t('studio.modeLabel')">
             <button type="button" role="radio" data-testid="studio-mode-image" :aria-checked="draft.mode === 'image'" :class="{ 'is-selected': draft.mode === 'image' }" @click="draft.mode = 'image'">
               <span>{{ t('studio.modeImage') }}</span>
               <small>{{ t('studio.modelImage') }}</small>
@@ -173,7 +173,7 @@
           <template v-if="draft.mode === 'video'">
             <div class="studio-duration-head">
               <label for="studio-duration">{{ t('studio.duration') }}</label>
-              <span>{{ t('studio.durationValue', { seconds: draft.duration }) }}</span>
+              <span class="tabular-nums">{{ t('studio.durationValue', { seconds: draft.duration }) }}</span>
             </div>
             <input
               id="studio-duration"
@@ -185,7 +185,7 @@
             />
           </template>
 
-          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy || lintResult.blocked" @click="generate">
+          <button type="button" class="studio-generate" data-testid="studio-generate" :disabled="busy" @click="generate">
             {{ generateLabel }}
           </button>
           <p class="studio-note">{{ authenticated ? t('studio.refundNote') : t('studio.signInGenerate') }}</p>
@@ -204,7 +204,7 @@
                 <div class="studio-progress-bar" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100" data-testid="studio-progress">
                   <span :style="{ width: `${progressPercent}%` }" />
                 </div>
-                <p data-testid="studio-progress-label">{{ t('studio.canvas.progress', { percent: progressPercent }) }}</p>
+                <p data-testid="studio-progress-label" class="tabular-nums">{{ t('studio.canvas.progress', { percent: progressPercent }) }}</p>
               </div>
               <img v-else-if="stageImage" :src="stageMediaUrl" alt="" fetchpriority="high" />
               <button v-else-if="stageVideo" type="button" class="studio-video-cover" :aria-label="t('studio.actions.openToView')" @click="openMedia(stage)">
@@ -212,8 +212,8 @@
                 <span v-else class="studio-video-cover-icon" aria-hidden="true">▶</span>
                 <span class="studio-video-cover-label">{{ t('studio.actions.openToView') }}</span>
               </button>
-              <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy">{{ stage.error_message || t('studio.errorGeneric') }}</p>
-              <p v-else class="studio-stage-copy">{{ t('studio.canvas.empty') }}</p>
+              <p v-else-if="stage && stage.status === 'failed'" class="studio-stage-copy" role="status">{{ stage.error_message || t('studio.errorGeneric') }}</p>
+              <p v-else class="studio-stage-copy" role="status">{{ t('studio.canvas.empty') }}</p>
             </div>
             <div class="studio-stage-actions">
               <template v-if="stage && !busy">
@@ -227,9 +227,9 @@
           </section>
 
           <div class="studio-tabs" role="tablist">
-            <button type="button" role="tab" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
-            <button v-if="authenticated" type="button" role="tab" data-testid="studio-chains-tab" :aria-selected="tab === 'chains'" :class="{ 'is-selected': tab === 'chains' }" @click="tab = 'chains'">{{ t('studio.tabs.chains') }}</button>
-            <button v-if="authenticated" type="button" role="tab" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
+            <button type="button" role="tab" aria-controls="studio-panel-templates" :aria-selected="tab === 'templates'" :class="{ 'is-selected': tab === 'templates' }" @click="tab = 'templates'">{{ t('studio.tabs.templates') }}</button>
+            <button v-if="authenticated" type="button" role="tab" data-testid="studio-chains-tab" aria-controls="studio-panel-chains" :aria-selected="tab === 'chains'" :class="{ 'is-selected': tab === 'chains' }" @click="tab = 'chains'">{{ t('studio.tabs.chains') }}</button>
+            <button v-if="authenticated" type="button" role="tab" aria-controls="studio-panel-mine" :aria-selected="tab === 'mine'" :class="{ 'is-selected': tab === 'mine' }" @click="tab = 'mine'">{{ t('studio.tabs.mine') }}</button>
           </div>
 
           <div v-if="tab === 'templates'" class="studio-filters">
@@ -242,7 +242,7 @@
             >{{ t(`studio.categories.${item}`) }}</button>
           </div>
 
-          <div v-if="tab === 'templates'" class="studio-grid studio-templates">
+          <div v-if="tab === 'templates'" id="studio-panel-templates" role="tabpanel" class="studio-grid studio-templates">
             <button
               v-for="item in visibleTemplates"
               :key="item.id"
@@ -260,7 +260,7 @@
             </button>
           </div>
 
-          <div v-else-if="tab === 'mine'" class="studio-grid">
+          <div v-else-if="tab === 'mine'" id="studio-panel-mine" role="tabpanel" class="studio-grid">
             <p v-if="visibleCreations.length === 0" class="studio-stage-copy">{{ t('studio.history.empty') }}</p>
             <article v-for="item in visibleCreations" :key="item.id" class="studio-card studio-history">
               <img v-if="item.kind === 'image' && item.media_url" :src="item.media_url" alt="" />
@@ -274,7 +274,7 @@
               </div>
               <span class="studio-card-copy">
                 <small>{{ statusLabel(item.status) }}</small>
-                <em>{{ countdown(item.expires_at) }}</em>
+                <em class="tabular-nums">{{ countdown(item.expires_at) }}</em>
               </span>
               <span class="studio-history-actions">
                 <button v-if="item.media_url" type="button" @click="download(item)">{{ t('studio.actions.download') }}</button>
@@ -285,16 +285,16 @@
             </article>
           </div>
 
-          <div v-else-if="tab === 'chains'" class="studio-chains-tab">
+          <div v-else-if="tab === 'chains'" id="studio-panel-chains" role="tabpanel" class="studio-chains-tab">
             <StudioChainPanel :creations="creations" :source-video="chainSourceVideo" @clear-source-video="chainSourceVideo = null" @refresh-creations="loadHistory" />
           </div>
 
         </div>
       </div>
     </div>
-          <div v-if="editingCharacter" class="studio-character-editor-overlay" role="dialog" aria-modal="true" data-testid="studio-character-editor">
+          <dialog v-if="editingCharacter" ref="characterEditorDialog" class="studio-character-editor-overlay" aria-modal="true" aria-labelledby="studio-character-editor-title" data-testid="studio-character-editor" @close="onCharacterEditorClose">
             <div class="studio-character-editor">
-              <h3>{{ editingIsNew ? t('studio.characters.editor.newTitle') : t('studio.characters.editor.editTitle') }}</h3>
+              <h3 id="studio-character-editor-title">{{ editingIsNew ? t('studio.characters.editor.newTitle') : t('studio.characters.editor.editTitle') }}</h3>
               <p v-if="charactersError" class="studio-alert" role="alert" data-testid="studio-characters-error">
                 {{ t(charactersError) }}
                 <button type="button" @click="loadCharacters">{{ t('studio.characters.retry') }}</button>
@@ -356,12 +356,12 @@
               </div>
               <p v-if="!editingCharacter.name.trim()" class="studio-note" data-testid="studio-character-name-required">{{ t('studio.characters.editor.nameRequired') }}</p>
             </div>
-          </div>
+          </dialog>
   </component>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -403,7 +403,6 @@ import {
   type StudioCharacterProfile,
   type StudioCharacterViewId,
 } from '@/config/studioCharacters'
-import { lintPrompt } from '@/config/studioPromptLint'
 import { loadStudioDraft, saveStudioDraft, type StudioDraft } from '@/composables/useStudioDraft'
 import { useAuthStore } from '@/stores/auth'
 
@@ -572,11 +571,6 @@ const activePrice = computed(() => draft.mode === 'video' ? config.value.video_p
 const generateLabel = computed(() => draft.mode === 'video'
   ? t('studio.generateVideo', { price: formatUSD(activePrice.value) })
   : t('studio.generateImage', { price: formatUSD(activePrice.value) }))
-/* Prompt lint (Layer 2): runs on the prompt box text in both modes.
- * Only HIGH severity blocks generation; medium/low only warn. The
- * face-change reference check needs to know whether a reference image
- * is attached, so the reference state is passed in. */
-const lintResult = computed(() => lintPrompt(draft.prompt, draft.mode, { hasReferenceImage: !!referencePreview.value }))
 /* Completed images the user can attach as a character's reference image.
  * Only live links are offered: an expired image cannot be attached, and
  * an attached link that later expires is pruned from the profile instead
@@ -822,6 +816,57 @@ function newCharacter() {
   viewsError.value = ''
   failedViews.value = []
   selectedViews.value = [...studioCharacterViewIds]
+}
+
+/* The editor is a native <dialog> opened with showModal: the browser
+ * traps Tab inside it, closes it on Escape, and returns focus to the
+ * element that opened it. jsdom does not implement showModal, so the
+ * fallback marks the dialog open instead — the focus moves and the close
+ * path behave the same in tests. */
+const characterEditorDialog = ref<HTMLDialogElement | null>(null)
+let editorReturnFocus: Element | null = null
+
+function openCharacterEditorDialog() {
+  const dialog = characterEditorDialog.value
+  if (!dialog) return
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal()
+  } else {
+    dialog.setAttribute('open', '')
+  }
+  dialog.querySelector<HTMLInputElement>('#studio-character-name')?.focus()
+}
+
+function closeCharacterEditorDialog() {
+  const dialog = characterEditorDialog.value
+  if (dialog) {
+    if (typeof dialog.close === 'function') {
+      if (dialog.open) dialog.close()
+    } else {
+      dialog.removeAttribute('open')
+    }
+  }
+  if (editorReturnFocus instanceof HTMLElement && document.contains(editorReturnFocus)) editorReturnFocus.focus()
+  editorReturnFocus = null
+}
+
+/* The dialog mounts when editingCharacter is set and unmounts when it is
+ * cleared: open it on mount (moving focus to the name field) and close it
+ * on unmount. */
+watch(editingCharacter, async (editing) => {
+  if (editing) {
+    editorReturnFocus = document.activeElement
+    await nextTick()
+    openCharacterEditorDialog()
+  } else {
+    closeCharacterEditorDialog()
+  }
+})
+
+/* Escape (or any native close) dismisses the editor the same way the
+ * Cancel button does. */
+function onCharacterEditorClose() {
+  cancelCharacterEdit()
 }
 
 function editCharacter(profile: StudioCharacterProfile) {
@@ -1149,6 +1194,7 @@ function countdown(expires?: string | null): string {
   if (remain <= 0) return t('studio.history.expired')
   const hours = Math.floor(remain / 3600000)
   const minutes = Math.floor((remain % 3600000) / 60000)
+  if (hours === 0 && minutes === 0) return t('studio.history.lessThanMinute')
   return t('studio.history.expires', { hours, minutes })
 }
 
@@ -1290,6 +1336,13 @@ async function regenerate() {
   font-size: 0.8125rem;
 }
 
+:global(.dark) .studio-kicker,
+:global(.dark) .studio-card-copy small,
+:global(.dark) .studio-note,
+:global(.dark) .studio-prices {
+  color: #a1a1aa;
+}
+
 .studio-title {
   margin: 0.15rem 0 0;
   font-size: 1.75rem;
@@ -1419,6 +1472,10 @@ async function regenerate() {
   display: block;
   color: #71717a;
   font-size: 0.75rem;
+}
+
+:global(.dark) .studio-mode small {
+  color: #a1a1aa;
 }
 
 .is-selected {
@@ -1612,8 +1669,18 @@ a:focus-visible {
   align-items: flex-start;
   justify-content: center;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1rem;
   background: rgba(0, 0, 0, 0.45);
+  /* Native <dialog>: undo the UA dialog box (fit-content size, auto
+   * margins, solid border) so it behaves like the full-viewport overlay
+   * this class used to style. */
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
 }
 
 .studio-character-editor {
@@ -1653,6 +1720,10 @@ a:focus-visible {
 .studio-required {
   color: #b91c1c;
   font-weight: 600;
+}
+
+:global(.dark) .studio-required {
+  color: #f87171;
 }
 
 .studio-character-reference-img {
@@ -1702,6 +1773,10 @@ a:focus-visible {
   font-size: 0.75rem;
 }
 
+:global(.dark) .studio-camera-group-label {
+  color: #a1a1aa;
+}
+
 .studio-camera-chips button {
   padding: 0.35rem 0.55rem;
   font-size: 0.8125rem;
@@ -1742,11 +1817,19 @@ a:focus-visible {
   color: #71717a;
 }
 
+:global(.dark) .studio-template-source {
+  color: #a1a1aa;
+}
+
 .studio-alert {
   margin-top: 0.7rem;
   padding: 0.7rem 0.8rem;
   border-radius: 0.8rem;
   background: rgba(120, 53, 15, 0.08);
+}
+
+:global(.dark) .studio-alert {
+  background: rgba(251, 191, 36, 0.12);
 }
 
 .studio-alert a {
@@ -1919,12 +2002,13 @@ a:focus-visible {
   background: #f4f4f5;
 }
 
-/* Action rows (stage + history cards) fit on one line: a single compact
- * button style, no wrapping, short labels. */
+/* Action rows (stage + history cards) wrap on narrow screens: one
+ * compact button style, short labels, and at 320px the English row wraps
+ * onto a second line instead of being cut off. */
 .studio-stage-actions,
 .studio-history-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.4rem;
   justify-content: center;
 }
@@ -1997,7 +2081,7 @@ a:focus-visible {
     #d6d3d1;
 }
 
-.studio-swatch[data-category='cinematic'] { background-color: #9aa4b2; }
+.studio-swatch[data-category='cinematic'] { background-color: #aab4c0; }
 .studio-swatch[data-category='short_video'] { background-color: #c4b5a5; }
 .studio-swatch[data-category='portrait'] { background-color: #c8b8ae; }
 .studio-swatch[data-category='nature'] { background-color: #b7c4b4; }

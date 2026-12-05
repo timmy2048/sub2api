@@ -219,6 +219,22 @@ describe('StudioChainPanel list (no editor any more)', () => {
     expect(listStudioChains).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
+
+  it('shows the chain date as local date + time, never the raw ISO timestamp', async () => {
+    vi.mocked(listStudioChains).mockResolvedValue([makeChain()])
+    const wrapper = mountPanel()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('2026-12-04T00:00:00Z')
+    expect(wrapper.text()).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/)
+    wrapper.unmount()
+  })
+
+  it('uses tabular numbers for the spent line so the amount does not shift', async () => {
+    const wrapper = mountPanel({ sourceVideo: videoCreation('vid_src') })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="studio-chain-spent"]').classes()).toContain('tabular-nums')
+    wrapper.unmount()
+  })
 })
 
 describe('StudioChainPanel step-by-step confirmation (Layer 3)', () => {

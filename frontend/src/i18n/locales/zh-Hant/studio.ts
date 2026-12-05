@@ -6,6 +6,7 @@ export default {
     login: '登入',
     modeImage: '圖片',
     modeVideo: '影片',
+    modeLabel: '模式',
     modelImage: 'muse-image',
     modelVideo: 'muse-video',
     prompt: '提示詞',
@@ -107,9 +108,10 @@ export default {
       expired: '已過期',
     },
     history: {
-      empty: '你的作品會顯示在這裡。',
+      empty: '還沒有作品。寫一段提示詞，點生成，成品會出現在這裡。',
       expires: '剩餘 {hours} 小時 {minutes} 分',
       expired: '已過期',
+      lessThanMinute: '不到 1 分鐘',
     },
     characters: {
         title: '人物',
