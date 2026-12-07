@@ -180,7 +180,7 @@ export default {
     users: '使用者管理',
     groups: '分組管理',
     channels: '渠道管理',
-    availableChannels: '可用渠道',
+    availableChannels: '可用平台',
     modelPlaza: '模型廣場',
     subscriptions: '訂閱管理',
     accounts: '帳號管理',
