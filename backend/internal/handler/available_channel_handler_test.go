@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -91,12 +92,12 @@ func TestUserAvailableChannel_FieldWhitelist(t *testing.T) {
 		require.Truef(t, exists, "user DTO must expose %q", key)
 	}
 
-	// 验证 section 的字段（platform / groups / supported_models）。
+	// 验证 section 的字段（platform / groups / supported_models / available）。
 	rawSection, err := json.Marshal(row.Platforms[0])
 	require.NoError(t, err)
 	var sectionDecoded map[string]any
 	require.NoError(t, json.Unmarshal(rawSection, &sectionDecoded))
-	for _, key := range []string{"platform", "groups", "supported_models"} {
+	for _, key := range []string{"platform", "groups", "supported_models", "available"} {
 		_, exists := sectionDecoded[key]
 		require.Truef(t, exists, "platform section must expose %q", key)
 	}
@@ -270,4 +271,22 @@ func TestBuildPlatformSections_CompositeWithoutModelsKeepsEmptyCompositeSection(
 	require.Equal(t, service.PlatformComposite, sections[0].Platform)
 	require.Len(t, sections[0].Groups, 1)
 	require.Empty(t, sections[0].SupportedModels)
+}
+
+func TestPlatformAvailable_NilGatewayService_AlwaysAvailable(t *testing.T) {
+	// gatewayService 为 nil（测试构造）时保持可用，避免把平台误标为不可用。
+	h := &AvailableChannelHandler{}
+	section := userChannelPlatformSection{
+		Platform: "openai",
+		Groups:   []userAvailableGroup{{ID: 1, Name: "g1", Platform: "openai"}},
+	}
+
+	require.True(t, h.platformAvailable(context.Background(), section))
+}
+
+func TestPlatformAvailable_NoGroups_AlwaysAvailable(t *testing.T) {
+	h := &AvailableChannelHandler{}
+	section := userChannelPlatformSection{Platform: "openai", Groups: nil}
+
+	require.True(t, h.platformAvailable(context.Background(), section))
 }

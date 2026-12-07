@@ -624,12 +624,16 @@ export default {
     }
   },
 
-  // Available Channels (user-facing)
+  // Available Platforms (user-facing)
   availableChannels: {
-    title: 'Available Channels',
-    description: 'Channels you can access, along with their supported models and pricing',
-    searchPlaceholder: 'Search channels or models...',
-    empty: 'No available channels',
+    title: 'Available Platforms',
+    description: 'Platforms you can access, along with their supported models and pricing',
+    searchPlaceholder: 'Search platforms or models...',
+    empty: 'No available platforms',
+    status: {
+      available: 'Available',
+      unavailable: 'Unavailable',
+    },
     noModels: 'No models configured',
     noPricing: 'Pricing not configured',
     exclusive: 'Exclusive',

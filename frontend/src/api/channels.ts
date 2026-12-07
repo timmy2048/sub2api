@@ -1,6 +1,6 @@
 /**
  * User Channels API endpoints (non-admin)
- * 用户侧「可用渠道」聚合查询：渠道 + 用户可访问的分组 + 支持模型（含定价）。
+ * 用户侧「可用平台」聚合查询：渠道 + 用户可访问的分组 + 支持模型（含定价）。
  */
 
 import { apiClient } from './client'
@@ -69,6 +69,11 @@ export interface UserChannelPlatformSection {
   platform: string
   groups: UserAvailableGroup[]
   supported_models: UserSupportedModel[]
+  /**
+   * 该平台当前是否可用：分组下有没有可调度的账号。
+   * 只输出布尔值，不暴露账号数量与详情。
+   */
+  available: boolean
 }
 
 export interface UserAvailableChannel {
@@ -77,7 +82,7 @@ export interface UserAvailableChannel {
   platforms: UserChannelPlatformSection[]
 }
 
-/** 列出当前用户可见的「可用渠道」（与 /groups/available 保持一致，返回平数组）。 */
+/** 列出当前用户可见的「可用平台」（与 /groups/available 保持一致，返回平数组）。 */
 export async function getAvailable(options?: { signal?: AbortSignal }): Promise<UserAvailableChannel[]> {
   const { data } = await apiClient.get<UserAvailableChannel[]>('/channels/available', {
     signal: options?.signal

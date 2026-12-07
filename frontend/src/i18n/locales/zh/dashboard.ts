@@ -629,12 +629,16 @@ export default {
     }
   },
 
-  // Available Channels (user-facing)
+  // Available Platforms (user-facing)
   availableChannels: {
-    title: '可用渠道',
-    description: '查看您可访问的渠道与其支持的模型、定价',
-    searchPlaceholder: '搜索渠道或模型...',
-    empty: '暂无可用渠道',
+    title: '可用平台',
+    description: '查看您可访问的平台与其支持的模型、定价',
+    searchPlaceholder: '搜索平台或模型...',
+    empty: '暂无可用平台',
+    status: {
+      available: '可用',
+      unavailable: '暂无可用',
+    },
     noModels: '未配置模型',
     noPricing: '未配置定价',
     exclusive: '专属',

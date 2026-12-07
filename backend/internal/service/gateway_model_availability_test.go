@@ -249,3 +249,90 @@ func TestDiagnoseModelAvailabilityForPlatform_WrongPlatformFiltersOut(t *testing
 	require.False(t, diag.HasAccountsInPool, "OpenAI route must not see Anthropic accounts in pool")
 	require.False(t, diag.HasModelSupport)
 }
+
+func TestDiagnosePlatformAvailability_NilReceiver_AlwaysAvailable(t *testing.T) {
+	var svc *GatewayService
+
+	require.True(t, svc.DiagnosePlatformAvailability(context.Background(), nil, []string{PlatformOpenAI}),
+		"nil service must fall back to available so a lookup hiccup never flips a platform to unavailable")
+}
+
+func TestDiagnosePlatformAvailability_EmptyPlatforms_AlwaysAvailable(t *testing.T) {
+	repo := &mockAccountRepoForPlatform{accounts: nil, accountsByID: map[int64]*Account{}}
+	svc := &GatewayService{accountRepo: repo, cfg: testConfig()}
+
+	require.True(t, svc.DiagnosePlatformAvailability(context.Background(), nil, nil))
+	require.True(t, svc.DiagnosePlatformAvailability(context.Background(), nil, []string{"", "  "}))
+}
+
+func TestDiagnosePlatformAvailability_NoAccountsInPool(t *testing.T) {
+	repo := &mockAccountRepoForPlatform{accounts: nil, accountsByID: map[int64]*Account{}}
+	svc := &GatewayService{accountRepo: repo, cfg: testConfig()}
+
+	require.False(t, svc.DiagnosePlatformAvailability(context.Background(), nil, []string{PlatformOpenAI}))
+}
+
+func TestDiagnosePlatformAvailability_AccountOnPlatform(t *testing.T) {
+	groupID := int64(42)
+	repo := &mockAccountRepoForPlatform{
+		accounts: []Account{
+			{ID: 1, Platform: PlatformMeta, Status: StatusActive, Schedulable: true, AccountGroups: []AccountGroup{{GroupID: groupID}}},
+		},
+		accountsByID: map[int64]*Account{},
+	}
+	for i := range repo.accounts {
+		repo.accountsByID[repo.accounts[i].ID] = &repo.accounts[i]
+	}
+	svc := &GatewayService{accountRepo: repo, cfg: testConfig()}
+
+	require.True(t, svc.DiagnosePlatformAvailability(context.Background(), &groupID, []string{PlatformMeta}))
+	require.False(t, svc.DiagnosePlatformAvailability(context.Background(), &groupID, []string{PlatformOpenAI}),
+		"other platforms must stay unavailable when only Meta accounts exist")
+	require.False(t, svc.DiagnosePlatformAvailability(context.Background(), &groupID, []string{PlatformAnthropic}))
+}
+
+func TestDiagnosePlatformAvailability_WrongGroupFiltersOut(t *testing.T) {
+	groupID := int64(42)
+	otherGroupID := int64(43)
+	repo := &mockAccountRepoForPlatform{
+		accounts: []Account{
+			{ID: 1, Platform: PlatformMeta, Status: StatusActive, Schedulable: true, AccountGroups: []AccountGroup{{GroupID: groupID}}},
+		},
+		accountsByID: map[int64]*Account{},
+	}
+	for i := range repo.accounts {
+		repo.accountsByID[repo.accounts[i].ID] = &repo.accounts[i]
+	}
+	svc := &GatewayService{accountRepo: repo, cfg: testConfig()}
+
+	require.False(t, svc.DiagnosePlatformAvailability(context.Background(), &otherGroupID, []string{PlatformMeta}),
+		"accounts in another group must not make this group look available")
+}
+
+func TestDiagnosePlatformAvailability_MixedAntigravityCountsForAnthropicOnlyWhenEnabled(t *testing.T) {
+	groupID := int64(42)
+	mkRepo := func(enabled bool) *mockAccountRepoForPlatform {
+		repo := &mockAccountRepoForPlatform{
+			accounts: []Account{
+				{
+					ID: 1, Platform: PlatformAntigravity, Status: StatusActive, Schedulable: true,
+					AccountGroups: []AccountGroup{{GroupID: groupID}},
+					Extra:         map[string]any{"mixed_scheduling": enabled},
+				},
+			},
+			accountsByID: map[int64]*Account{},
+		}
+		for i := range repo.accounts {
+			repo.accountsByID[repo.accounts[i].ID] = &repo.accounts[i]
+		}
+		return repo
+	}
+
+	enabled := &GatewayService{accountRepo: mkRepo(true), cfg: testConfig()}
+	require.True(t, enabled.DiagnosePlatformAvailability(context.Background(), &groupID, []string{PlatformAnthropic}),
+		"mixed-scheduled Antigravity account counts for Anthropic")
+
+	disabled := &GatewayService{accountRepo: mkRepo(false), cfg: testConfig()}
+	require.False(t, disabled.DiagnosePlatformAvailability(context.Background(), &groupID, []string{PlatformAnthropic}),
+		"Antigravity account without mixed scheduling must not make Anthropic look available")
+}
