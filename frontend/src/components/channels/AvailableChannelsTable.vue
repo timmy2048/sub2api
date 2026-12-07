@@ -63,17 +63,39 @@
             <span v-else class="text-gray-400">-</span>
           </td>
 
-          <!-- 平台徽章 -->
+          <!-- 平台徽章 + 可用状态 -->
           <td class="align-top px-4 py-3">
-            <span
-              :class="[
-                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
-                platformBadgeClass(section.platform),
-              ]"
-            >
-              <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
-              {{ section.platform }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span
+                :class="[
+                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
+                  platformBadgeClass(section.platform),
+                ]"
+              >
+                <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
+                {{ section.platform }}
+              </span>
+              <span
+                :class="[
+                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                  section.available
+                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
+                ]"
+              >
+                <span
+                  :class="[
+                    'h-1.5 w-1.5 rounded-full',
+                    section.available ? 'bg-green-500' : 'bg-gray-400',
+                  ]"
+                />
+                {{
+                  section.available
+                    ? t('availableChannels.status.available')
+                    : t('availableChannels.status.unavailable')
+                }}
+              </span>
+            </div>
           </td>
 
           <!-- 分组：专属分组在前（紫色 shield 行），公开分组在后（灰色 globe 行）。 -->
@@ -201,15 +223,37 @@
             :key="`mobile-${channel.name}-${section.platform}`"
             class="min-w-0 py-3 first:pt-0 last:pb-0"
           >
-            <span
-              :class="[
-                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
-                platformBadgeClass(section.platform),
-              ]"
-            >
-              <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
-              {{ section.platform }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span
+                :class="[
+                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
+                  platformBadgeClass(section.platform),
+                ]"
+              >
+                <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
+                {{ section.platform }}
+              </span>
+              <span
+                :class="[
+                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                  section.available
+                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
+                ]"
+              >
+                <span
+                  :class="[
+                    'h-1.5 w-1.5 rounded-full',
+                    section.available ? 'bg-green-500' : 'bg-gray-400',
+                  ]"
+                />
+                {{
+                  section.available
+                    ? t('availableChannels.status.available')
+                    : t('availableChannels.status.unavailable')
+                }}
+              </span>
+            </div>
 
             <dl class="mt-3 space-y-3">
               <div class="min-w-0">

@@ -38,6 +38,7 @@ const rows: UserAvailableChannel[] = [
     platforms: [
       {
         platform: 'anthropic',
+        available: true,
         groups: [
           {
             id: 1,
@@ -123,6 +124,8 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(desktop.text()).toContain('Fast and reliable access')
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
     expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
+    // 平台可用状态：可用标记与平台徽章同行展示。
+    expect(desktop.text()).toContain('availableChannels.status.available')
   })
 
   it('renders a mobile-only readable surface with groups, rates, peaks, and model pricing chips', () => {
@@ -153,7 +156,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
         {
           name: 'Fallback channel',
           description: '',
-          platforms: [{ platform: 'openai', groups: [], supported_models: [] }],
+          platforms: [{ platform: 'openai', available: false, groups: [], supported_models: [] }],
         },
       ],
     })
@@ -162,6 +165,8 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(mobile.text()).toContain('Fallback channel')
     expect(mobile.text()).toContain('openai')
     expect(mobile.text()).toContain('No models')
+    // 不可用平台显示暂无可用标记。
+    expect(mobile.text()).toContain('availableChannels.status.unavailable')
     expect(mobile.findAll('dd')[0].text()).toBe('-')
   })
 

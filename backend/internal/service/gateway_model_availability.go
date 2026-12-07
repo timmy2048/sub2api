@@ -26,6 +26,80 @@ type ModelAvailabilityDiagnosis struct {
 	HasRetiredSubscriptionModel bool
 }
 
+// DiagnosePlatformAvailability reports whether the given group has at least
+// one persistently eligible account (active + schedulable) on any of the
+// given platforms, ignoring model mapping and transient runtime state
+// (rate limits, overload, temporary unschedulability, expiry, quota).
+// It is the platform-level counterpart of DiagnoseModelAvailabilityForPlatform
+// and powers the user-facing "Available Platforms" view: a platform shows
+// as available when the user's group currently has a schedulable account
+// for it. Only a boolean is exposed to users — no account counts or details.
+//
+// Safe to call on the read path: returns true on any internal failure or
+// when the inputs preclude meaningful diagnosis (nil service, empty
+// platform list), so a lookup hiccup never flips a platform to unavailable.
+func (s *GatewayService) DiagnosePlatformAvailability(
+	ctx context.Context,
+	groupID *int64,
+	platforms []string,
+) bool {
+	if s == nil || len(platforms) == 0 {
+		return true
+	}
+	cleaned := make([]string, 0, len(platforms)+1)
+	seen := make(map[string]struct{}, len(platforms)+1)
+	mixed := false
+	for _, p := range platforms {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		cleaned = append(cleaned, p)
+		if p == PlatformAnthropic || p == PlatformGemini {
+			mixed = true
+		}
+	}
+	if len(cleaned) == 0 {
+		return true
+	}
+	if mixed {
+		if _, ok := seen[PlatformAntigravity]; !ok {
+			cleaned = append(cleaned, PlatformAntigravity)
+		}
+	}
+	if s.accountRepo == nil {
+		return true
+	}
+
+	// Scope rules mirror DiagnoseModelAvailabilityForPlatform.
+	queryGroupID := groupID
+	includeGrouped := false
+	if mixed {
+		if groupID == nil && s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+			includeGrouped = true
+		}
+	} else if s.cfg != nil && s.cfg.RunMode == config.RunModeSimple {
+		queryGroupID = nil
+		includeGrouped = true
+	}
+
+	accounts, err := s.accountRepo.ListModelAvailabilityCandidates(ctx, queryGroupID, cleaned, includeGrouped)
+	if err != nil {
+		return true
+	}
+	for i := range accounts {
+		if mixed && accounts[i].Platform == PlatformAntigravity && !accounts[i].IsMixedSchedulingEnabled() {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // ModelAvailabilityDiagnoser is implemented by gateway services that can
 // report whether the requested model is configured to be served by any
 // account. Both *GatewayService and *OpenAIGatewayService implement this so

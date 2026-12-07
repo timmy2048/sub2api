@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"sort"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -23,6 +25,11 @@ type AvailableChannelHandler struct {
 	channelService *service.ChannelService
 	apiKeyService  *service.APIKeyService
 	settingService *service.SettingService
+	// gatewayService supplies the platform-availability check (whether the
+	// user's group currently has a schedulable account for a platform).
+	// May be nil in tests; a nil service keeps every platform marked
+	// available (conservative fallback, same as the diagnosis itself).
+	gatewayService *service.GatewayService
 }
 
 // NewAvailableChannelHandler 创建用户侧可用渠道 handler。
@@ -30,11 +37,13 @@ func NewAvailableChannelHandler(
 	channelService *service.ChannelService,
 	apiKeyService *service.APIKeyService,
 	settingService *service.SettingService,
+	gatewayService *service.GatewayService,
 ) *AvailableChannelHandler {
 	return &AvailableChannelHandler{
 		channelService: channelService,
 		apiKeyService:  apiKeyService,
 		settingService: settingService,
+		gatewayService: gatewayService,
 	}
 }
 
@@ -115,6 +124,10 @@ type userChannelPlatformSection struct {
 	Platform        string               `json:"platform"`
 	Groups          []userAvailableGroup `json:"groups"`
 	SupportedModels []userSupportedModel `json:"supported_models"`
+	// Available reports whether any of the section's groups currently has a
+	// persistently eligible (active + schedulable) account for this
+	// platform. Only a boolean is exposed — no account counts or details.
+	Available bool `json:"available"`
 }
 
 // userAvailableChannel 用户可见的渠道条目（白名单字段）。
@@ -174,6 +187,9 @@ func (h *AvailableChannelHandler) List(c *gin.Context) {
 		if len(sections) == 0 {
 			continue
 		}
+		for i := range sections {
+			sections[i].Available = h.platformAvailable(c.Request.Context(), sections[i])
+		}
 		out = append(out, userAvailableChannel{
 			Name:        ch.Name,
 			Description: ch.Description,
@@ -182,6 +198,30 @@ func (h *AvailableChannelHandler) List(c *gin.Context) {
 	}
 
 	response.Success(c, out)
+}
+
+// platformAvailable reports whether any of the section's groups currently
+// has a persistently eligible account for the section's platform. A
+// composite section (channel without configured models) is available when
+// any concrete platform has an account in those groups. Only a boolean
+// leaves the handler — no account counts or details. A nil gateway service
+// or a section without groups keeps the platform marked available so a
+// transient problem never flips the whole view to unavailable.
+func (h *AvailableChannelHandler) platformAvailable(ctx context.Context, section userChannelPlatformSection) bool {
+	if h.gatewayService == nil || len(section.Groups) == 0 {
+		return true
+	}
+	platforms := []string{section.Platform}
+	if section.Platform == service.PlatformComposite {
+		platforms = domain.ConcretePlatformIDs()
+	}
+	for _, g := range section.Groups {
+		gid := g.ID
+		if h.gatewayService.DiagnosePlatformAvailability(ctx, &gid, platforms) {
+			return true
+		}
+	}
+	return false
 }
 
 // localizeUserAvailableGroups 把分组名称就地换成请求首选语言的版本。
