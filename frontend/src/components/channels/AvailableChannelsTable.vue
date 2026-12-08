@@ -9,23 +9,23 @@
       <thead>
         <tr class="border-b border-gray-100 bg-gray-50/50 text-xs font-medium uppercase tracking-wide text-gray-500 dark:border-dark-700 dark:bg-dark-800/50 dark:text-gray-400">
           <th class="w-[180px] px-4 py-3 text-center">{{ columns.name }}</th>
-          <th class="w-[200px] px-4 py-3 text-left">{{ columns.description }}</th>
-          <th class="w-[140px] px-4 py-3 text-left">{{ columns.platform }}</th>
-          <!-- 分组列无表头文案：用户认为「我可访问的分组」是多余的，分组徽章本身已足够。 -->
-          <th class="px-4 py-3 text-left"></th>
+          <!-- 描述列：只有至少一个展示的渠道有非空描述时才渲染。 -->
+          <th v-if="hasDescription" class="w-[200px] px-4 py-3 text-left">{{ columns.description }}</th>
+          <th class="w-[160px] px-4 py-3 text-left">{{ columns.platform }}</th>
+          <th class="w-[120px] px-4 py-3 text-center">{{ columns.status }}</th>
           <th class="px-4 py-3 text-left">{{ columns.supportedModels }}</th>
         </tr>
       </thead>
       <tbody v-if="loading">
         <tr>
-          <td colspan="5" class="py-10 text-center">
+          <td :colspan="columnCount" class="py-10 text-center">
             <Icon name="refresh" size="lg" class="inline-block animate-spin text-gray-400" />
           </td>
         </tr>
       </tbody>
       <tbody v-else-if="rows.length === 0">
         <tr>
-          <td colspan="5" class="py-12 text-center">
+          <td :colspan="columnCount" class="py-12 text-center">
             <Icon name="inbox" size="xl" class="mx-auto mb-3 h-12 w-12 text-gray-400" />
             <p class="text-sm text-gray-500 dark:text-gray-400">{{ emptyLabel }}</p>
           </td>
@@ -54,9 +54,9 @@
             {{ channel.name }}
           </td>
 
-          <!-- 描述：独立一列，同样用 rowspan 纵向合并 -->
+          <!-- 描述：独立一列，同样用 rowspan 纵向合并；无描述的渠道不渲染该列 -->
           <td
-            v-if="secIdx === 0"
+            v-if="secIdx === 0 && hasDescription"
             :rowspan="channel.platforms.length"
             class="px-4 py-3 align-middle text-xs text-gray-500 dark:text-gray-400"
           >
@@ -64,107 +64,41 @@
             <span v-else class="text-gray-400">-</span>
           </td>
 
-          <!-- 平台徽章 + 可用状态 -->
-          <td class="align-top px-4 py-3">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span
-                :class="[
-                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
-                  platformBadgeClass(section.platform),
-                ]"
-              >
-                <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
-                {{ section.platform }}
-              </span>
-              <span
-                :class="[
-                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                  section.available
-                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
-                    : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
-                ]"
-              >
-                <span
-                  :class="[
-                    'h-1.5 w-1.5 rounded-full',
-                    section.available ? 'bg-green-500' : 'bg-gray-400',
-                  ]"
-                />
-                {{
-                  section.available
-                    ? t('availableChannels.status.available')
-                    : t('availableChannels.status.unavailable')
-                }}
-              </span>
-            </div>
+          <!-- 平台徽章 -->
+          <td class="px-4 py-3 align-middle">
+            <span
+              :class="[
+                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium uppercase',
+                platformBadgeClass(section.platform),
+              ]"
+            >
+              <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
+              {{ section.platform }}
+            </span>
           </td>
 
-          <!-- 分组：专属分组在前（紫色 shield 行），公开分组在后（灰色 globe 行）。 -->
-          <td class="align-top px-4 py-3">
-            <div class="flex flex-col gap-1.5">
-              <div
-                v-if="exclusiveGroups(section).length > 0"
-                class="flex flex-wrap items-center gap-1.5"
-              >
-                <span
-                  class="inline-flex items-center gap-0.5 text-[10px] font-medium uppercase text-purple-600 dark:text-purple-400"
-                  :title="t('availableChannels.exclusiveTooltip')"
-                >
-                  <Icon name="shield" size="xs" class="h-3 w-3" />
-                  {{ t('availableChannels.exclusive') }}
-                </span>
-                <div
-                  v-for="g in exclusiveGroups(section)"
-                  :key="`ex-${g.id}`"
-                  class="inline-flex flex-wrap items-center gap-1"
-                >
-                  <GroupBadge
-                    :name="g.name"
-                    :platform="g.platform as GroupPlatform"
-                    :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
-                    :rate-multiplier="g.rate_multiplier"
-                    :user-rate-multiplier="userGroupRates[g.id] ?? null"
-                    always-show-rate
-                  />
-                  <span
-                    v-if="hasPeakRate(g)"
-                    class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                    :title="peakRateTitle(g)"
-                  >
-                    <Icon name="clock" size="xs" class="h-3 w-3" />
-                    {{ peakRateLabel(g) }}
-                  </span>
-                </div>
-              </div>
-              <div
-                v-if="publicGroups(section).length > 0"
-                class="flex flex-wrap items-center gap-1.5"
-              >
-                <div
-                  v-for="g in publicGroups(section)"
-                  :key="`pub-${g.id}`"
-                  class="inline-flex flex-wrap items-center gap-1"
-                >
-                  <GroupBadge
-                    :name="g.name"
-                    :platform="g.platform as GroupPlatform"
-                    :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
-                    :rate-multiplier="g.rate_multiplier"
-                    :user-rate-multiplier="userGroupRates[g.id] ?? null"
-                    always-show-rate
-                  />
-                  <span
-                    v-if="hasPeakRate(g)"
-                    class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                    :title="peakRateTitle(g)"
-                  >
-                    <Icon name="clock" size="xs" class="h-3 w-3" />
-                    {{ peakRateLabel(g) }}
-                  </span>
-                </div>
-              </div>
-              <span v-if="section.groups.length === 0" class="text-xs text-gray-400">-</span>
-            </div>
+          <!-- 状态：单独一列，徽章样式 -->
+          <td class="px-4 py-3 text-center align-middle">
+            <span
+              :class="[
+                'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                section.available
+                  ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
+                  : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
+              ]"
+            >
+              <span
+                :class="[
+                  'h-1.5 w-1.5 rounded-full',
+                  section.available ? 'bg-green-500' : 'bg-gray-400',
+                ]"
+              />
+              {{
+                section.available
+                  ? t('availableChannels.status.available')
+                  : t('availableChannels.status.unavailable')
+              }}
+            </span>
           </td>
 
           <!-- 支持模型 -->
@@ -206,8 +140,11 @@
           <h3 class="break-words text-sm font-semibold text-gray-900 dark:text-white">
             {{ channel.name }}
           </h3>
-          <p class="mt-1 break-words text-xs leading-5 text-gray-500 dark:text-gray-400">
-            {{ channel.description || '-' }}
+          <p
+            v-if="channel.description"
+            class="mt-1 break-words text-xs leading-5 text-gray-500 dark:text-gray-400"
+          >
+            {{ channel.description }}
           </p>
         </header>
 
@@ -227,95 +164,34 @@
                 <PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />
                 {{ section.platform }}
               </span>
-              <span
-                :class="[
-                  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                  section.available
-                    ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
-                    : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
-                ]"
-              >
-                <span
-                  :class="[
-                    'h-1.5 w-1.5 rounded-full',
-                    section.available ? 'bg-green-500' : 'bg-gray-400',
-                  ]"
-                />
-                {{
-                  section.available
-                    ? t('availableChannels.status.available')
-                    : t('availableChannels.status.unavailable')
-                }}
-              </span>
             </div>
 
             <dl class="mt-3 space-y-3">
               <div class="min-w-0">
-                <dd class="flex min-w-0 flex-col gap-2">
-                  <div
-                    v-if="exclusiveGroups(section).length > 0"
-                    class="flex min-w-0 flex-wrap items-center gap-1.5"
+                <dt class="mb-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                  {{ columns.status }}
+                </dt>
+                <dd>
+                  <span
+                    :class="[
+                      'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                      section.available
+                        ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-900/20 dark:text-green-300'
+                        : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400',
+                    ]"
                   >
                     <span
-                      class="inline-flex items-center gap-0.5 text-[10px] font-medium uppercase text-purple-600 dark:text-purple-400"
-                      :title="t('availableChannels.exclusiveTooltip')"
-                    >
-                      <Icon name="shield" size="xs" class="h-3 w-3" />
-                      {{ t('availableChannels.exclusive') }}
-                    </span>
-                    <div
-                      v-for="g in exclusiveGroups(section)"
-                      :key="`mobile-ex-${g.id}`"
-                      class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1"
-                    >
-                      <GroupBadge
-                        class="max-w-full"
-                        :name="g.name"
-                        :platform="g.platform as GroupPlatform"
-                        :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
-                        :rate-multiplier="g.rate_multiplier"
-                        :user-rate-multiplier="userGroupRates[g.id] ?? null"
-                        always-show-rate
-                      />
-                      <span
-                        v-if="hasPeakRate(g)"
-                        class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                        :title="peakRateTitle(g)"
-                      >
-                        <Icon name="clock" size="xs" class="h-3 w-3" />
-                        {{ peakRateLabel(g) }}
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    v-if="publicGroups(section).length > 0"
-                    class="flex min-w-0 flex-wrap items-center gap-1.5"
-                  >
-                    <div
-                      v-for="g in publicGroups(section)"
-                      :key="`mobile-pub-${g.id}`"
-                      class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1"
-                    >
-                      <GroupBadge
-                        class="max-w-full"
-                        :name="g.name"
-                        :platform="g.platform as GroupPlatform"
-                        :subscription-type="(g.subscription_type || 'standard') as SubscriptionType"
-                        :rate-multiplier="g.rate_multiplier"
-                        :user-rate-multiplier="userGroupRates[g.id] ?? null"
-                        always-show-rate
-                      />
-                      <span
-                        v-if="hasPeakRate(g)"
-                        class="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-                        :title="peakRateTitle(g)"
-                      >
-                        <Icon name="clock" size="xs" class="h-3 w-3" />
-                        {{ peakRateLabel(g) }}
-                      </span>
-                    </div>
-                  </div>
-                  <span v-if="section.groups.length === 0" class="text-xs text-gray-400">-</span>
+                      :class="[
+                        'h-1.5 w-1.5 rounded-full',
+                        section.available ? 'bg-green-500' : 'bg-gray-400',
+                      ]"
+                    />
+                    {{
+                      section.available
+                        ? t('availableChannels.status.available')
+                        : t('availableChannels.status.unavailable')
+                    }}
+                  </span>
                 </dd>
               </div>
 
@@ -348,23 +224,21 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import GroupBadge from '@/components/common/GroupBadge.vue'
 import SupportedModelChip from './SupportedModelChip.vue'
-import type { UserAvailableChannel, UserAvailableGroup, UserChannelPlatformSection } from '@/api/channels'
-import type { GroupPlatform, SubscriptionType } from '@/types'
+import type { UserAvailableChannel } from '@/api/channels'
+import type { GroupPlatform } from '@/types'
 import { platformBadgeClass } from '@/utils/platformColors'
-import { useAppStore } from '@/stores/app'
-import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 
 const props = defineProps<{
   columns: {
     name: string
     description: string
     platform: string
-    groups: string
+    status: string
     supportedModels: string
   }
   rows: UserAvailableChannel[]
@@ -373,35 +247,15 @@ const props = defineProps<{
   noPricingLabel: string
   noModelsLabel: string
   emptyLabel: string
-  /** 用户专属倍率（group_id → multiplier）；无专属时由 GroupBadge 仅显示默认倍率。 */
-  userGroupRates: Record<number, number>
 }>()
-
-// Suppress unused warning — props is accessed via template automatically but
-// the explicit reference here keeps the linter from flagging userGroupRates.
-void props.userGroupRates
 
 const { t } = useI18n()
 
-function exclusiveGroups(section: UserChannelPlatformSection): UserAvailableGroup[] {
-  return section.groups.filter((g) => g.is_exclusive)
-}
+/** 描述列只在至少一个展示的渠道有非空描述时渲染。 */
+const hasDescription = computed(() =>
+  props.rows.some((ch) => (ch.description ?? '').trim() !== ''),
+)
 
-function publicGroups(section: UserChannelPlatformSection): UserAvailableGroup[] {
-  return section.groups.filter((g) => !g.is_exclusive)
-}
-
-const appStore = useAppStore()
-
-function hasPeakRate(group: UserAvailableGroup): boolean {
-  return groupHasPeakRate(group)
-}
-
-function peakRateLabel(group: UserAvailableGroup): string {
-  return formatPeakRateWindow(group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
-}
-
-function peakRateTitle(group: UserAvailableGroup): string {
-  return t('common.peakRateTooltip', { window: peakRateLabel(group) }) + t('common.peakRateImageNote')
-}
+/** 桌面表总列数：模型组、描述（有则显示）、平台、状态、支持的模型。 */
+const columnCount = computed(() => (hasDescription.value ? 5 : 4))
 </script>

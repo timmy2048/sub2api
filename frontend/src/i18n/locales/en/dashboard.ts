@@ -641,9 +641,10 @@ export default {
     exclusiveTooltip: 'Exclusive groups granted to you by an admin',
     publicTooltip: 'Groups open to all users',
     columns: {
-      name: 'Channel',
+      name: 'Model Group',
       description: 'Description',
       platform: 'Platform',
+      status: 'Status',
       groups: 'Your Accessible Groups',
       supportedModels: 'Supported Models'
     },
