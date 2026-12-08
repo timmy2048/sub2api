@@ -123,6 +123,9 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(desktop.text()).toContain('Primary channel')
     expect(desktop.text()).toContain('Fast and reliable access')
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
+    // 分组列表头无文案、「公开」标签已拿掉：分组徽章本身仍在。
+    expect(desktop.text()).not.toContain('Groups and rates')
+    expect(desktop.text()).not.toContain('availableChannels.public')
     expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
     // 平台可用状态：可用标记与平台徽章同行展示。
     expect(desktop.text()).toContain('availableChannels.status.available')
@@ -136,10 +139,11 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(mobile.classes()).toContain('overflow-x-hidden')
     expect(mobile.text()).toContain('Primary channel')
     expect(mobile.text()).toContain('Fast and reliable access')
-    expect(mobile.text()).toContain('Groups and rates')
+    // 分组标签与「公开」前缀已拿掉：分组徽章本身仍在（见下方 data-group-badge 断言）。
+    expect(mobile.text()).not.toContain('Groups and rates')
     expect(mobile.text()).toContain('Models and pricing')
     expect(mobile.text()).toContain('availableChannels.exclusive')
-    expect(mobile.text()).toContain('availableChannels.public')
+    expect(mobile.text()).not.toContain('availableChannels.public')
     expect(mobile.get('[data-group-badge]').text()).toBe('Exclusive Pro:1.2:0.8')
     expect(mobile.findAll('[data-group-badge]')).toHaveLength(2)
     expect(mobile.get('[data-icon="clock"]')).toBeTruthy()

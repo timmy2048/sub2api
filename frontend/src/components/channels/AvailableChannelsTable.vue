@@ -11,7 +11,8 @@
           <th class="w-[180px] px-4 py-3 text-center">{{ columns.name }}</th>
           <th class="w-[200px] px-4 py-3 text-left">{{ columns.description }}</th>
           <th class="w-[140px] px-4 py-3 text-left">{{ columns.platform }}</th>
-          <th class="px-4 py-3 text-left">{{ columns.groups }}</th>
+          <!-- 分组列无表头文案：用户认为「我可访问的分组」是多余的，分组徽章本身已足够。 -->
+          <th class="px-4 py-3 text-left"></th>
           <th class="px-4 py-3 text-left">{{ columns.supportedModels }}</th>
         </tr>
       </thead>
@@ -139,13 +140,6 @@
                 v-if="publicGroups(section).length > 0"
                 class="flex flex-wrap items-center gap-1.5"
               >
-                <span
-                  class="inline-flex items-center gap-0.5 text-[10px] font-medium uppercase text-gray-500 dark:text-gray-400"
-                  :title="t('availableChannels.publicTooltip')"
-                >
-                  <Icon name="globe" size="xs" class="h-3 w-3" />
-                  {{ t('availableChannels.public') }}
-                </span>
                 <div
                   v-for="g in publicGroups(section)"
                   :key="`pub-${g.id}`"
@@ -257,9 +251,6 @@
 
             <dl class="mt-3 space-y-3">
               <div class="min-w-0">
-                <dt class="mb-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
-                  {{ columns.groups }}
-                </dt>
                 <dd class="flex min-w-0 flex-col gap-2">
                   <div
                     v-if="exclusiveGroups(section).length > 0"
@@ -300,13 +291,6 @@
                     v-if="publicGroups(section).length > 0"
                     class="flex min-w-0 flex-wrap items-center gap-1.5"
                   >
-                    <span
-                      class="inline-flex items-center gap-0.5 text-[10px] font-medium uppercase text-gray-500 dark:text-gray-400"
-                      :title="t('availableChannels.publicTooltip')"
-                    >
-                      <Icon name="globe" size="xs" class="h-3 w-3" />
-                      {{ t('availableChannels.public') }}
-                    </span>
                     <div
                       v-for="g in publicGroups(section)"
                       :key="`mobile-pub-${g.id}`"
