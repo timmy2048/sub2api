@@ -73,10 +73,10 @@ const rows: UserAvailableChannel[] = [
 
 const baseProps = {
   columns: {
-    name: 'Channel',
+    name: 'Model Group',
     description: 'Description',
     platform: 'Platform',
-    groups: 'Groups and rates',
+    status: 'Status',
     supportedModels: 'Models and pricing',
   },
   rows,
@@ -85,7 +85,6 @@ const baseProps = {
   noPricingLabel: 'No pricing',
   noModelsLabel: 'No models',
   emptyLabel: 'No channels',
-  userGroupRates: { 1: 0.8 },
 }
 
 function mountTable(props = {}) {
@@ -119,19 +118,48 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     // so these display utilities must remain important at both breakpoints.
     expect(desktop.classes()).toContain('!hidden')
     expect(desktop.classes()).toContain('lg:!table')
+    // 列顺序：模型组、描述、平台、状态、支持的模型；分组列已整个拿掉。
     expect(desktop.findAll('thead th')).toHaveLength(5)
+    const headers = desktop.findAll('thead th').map((th) => th.text())
+    expect(headers).toEqual(['Model Group', 'Description', 'Platform', 'Status', 'Models and pricing'])
     expect(desktop.text()).toContain('Primary channel')
     expect(desktop.text()).toContain('Fast and reliable access')
-    expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)
-    // 分组列表头无文案、「公开」标签已拿掉：分组徽章本身仍在。
+    expect(desktop.findAll('[data-group-badge]')).toHaveLength(0)
+    // 分组列表头与徽章都已拿掉。
     expect(desktop.text()).not.toContain('Groups and rates')
     expect(desktop.text()).not.toContain('availableChannels.public')
     expect(desktop.get('[data-model-chip]').text()).toContain('claude-test:No pricing')
-    // 平台可用状态：可用标记与平台徽章同行展示。
+    // 状态单独成列：可用标记在状态列，不再跟平台徽章同行。
     expect(desktop.text()).toContain('availableChannels.status.available')
   })
 
-  it('renders a mobile-only readable surface with groups, rates, peaks, and model pricing chips', () => {
+  it('hides the description column when no displayed channel has a description', () => {
+    const wrapper = mountTable({
+      rows: [
+        {
+          name: 'Plain channel',
+          description: '',
+          platforms: [
+            { platform: 'openai', available: false, groups: [], supported_models: [] },
+            { platform: 'meta', available: true, groups: [], supported_models: [] },
+          ],
+        },
+      ],
+    })
+    const desktop = wrapper.get('[data-testid="desktop-channels"]')
+
+    // 列顺序：模型组、平台、状态、支持的模型。
+    expect(desktop.findAll('thead th')).toHaveLength(4)
+    const headers = desktop.findAll('thead th').map((th) => th.text())
+    expect(headers).toEqual(['Model Group', 'Platform', 'Status', 'Models and pricing'])
+    expect(desktop.text()).not.toContain('Description')
+    expect(desktop.text()).toContain('Plain channel')
+    // 状态列同时展示可用与不可用两种值。
+    expect(desktop.text()).toContain('availableChannels.status.available')
+    expect(desktop.text()).toContain('availableChannels.status.unavailable')
+  })
+
+  it('renders a mobile-only readable surface with status and model pricing chips', () => {
     const wrapper = mountTable()
     const mobile = wrapper.get('[data-testid="mobile-channels"]')
 
@@ -139,17 +167,15 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(mobile.classes()).toContain('overflow-x-hidden')
     expect(mobile.text()).toContain('Primary channel')
     expect(mobile.text()).toContain('Fast and reliable access')
-    // 分组标签与「公开」前缀已拿掉：分组徽章本身仍在（见下方 data-group-badge 断言）。
+    // 分组列已整个拿掉：没有分组徽章、没有「专属」/「公开」标签。
+    expect(mobile.findAll('[data-group-badge]')).toHaveLength(0)
     expect(mobile.text()).not.toContain('Groups and rates')
-    expect(mobile.text()).toContain('Models and pricing')
-    expect(mobile.text()).toContain('availableChannels.exclusive')
+    expect(mobile.text()).not.toContain('availableChannels.exclusive')
     expect(mobile.text()).not.toContain('availableChannels.public')
-    expect(mobile.get('[data-group-badge]').text()).toBe('Exclusive Pro:1.2:0.8')
-    expect(mobile.findAll('[data-group-badge]')).toHaveLength(2)
-    expect(mobile.get('[data-icon="clock"]')).toBeTruthy()
-    expect(mobile.text()).toContain('08:00')
-    expect(mobile.text()).toContain('10:00')
-    expect(mobile.text()).toContain('×1.5')
+    expect(mobile.text()).toContain('Models and pricing')
+    // 状态单独一项，值与桌面端一致。
+    expect(mobile.text()).toContain('Status')
+    expect(mobile.text()).toContain('availableChannels.status.available')
     expect(mobile.get('[data-model-chip]').text()).toBe('claude-test:No pricing')
     expect(mobile.findAll('.max-w-full')).not.toHaveLength(0)
   })
@@ -169,9 +195,9 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(mobile.text()).toContain('Fallback channel')
     expect(mobile.text()).toContain('openai')
     expect(mobile.text()).toContain('No models')
-    // 不可用平台显示暂无可用标记。
-    expect(mobile.text()).toContain('availableChannels.status.unavailable')
-    expect(mobile.findAll('dd')[0].text()).toBe('-')
+    // 描述为空时不显示描述段落；状态单独一项，显示不可用标记。
+    expect(mobile.find('header p').exists()).toBe(false)
+    expect(mobile.findAll('dd')[0].text()).toContain('availableChannels.status.unavailable')
   })
 
   it('provides loading and empty states on both responsive surfaces', async () => {

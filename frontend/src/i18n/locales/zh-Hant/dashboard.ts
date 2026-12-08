@@ -637,7 +637,7 @@ export default {
     empty: '暫無可用平台',
     status: {
       available: '可用',
-      unavailable: '暫無可用',
+      unavailable: '不可用',
     },
     noModels: '未配置模型',
     noPricing: '未配置定價',
@@ -646,9 +646,10 @@ export default {
     exclusiveTooltip: '管理員授權給你的專屬分組',
     publicTooltip: '對所有使用者公開的分組',
     columns: {
-      name: '渠道名',
+      name: '模型組',
       description: '描述',
       platform: '平臺',
+      status: '狀態',
       groups: '我可訪問的分組',
       supportedModels: '支援模型'
     },
