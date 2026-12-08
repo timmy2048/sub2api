@@ -10,10 +10,10 @@
         <tr class="border-b border-gray-100 bg-gray-50/50 text-xs font-medium uppercase tracking-wide text-gray-500 dark:border-dark-700 dark:bg-dark-800/50 dark:text-gray-400">
           <th class="w-[180px] px-4 py-3 text-center">{{ columns.name }}</th>
           <!-- 描述列：只有至少一个展示的渠道有非空描述时才渲染。 -->
-          <th v-if="hasDescription" class="w-[200px] px-4 py-3 text-left">{{ columns.description }}</th>
-          <th class="w-[160px] px-4 py-3 text-left">{{ columns.platform }}</th>
+          <th v-if="hasDescription" class="w-[200px] px-4 py-3 text-center">{{ columns.description }}</th>
+          <th class="w-[160px] px-4 py-3 text-center">{{ columns.platform }}</th>
           <th class="w-[120px] px-4 py-3 text-center">{{ columns.status }}</th>
-          <th class="px-4 py-3 text-left">{{ columns.supportedModels }}</th>
+          <th class="px-4 py-3 text-center">{{ columns.supportedModels }}</th>
         </tr>
       </thead>
       <tbody v-if="loading">
