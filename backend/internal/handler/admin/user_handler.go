@@ -136,6 +136,7 @@ func (h *UserHandler) List(c *gin.Context) {
 	filters := service.UserListFilters{
 		Status:     c.Query("status"),
 		Role:       c.Query("role"),
+		Source:     strings.TrimSpace(c.Query("source")),
 		Search:     search,
 		GroupName:  strings.TrimSpace(c.Query("group_name")),
 		Attributes: parseAttributeFilters(c),

@@ -15,6 +15,7 @@ import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
 import { applyLocale, getLocale } from '@/i18n'
 import { readLanguageEnvironment, resolveNavigationLocale } from '@/i18n/preference'
+import { captureUserSource } from '@/utils/userSource'
 
 /**
  * Route definitions with lazy loading
@@ -858,6 +859,10 @@ function isBackendModePublicRouteAllowed(path: string, hasPendingAuthSession: bo
 router.beforeEach(async (to, _from, next) => {
   // 开始导航加载状态
   navigationLoading.startNavigation()
+
+  // Capture the acquisition source on first landing (first-touch only;
+  // captureUserSource never overwrites an already stored source).
+  captureUserSource()
 
   const authStore = useAuthStore()
 

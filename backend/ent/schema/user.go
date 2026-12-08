@@ -87,6 +87,12 @@ func (User) Fields() []ent.Field {
 				}
 			}).
 			Default("email"),
+		// Acquisition source (Option A): where the user came from, captured
+		// once at registration. Plain string key on purpose — no validator —
+		// so a new utm_source value works without a code change; the frontend
+		// maps known keys to labels and shows unknown keys as-is.
+		field.String("source").
+			Default("direct"),
 		field.Time("last_login_at").
 			Optional().
 			Nillable().

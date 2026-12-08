@@ -261,6 +261,7 @@ func (s *Service) ensure(ctx context.Context, identity Identity) (*Account, *ser
 		RPMLimit:             s.defaults.RPMLimit(ctx),
 		Status:               service.StatusActive,
 		SignupSource:         service.SignupSourceTelegram,
+		Source:               "telegram",
 		RestrictPublicGroups: true,
 		AllowedGroups:        []int64{group.ID},
 	}
