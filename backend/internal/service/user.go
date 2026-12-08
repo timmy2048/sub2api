@@ -32,6 +32,10 @@ type User struct {
 	// value expected in JWT claims and refresh-token state.
 	TokenVersionResolved bool
 	SignupSource         string
+	// Source is the acquisition source (Option A): where the user came from,
+	// captured once at registration (utm_source / Referer domain / invite /
+	// telegram). Plain string key; unknown keys are stored as-is.
+	Source               string
 	LastLoginAt          *time.Time
 	LastActiveAt         *time.Time
 	LastUsedAt           *time.Time

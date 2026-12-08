@@ -18,6 +18,8 @@ type User struct {
 	FrozenBalance float64    `json:"frozen_balance"`
 	Concurrency   int        `json:"concurrency"`
 	Status        string     `json:"status"`
+	// Source is the acquisition source key (Option A), e.g. zhihu / direct.
+	Source        string     `json:"source"`
 	AllowedGroups []int64    `json:"allowed_groups"`
 	LastActiveAt  *time.Time `json:"last_active_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`

@@ -468,6 +468,7 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
+import { clearUserSource, userSourcePayload } from '@/utils/userSource'
 import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
@@ -1188,7 +1189,8 @@ function registrationPayload(code: string) {
     tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
     promo_code: formData.promo_code || undefined,
     invitation_code: formData.invitation_code || undefined,
-    ...(affCode ? { aff_code: affCode } : {})
+    ...(affCode ? { aff_code: affCode } : {}),
+    ...userSourcePayload()
   }
 }
 
@@ -1205,6 +1207,7 @@ async function handleConfirmCode(): Promise<void> {
   try {
     await authStore.register(registrationPayload(code))
     clearAffiliateReferralCode()
+    clearUserSource()
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))
     await router.push('/dashboard')
   } catch (error: unknown) {

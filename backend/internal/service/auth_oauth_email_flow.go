@@ -191,6 +191,8 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 	password string,
 	invitationCode string,
 	signupSource string,
+	source string,
+	affiliateCode string,
 ) (*TokenPair, *User, error) {
 	if s == nil {
 		return nil, nil, ErrServiceUnavailable
@@ -248,6 +250,7 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 		RPMLimit:     defaultRPMLimit,
 		Status:       StatusActive,
 		SignupSource: signupSource,
+		Source:       resolveRegistrationSource(source, invitationCode, affiliateCode),
 	}
 
 	if err := s.createUserWithRegistrationEmailGuard(ctx, user); err != nil {

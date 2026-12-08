@@ -151,6 +151,7 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		SetConcurrency(userIn.Concurrency).
 		SetStatus(userIn.Status).
 		SetSignupSource(userSignupSourceOrDefault(userIn.SignupSource)).
+		SetSource(userSourceOrDefault(userIn.Source)).
 		SetNillableLastLoginAt(userIn.LastLoginAt).
 		SetNillableLastActiveAt(userIn.LastActiveAt).
 		SetRpmLimit(userIn.RPMLimit).
@@ -551,6 +552,9 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 	if filters.Role != "" {
 		q = q.Where(dbuser.RoleEQ(filters.Role))
 	}
+	if filters.Source != "" {
+		q = q.Where(dbuser.SourceEQ(filters.Source))
+	}
 	if filters.Search != "" {
 		preds := []predicate.User{
 			dbuser.EmailContainsFold(filters.Search),
@@ -692,6 +696,9 @@ func userListOrder(params pagination.PaginationParams) []func(*entsql.Selector) 
 		defaultField = false
 	case "status":
 		field = dbuser.FieldStatus
+		defaultField = false
+	case "source":
+		field = dbuser.FieldSource
 		defaultField = false
 	case "created_at":
 		field = dbuser.FieldCreatedAt
@@ -1616,6 +1623,17 @@ func userSignupSourceOrDefault(signupSource string) string {
 	default:
 		return "email"
 	}
+}
+
+// userSourceOrDefault normalizes an acquisition source key (Option A).
+// Deliberately no allowlist: unknown keys are stored as-is so a new
+// utm_source value works without a code change. Empty means direct visit.
+func userSourceOrDefault(source string) string {
+	normalized := strings.TrimSpace(strings.ToLower(source))
+	if normalized == "" {
+		return "direct"
+	}
+	return normalized
 }
 
 // marshalExtraEmails serializes notify email entries to JSON for storage.

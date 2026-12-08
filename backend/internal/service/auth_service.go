@@ -166,11 +166,25 @@ func (s *AuthService) SetMCPGrantRevoker(revoker MCPGrantRevoker) {
 
 // Register 用户注册，返回token和用户
 func (s *AuthService) Register(ctx context.Context, email, password string) (string, *User, error) {
-	return s.RegisterWithVerification(ctx, email, password, "", "", "", "")
+	return s.RegisterWithVerification(ctx, email, password, "", "", "", "", "")
+}
+
+// resolveRegistrationSource resolves the acquisition source (Option A) for a
+// new user. An invitation / affiliate referral code wins over any UTM or
+// Referer the visitor carried, because the inviter is the actual channel.
+func resolveRegistrationSource(source, invitationCode, affiliateCode string) string {
+	if strings.TrimSpace(invitationCode) != "" || strings.TrimSpace(affiliateCode) != "" {
+		return "invite"
+	}
+	normalized := strings.TrimSpace(strings.ToLower(source))
+	if normalized == "" {
+		return "direct"
+	}
+	return normalized
 }
 
 // RegisterWithVerification 用户注册（支持邮件验证、优惠码、邀请码和邀请返利码），返回token和用户。
-func (s *AuthService) RegisterWithVerification(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode string) (string, *User, error) {
+func (s *AuthService) RegisterWithVerification(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode, source string) (string, *User, error) {
 	// 检查是否开放注册（默认关闭：settingService 未配置时不允许注册）
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		return "", nil, ErrRegDisabled
@@ -253,6 +267,7 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		Concurrency:  grantPlan.Concurrency,
 		RPMLimit:     defaultRPMLimit,
 		Status:       StatusActive,
+		Source:       resolveRegistrationSource(source, invitationCode, affiliateCode),
 	}
 
 	if err := s.createUserAndClaimInvitation(ctx, user, invitationRedeemCode); err != nil {

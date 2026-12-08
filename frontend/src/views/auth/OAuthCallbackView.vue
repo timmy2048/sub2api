@@ -163,6 +163,7 @@ import {
   loadOAuthAffiliateCode,
   oauthAffiliatePayload
 } from '@/utils/oauthAffiliate'
+import { clearUserSource, userSourcePayload } from '@/utils/userSource'
 
 const route = useRoute()
 const router = useRouter()
@@ -278,6 +279,7 @@ async function finalizeTokenResponse(tokenResponse: OAuthTokenResponse, redirect
     window.sessionStorage.removeItem(EMAIL_OAUTH_PENDING_PROVIDER_KEY)
   }
   clearAllAffiliateReferralCodes()
+  clearUserSource()
   appStore.showSuccess(t('auth.loginSuccess'))
   await router.replace(sanitizeRedirectPath(redirect))
 }
@@ -342,9 +344,10 @@ async function handleSubmitRegistration() {
 
   isSubmitting.value = true
   try {
-    const payload: { password: string; invitation_code?: string; aff_code?: string } = {
+    const payload: { password: string; invitation_code?: string; aff_code?: string; source?: string } = {
       password: password.value,
-      ...oauthAffiliatePayload(loadOAuthAffiliateCode())
+      ...oauthAffiliatePayload(loadOAuthAffiliateCode()),
+      ...userSourcePayload()
     }
     if (invitationRequired.value) {
       payload.invitation_code = code

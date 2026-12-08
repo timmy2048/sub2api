@@ -340,6 +340,7 @@ type completeEmailOAuthRequest struct {
 	Password       string `json:"password" binding:"required,min=6"`
 	InvitationCode string `json:"invitation_code,omitempty"`
 	AffCode        string `json:"aff_code,omitempty"`
+	Source         string `json:"source,omitempty"` // 获客来源 key（Option A）
 }
 
 func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider string) {
@@ -378,6 +379,8 @@ func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider st
 		req.Password,
 		strings.TrimSpace(req.InvitationCode),
 		strings.TrimSpace(session.ProviderType),
+		strings.TrimSpace(req.Source),
+		affiliateCode,
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)
