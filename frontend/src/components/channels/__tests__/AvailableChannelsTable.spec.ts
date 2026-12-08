@@ -123,7 +123,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     const headers = desktop.findAll('thead th').map((th) => th.text())
     expect(headers).toEqual(['Model Group', 'Description', 'Platform', 'Status', 'Models and pricing'])
     // 表头全部在各自列内水平居中，与正文中心对齐。
-    expect(desktop.findAll('thead th').every((th) => th.classes().includes('text-center'))).toBe(true)
+    expect(desktop.findAll('thead th').every((th) => th.classes().includes('!text-center'))).toBe(true)
     expect(desktop.text()).toContain('Primary channel')
     expect(desktop.text()).toContain('Fast and reliable access')
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(0)
@@ -155,7 +155,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     const headers = desktop.findAll('thead th').map((th) => th.text())
     expect(headers).toEqual(['Model Group', 'Platform', 'Status', 'Models and pricing'])
     // 无描述列时四个表头同样全部居中。
-    expect(desktop.findAll('thead th').every((th) => th.classes().includes('text-center'))).toBe(true)
+    expect(desktop.findAll('thead th').every((th) => th.classes().includes('!text-center'))).toBe(true)
     expect(desktop.text()).not.toContain('Description')
     expect(desktop.text()).toContain('Plain channel')
     // 状态列同时展示可用与不可用两种值。
