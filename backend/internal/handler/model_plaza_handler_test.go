@@ -280,6 +280,12 @@ type plazaVaryGroupRepo struct{ service.GroupRepository }
 
 func (plazaVaryGroupRepo) ListActive(context.Context) ([]service.Group, error) { return nil, nil }
 
+// GetByIDLite returns not-found: the handler must degrade gracefully
+// (omit russian_rate_multiplier) instead of failing the plaza response.
+func (plazaVaryGroupRepo) GetByIDLite(context.Context, int64) (*service.Group, error) {
+	return nil, service.ErrGroupNotFound
+}
+
 func TestModelPlazaHandler_VaryKeepsCORSOrigin(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewModelPlazaHandler(

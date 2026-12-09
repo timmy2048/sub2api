@@ -122,11 +122,11 @@ func TestRegistrationCodeIsRequiredWhenSubmittedEvenIfToggleIsOff(t *testing.T) 
 		SettingKeyEmailVerifyEnabled:  "false",
 	}, cache, nil)
 
-	_, _, err := svc.RegisterWithVerification(context.Background(), "user@test.com", "password", "000000", "", "", "")
+	_, _, err := svc.RegisterWithVerification(context.Background(), "user@test.com", "password", "000000", "", "", "", "")
 	require.ErrorIs(t, err, ErrInvalidVerifyCode)
 	require.Nil(t, repo.created)
 
-	_, user, err := svc.RegisterWithVerification(context.Background(), "user@test.com", "password", "135790", "", "", "")
+	_, user, err := svc.RegisterWithVerification(context.Background(), "user@test.com", "password", "135790", "", "", "", "")
 	require.NoError(t, err)
 	require.NotNil(t, user)
 	require.NotContains(t, strings.Join([]string{user.Email}, ""), "135790")
