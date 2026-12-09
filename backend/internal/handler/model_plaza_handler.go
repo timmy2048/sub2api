@@ -104,6 +104,10 @@ type modelPlazaGroup struct {
 type modelPlazaResponse struct {
 	Description string            `json:"description"`
 	Groups      []modelPlazaGroup `json:"groups"`
+	// RussianRateMultiplier 俄罗斯组（group 5）的 rate_multiplier，供 ru.sujinai.com
+	// 计价用：俄语站价格 = 官方价 × 该值 × 实时汇率。读库失败时省略该字段，
+	// 俄语站用内置 2 倍 fallback。
+	RussianRateMultiplier *float64 `json:"russian_rate_multiplier,omitempty"`
 }
 
 // Get 返回模型广场数据。
@@ -152,13 +156,23 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 
 	visible := filterPlazaVisibleGroups(groups, allowedGroups, restrictPublicGroups)
 
+	// 俄罗斯组倍率供 ru.sujinai.com 计价：读不到时省略字段（俄语站用 2 倍 fallback），
+	// 不能因为它失败而让整个广场报错。
+	var russianRate *float64
+	if rate, err := h.plazaService.RussianRateMultiplier(c.Request.Context()); err != nil {
+		slog.Warn("model_plaza_russian_rate_failed", "error", err)
+	} else {
+		russianRate = &rate
+	}
+
 	// 广场可匿名访问，分组文案随请求语言变化，提示中间缓存按语言区分。
 	// 追加而非覆盖：CORS 中间件已为具体来源写入 Vary: Origin。
 	c.Writer.Header().Add("Vary", "Accept-Language")
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"))
 	response.Success(c, modelPlazaResponse{
-		Description: rt.Description,
-		Groups:      out,
+		Description:           rt.Description,
+		Groups:                out,
+		RussianRateMultiplier: russianRate,
 	})
 }
 

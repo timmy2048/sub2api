@@ -251,6 +251,8 @@ func TestRegisterVerifiedOAuthEmailAccount_NonWhitelistDomainLimit(t *testing.T)
 		"secret-123",
 		"",
 		"oidc",
+		"",
+		"",
 	)
 
 	require.ErrorIs(t, err, ErrEmailDomainRegistrationLimit)

@@ -582,3 +582,50 @@ func TestListGroups_TimePricingPassthrough(t *testing.T) {
 	// 展示单价为标准时段价
 	require.InDelta(t, 0.28e-6, *m.Pricing.InputPrice, 1e-15)
 }
+
+// stubGroupRepoWithRussian overrides GetByIDLite to return a fixed group for
+// the Russian group ID, used by RussianRateMultiplier tests.
+type stubGroupRepoWithRussian struct {
+	*stubGroupRepoForAvailable
+	group *Group
+	err   error
+}
+
+func (s *stubGroupRepoWithRussian) GetByIDLite(ctx context.Context, id int64) (*Group, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	if s.group != nil && id == s.group.ID {
+		return s.group, nil
+	}
+	return nil, ErrGroupNotFound
+}
+
+func TestRussianRateMultiplier_ReturnsGroupRate(t *testing.T) {
+	repo := &stubGroupRepoWithRussian{stubGroupRepoForAvailable: &stubGroupRepoForAvailable{}, group: &Group{ID: RussianGroupID, Name: "俄罗斯组", RateMultiplier: 2.0}}
+	svc := NewModelPlazaService(nil, repo, nil, nil, nil)
+	rate, err := svc.RussianRateMultiplier(context.Background())
+	require.NoError(t, err)
+	require.InDelta(t, 2.0, rate, 1e-12)
+}
+
+func TestRussianRateMultiplier_MissingGroupErrors(t *testing.T) {
+	repo := &stubGroupRepoWithRussian{stubGroupRepoForAvailable: &stubGroupRepoForAvailable{}}
+	svc := NewModelPlazaService(nil, repo, nil, nil, nil)
+	_, err := svc.RussianRateMultiplier(context.Background())
+	require.Error(t, err)
+}
+
+func TestRussianRateMultiplier_RepoErrorPropagates(t *testing.T) {
+	repo := &stubGroupRepoWithRussian{stubGroupRepoForAvailable: &stubGroupRepoForAvailable{}, err: errors.New("db down")}
+	svc := NewModelPlazaService(nil, repo, nil, nil, nil)
+	_, err := svc.RussianRateMultiplier(context.Background())
+	require.Error(t, err)
+}
+
+func TestRussianRateMultiplier_NonPositiveRateErrors(t *testing.T) {
+	repo := &stubGroupRepoWithRussian{stubGroupRepoForAvailable: &stubGroupRepoForAvailable{}, group: &Group{ID: RussianGroupID, Name: "俄罗斯组", RateMultiplier: 0}}
+	svc := NewModelPlazaService(nil, repo, nil, nil, nil)
+	_, err := svc.RussianRateMultiplier(context.Background())
+	require.Error(t, err)
+}

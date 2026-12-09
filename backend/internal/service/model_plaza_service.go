@@ -91,6 +91,33 @@ func NewModelPlazaService(
 	}
 }
 
+// RussianGroupID 俄罗斯组（ru.sujinai.com 计价倍率 Y 的来源）的分组 ID。
+// 俄语站价格 = 官方价 × 该分组的 rate_multiplier × 实时汇率。
+// 该值由管理员在后台分组管理里改，改完俄语站下次打开页面即生效。
+const RussianGroupID int64 = 5
+
+// RussianRateMultiplier 返回俄罗斯组当前的 rate_multiplier。
+//
+// 每次请求实时读库，不缓存；管理员在后台改完倍率后，俄语站下次打开页面即生效。
+// 分组不存在、读库失败或倍率不是正数时返回错误，由调用方降级处理（接口里
+// 省略该字段，俄语站用内置 2 倍 fallback），不影响广场本身返回。
+func (s *ModelPlazaService) RussianRateMultiplier(ctx context.Context) (float64, error) {
+	if s.groupRepo == nil {
+		return 0, fmt.Errorf("group repository is not configured")
+	}
+	group, err := s.groupRepo.GetByIDLite(ctx, RussianGroupID)
+	if err != nil {
+		return 0, fmt.Errorf("load russian group %d: %w", RussianGroupID, err)
+	}
+	if group == nil {
+		return 0, fmt.Errorf("russian group %d not found", RussianGroupID)
+	}
+	if group.RateMultiplier <= 0 {
+		return 0, fmt.Errorf("russian group %d has non-positive rate multiplier %v", RussianGroupID, group.RateMultiplier)
+	}
+	return group.RateMultiplier, nil
+}
+
 // ListGroups 返回模型广场数据：每个活跃分组附带其可用模型与定价。
 //
 // 模型枚举口径与 ListAvailable 一致（Active 渠道、SupportedModels ∪ 全局定价回落、
