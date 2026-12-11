@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -189,4 +190,23 @@ func openAICompatibleSelectionErrorForLog(err error, platform string) error {
 		return err
 	}
 	return fmt.Errorf("%s", message)
+}
+
+// exclusiveBusyClassification 把专属锁定调度的忙碌错误映射为
+// 503 + Retry-After。返回 ok=false 表示不是专属忙碌错误。
+// 调用方须在 failover 判定之前处理，避免换号重试风暴。
+func exclusiveBusyClassification(err error) (noAccountErrorClassification, int, bool) {
+	var busy *service.ExclusiveBusyError
+	if !errors.As(err, &busy) {
+		return noAccountErrorClassification{}, 0, false
+	}
+	retryAfter := int(busy.RetryAfter.Seconds())
+	if retryAfter < 1 {
+		retryAfter = 1
+	}
+	return noAccountErrorClassification{
+		Status:  http.StatusServiceUnavailable,
+		ErrType: "api_error",
+		Message: "All dedicated accounts are currently busy. Please retry later.",
+	}, retryAfter, true
 }

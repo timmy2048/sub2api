@@ -1516,6 +1516,9 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 		// Anthropic shared-window and Fable-only threshold checks run on this
 		// projection. UpdateExtra refreshes both payloads without a bucket rebuild.
 		"session_window_utilization",
+		// 漏斗冷却读采样时间与历史算消耗速率，缺失时冷却退化为最小间隔。
+		"passive_usage_sampled_at",
+		"passive_usage_5h_history",
 		"passive_usage_7d_utilization",
 		"passive_usage_7d_reset",
 		"passive_usage_7d_oi_utilization",

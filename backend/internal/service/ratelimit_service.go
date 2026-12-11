@@ -2208,7 +2208,7 @@ var passiveWeeklyUsageWindows = [...][2]string{
 // otherwise lose its 7d F reading at every rollover until the weekly reset.
 // Readings with no reset, or a reset that has passed, are stale and cleared.
 func rolloverPassiveUsageClears(extra map[string]any, now time.Time) map[string]any {
-	updates := map[string]any{"session_window_utilization": nil}
+	updates := map[string]any{"session_window_utilization": nil, PassiveUsage5hHistoryExtraKey: nil}
 	kept := false
 	for _, keys := range passiveWeeklyUsageWindows {
 		if reset := parseExtraFloat64(extra[keys[1]]); reset > 0 && time.Unix(int64(reset), 0).After(now) {
@@ -2233,6 +2233,10 @@ func (s *RateLimitService) samplePassiveUsageFromHeaders(ctx context.Context, ac
 	if utilStr := headers.Get("anthropic-ratelimit-unified-5h-utilization"); utilStr != "" {
 		if util, err := strconv.ParseFloat(utilStr, 64); err == nil {
 			extraUpdates["session_window_utilization"] = util
+			// 漏斗冷却需要消耗速率：节流追加利用率采样历史。
+			if hist := AppendUtilizationHistory(ParseUtilizationHistory(account.Extra[PassiveUsage5hHistoryExtraKey]), time.Now(), util); hist != nil {
+				extraUpdates[PassiveUsage5hHistoryExtraKey] = hist
+			}
 		}
 	}
 	// 7d utilization（0-1 小数）

@@ -34,11 +34,13 @@ func (s *GatewayService) SelectAccountForModel(ctx context.Context, groupID *int
 func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}) (*Account, error) {
 	// 优先检查 context 中的强制平台（/antigravity 路由）
 	var platform string
+	var resolvedGroup *Group
 	forcePlatform, hasForcePlatform := ctx.Value(ctxkey.ForcePlatform).(string)
 	if hasForcePlatform && forcePlatform != "" {
 		platform = forcePlatform
 	} else if groupID != nil {
 		group, resolvedGroupID, err := s.resolveGatewayGroup(ctx, groupID)
+		resolvedGroup = group
 		if err != nil {
 			return nil, err
 		}
@@ -73,6 +75,12 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 			"group_id", derefGroupID(groupID),
 			"model", requestedModel)
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
+	}
+
+	// 专属锁定调度：无槽位生命周期的选号路径（如 count-tokens）同样
+	// 必须 claim 独占锁，禁止绕过。身份取自认证 ctx。
+	if resolvedGroup.RunsExclusiveScheduling() {
+		return s.selectExclusiveAccountOnly(ctx, resolvedGroup, groupID, sessionHash, requestedModel, excludedIDs)
 	}
 
 	// anthropic/gemini 分组支持混合调度（包含启用了 mixed_scheduling 的 antigravity 账户）
@@ -126,6 +134,12 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			"group_id", derefGroupID(groupID),
 			"model", requestedModel)
 		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
+	}
+
+	// 专属锁定调度分流：开关开启的 anthropic 分组走独占锁选号，
+	// 必须排在 sticky 读取与降级路径之前；其余分组行为零变化。
+	if group.RunsExclusiveScheduling() {
+		return s.selectAccountExclusive(ctx, group, groupID, sessionHash, requestedModel, excludedIDs, metadataUserID, sub2apiUserID)
 	}
 
 	var stickyAccountID int64

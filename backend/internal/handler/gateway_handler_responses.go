@@ -208,6 +208,12 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				reqLog.Info("gateway.responses.account_select_aborted_client_disconnected", zap.Error(err))
 				return
 			}
+			if cls, retryAfter, ok := exclusiveBusyClassification(err); ok {
+				c.Header("Retry-After", strconv.Itoa(retryAfter))
+				markOpsRoutingCapacityLimited(c)
+				h.responsesErrorResponse(c, cls.Status, cls.ErrType, cls.Message)
+				return
+			}
 			if len(fs.FailedAccountIDs) == 0 {
 				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, effectiveAPIKeyPlatform(c, apiKey))
 				cls = classifySelectionFailureError(err, cls)

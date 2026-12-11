@@ -27,6 +27,46 @@ func (s *adminServiceImpl) ValidateSimpleModeGroupOperation(operation AdminGroup
 	return ValidateSimpleModeGroupOperation(s.cfg, operation)
 }
 
+// validateExclusiveSchedulingAccountMix 校验专属锁定调度分组的现有账号
+// 没有同时挂在共享分组上（共享路径不查锁，会击穿独占）。开启开关时调用。
+func (s *adminServiceImpl) validateExclusiveSchedulingAccountMix(ctx context.Context, group *Group) error {
+	if group == nil || !group.RunsExclusiveScheduling() {
+		return nil
+	}
+	accountIDs, err := s.groupRepo.GetAccountIDsByGroupIDs(ctx, []int64{group.ID})
+	if err != nil {
+		return fmt.Errorf("failed to list exclusive group accounts: %w", err)
+	}
+	if len(accountIDs) == 0 {
+		return nil
+	}
+	accounts, err := s.accountRepo.GetByIDs(ctx, accountIDs)
+	if err != nil {
+		return fmt.Errorf("failed to load exclusive group accounts: %w", err)
+	}
+	checked := make(map[int64]bool)
+	for _, acc := range accounts {
+		for _, ag := range acc.AccountGroups {
+			if ag.GroupID == group.ID {
+				continue
+			}
+			exclusive, ok := checked[ag.GroupID]
+			if !ok {
+				other, err := s.groupRepo.GetByIDLite(ctx, ag.GroupID)
+				if err != nil {
+					return fmt.Errorf("get group: %w", err)
+				}
+				exclusive = other.RunsExclusiveScheduling()
+				checked[ag.GroupID] = exclusive
+			}
+			if !exclusive {
+				return infraerrors.BadRequest("EXCLUSIVE_SCHEDULING_GROUP_MIX", "exclusive-scheduling accounts cannot also belong to shared-scheduling groups")
+			}
+		}
+	}
+	return nil
+}
+
 func (s *adminServiceImpl) ListGroups(ctx context.Context, page, pageSize int, platform, status, search string, isExclusive *bool, sortBy, sortOrder string) ([]Group, int64, error) {
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize, SortBy: sortBy, SortOrder: sortOrder}
 	var groups []Group
@@ -588,6 +628,9 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 			if !canCopyAccountsFromGroupPlatform(platform, srcGroup.Platform) {
 				return nil, fmt.Errorf("source group %d platform mismatch: expected %s, got %s", srcGroupID, platform, srcGroup.Platform)
 			}
+			if srcGroup.RunsExclusiveScheduling() != (exclusiveCfg.Enabled && platform == PlatformAnthropic) {
+				return nil, infraerrors.BadRequest("EXCLUSIVE_SCHEDULING_GROUP_MIX", "exclusive-scheduling accounts cannot also belong to shared-scheduling groups")
+			}
 		}
 
 		// 获取所有源分组的账号（去重）
@@ -1002,6 +1045,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	group.ExclusiveCooldownMaxSeconds = exclusiveCfg.CooldownMaxSeconds
 	group.ExclusiveSafetyRatio = exclusiveCfg.SafetyRatio
 	group.ExclusiveLockMaxConcurrency = exclusiveCfg.LockMaxConcurrency
+	if err := s.validateExclusiveSchedulingAccountMix(ctx, group); err != nil {
+		return nil, err
+	}
 	if input.ImagePrice1K != nil {
 		group.ImagePrice1K = normalizePrice(input.ImagePrice1K)
 	}
@@ -1205,6 +1251,9 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 			}
 			if !canCopyAccountsFromGroupPlatform(group.Platform, srcGroup.Platform) {
 				return nil, fmt.Errorf("source group %d platform mismatch: expected %s, got %s", srcGroupID, group.Platform, srcGroup.Platform)
+			}
+			if srcGroup.RunsExclusiveScheduling() != group.RunsExclusiveScheduling() {
+				return nil, infraerrors.BadRequest("EXCLUSIVE_SCHEDULING_GROUP_MIX", "exclusive-scheduling accounts cannot also belong to shared-scheduling groups")
 			}
 		}
 
