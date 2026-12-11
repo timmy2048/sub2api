@@ -44,6 +44,7 @@ type AdminHandlers struct {
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
 	Muse                   *admin.MuseSettingsHandler
+	ExclusiveUsage         *admin.ExclusiveUsageHandler
 }
 
 // Handlers contains all HTTP handlers

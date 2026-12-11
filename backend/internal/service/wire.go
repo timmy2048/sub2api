@@ -572,6 +572,23 @@ func ProvideOpsAlertEvaluatorService(
 	return svc
 }
 
+// ProvideAccountHealthEvaluatorService creates and starts the exclusive
+// account health evaluator (also samples concurrency peaks for the dashboard).
+func ProvideAccountHealthEvaluatorService(
+	repo ExclusiveUsageRepository,
+	accountRepo AccountRepository,
+	rateLimitService *RateLimitService,
+	emailService *EmailService,
+	settingRepo SettingRepository,
+	settingService *SettingService,
+	concurrencyService *ConcurrencyService,
+	redisClient *redis.Client,
+) *AccountHealthEvaluatorService {
+	svc := NewAccountHealthEvaluatorService(repo, accountRepo, rateLimitService, emailService, settingRepo, settingService, concurrencyService, redisClient)
+	svc.Start()
+	return svc
+}
+
 // ProvideOpsCleanupService creates and starts OpsCleanupService (cron scheduled).
 // channelMonitorSvc 让维护任务（聚合 + 历史/聚合软删）跟随 ops 清理 cron 一起跑，
 // 共享 leader lock + heartbeat。
@@ -964,6 +981,8 @@ var ProviderSet = wire.NewSet(
 	NewAnnouncementService,
 	NewAdminService,
 	ProvideGatewayService,
+	NewExclusiveUsageService,
+	ProvideAccountHealthEvaluatorService,
 	NewOpenAIGatewayService,
 	ProvideImageStorageSettingService,
 	ProvideImageTaskService,

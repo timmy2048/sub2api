@@ -657,6 +657,16 @@ export interface AdminGroup extends Group {
   profit_min_margin: number
   profit_safety_buffer: number
 
+  // 专属方案锁定调度（首期仅 anthropic 平台；与 is_exclusive 可见性解耦）。
+  // 仅管理员可见，不得下放到 Group。
+  exclusive_scheduling_enabled: boolean
+  exclusive_idle_release_minutes: number
+  exclusive_preempt_idle_minutes: number
+  exclusive_cooldown_min_seconds: number
+  exclusive_cooldown_max_seconds: number
+  exclusive_safety_ratio: number
+  exclusive_lock_max_concurrency: number
+
   // 模型路由配置（仅管理员可见，内部信息）
   model_routing: Record<string, number[]> | null
   model_routing_enabled: boolean
@@ -856,6 +866,14 @@ export interface CreateGroupRequest {
   profit_control_enabled?: boolean
   profit_min_margin?: number
   profit_safety_buffer?: number
+  // 专属方案锁定调度（首期仅 anthropic 平台；与 is_exclusive 可见性解耦）
+  exclusive_scheduling_enabled?: boolean
+  exclusive_idle_release_minutes?: number
+  exclusive_preempt_idle_minutes?: number
+  exclusive_cooldown_min_seconds?: number
+  exclusive_cooldown_max_seconds?: number
+  exclusive_safety_ratio?: number
+  exclusive_lock_max_concurrency?: number
   claude_code_only?: boolean
   fallback_group_id?: number | null
   fallback_group_id_on_invalid_request?: number | null
@@ -925,6 +943,14 @@ export interface UpdateGroupRequest {
   profit_control_enabled?: boolean
   profit_min_margin?: number
   profit_safety_buffer?: number
+  // 专属方案锁定调度（首期仅 anthropic 平台；与 is_exclusive 可见性解耦）
+  exclusive_scheduling_enabled?: boolean
+  exclusive_idle_release_minutes?: number
+  exclusive_preempt_idle_minutes?: number
+  exclusive_cooldown_min_seconds?: number
+  exclusive_cooldown_max_seconds?: number
+  exclusive_safety_ratio?: number
+  exclusive_lock_max_concurrency?: number
   claude_code_only?: boolean
   fallback_group_id?: number | null
   fallback_group_id_on_invalid_request?: number | null

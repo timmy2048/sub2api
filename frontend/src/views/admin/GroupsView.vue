@@ -1260,6 +1260,20 @@
           </div>
         </div>
 
+        <!-- 专属方案锁定调度（仅 anthropic 平台，组件内按 platform 控制显隐） -->
+        <ExclusiveGroupConfigFields
+          id-prefix="create-group-exclusive"
+          :platform="createForm.platform"
+          v-model:enabled="createForm.exclusive_scheduling_enabled"
+          v-model:idle-release-minutes="createForm.exclusive_idle_release_minutes"
+          v-model:preempt-idle-minutes="createForm.exclusive_preempt_idle_minutes"
+          v-model:cooldown-min-seconds="createForm.exclusive_cooldown_min_seconds"
+          v-model:cooldown-max-seconds="createForm.exclusive_cooldown_max_seconds"
+          v-model:safety-ratio="createForm.exclusive_safety_ratio"
+          v-model:lock-max-concurrency="createForm.exclusive_lock_max_concurrency"
+        />
+
+
         <!-- 支持的模型系列（仅 antigravity 平台） -->
         <div v-if="createForm.platform === 'antigravity'" class="border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
@@ -2857,6 +2871,19 @@
           </div>
         </div>
 
+        <!-- 专属方案锁定调度（仅 anthropic 平台，组件内按 platform 控制显隐） -->
+        <ExclusiveGroupConfigFields
+          id-prefix="edit-group-exclusive"
+          :platform="editForm.platform"
+          v-model:enabled="editForm.exclusive_scheduling_enabled"
+          v-model:idle-release-minutes="editForm.exclusive_idle_release_minutes"
+          v-model:preempt-idle-minutes="editForm.exclusive_preempt_idle_minutes"
+          v-model:cooldown-min-seconds="editForm.exclusive_cooldown_min_seconds"
+          v-model:cooldown-max-seconds="editForm.exclusive_cooldown_max_seconds"
+          v-model:safety-ratio="editForm.exclusive_safety_ratio"
+          v-model:lock-max-concurrency="editForm.exclusive_lock_max_concurrency"
+        />
+
         <!-- 支持的模型系列（仅 antigravity 平台） -->
         <div v-if="editForm.platform === 'antigravity'" class="border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
@@ -4220,6 +4247,7 @@ import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipl
 import GroupRPMOverridesModal from "@/components/admin/group/GroupRPMOverridesModal.vue";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
 import ReasoningEffortPolicyFields from "@/components/admin/group/ReasoningEffortPolicyFields.vue";
+import ExclusiveGroupConfigFields from "@/components/admin/group/ExclusiveGroupConfigFields.vue";
 import CodexManifestAccountsField from "@/components/admin/group/CodexManifestAccountsField.vue";
 import PricingEntryCard from "@/components/admin/channel/PricingEntryCard.vue";
 import type { PricingFormEntry } from "@/components/admin/channel/types";
@@ -4269,6 +4297,13 @@ import {
   validateProfitControlFormState,
   type ProfitControlFormState,
 } from "./groupsProfitControl";
+import {
+  exclusiveSchedulingRequestFields,
+  isExclusiveSchedulingPlatform,
+  resetExclusiveSchedulingFormState,
+  validateExclusiveSchedulingFormState,
+  type ExclusiveSchedulingFormState,
+} from "./groupsExclusive";
 import {
   normalizeReasoningEffortForPlatform,
   normalizeReasoningEffortOverLimit,
@@ -4908,6 +4943,14 @@ const createForm = reactive({
   profit_control_enabled: false,
   profit_min_margin_percent: 0,
   profit_safety_buffer_percent: 0,
+  // 专属方案锁定调度（仅 anthropic 平台；与 is_exclusive 可见性解耦）
+  exclusive_scheduling_enabled: false,
+  exclusive_idle_release_minutes: 12,
+  exclusive_preempt_idle_minutes: 3,
+  exclusive_cooldown_min_seconds: 60,
+  exclusive_cooldown_max_seconds: 3600,
+  exclusive_safety_ratio: 0.85,
+  exclusive_lock_max_concurrency: 5,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
   fallback_group_id: null as number | null,
@@ -5276,6 +5319,14 @@ const editForm = reactive({
   profit_control_enabled: false,
   profit_min_margin_percent: 0,
   profit_safety_buffer_percent: 0,
+  // 专属方案锁定调度（仅 anthropic 平台；与 is_exclusive 可见性解耦）
+  exclusive_scheduling_enabled: false,
+  exclusive_idle_release_minutes: 12,
+  exclusive_preempt_idle_minutes: 3,
+  exclusive_cooldown_min_seconds: 60,
+  exclusive_cooldown_max_seconds: 3600,
+  exclusive_safety_ratio: 0.85,
+  exclusive_lock_max_concurrency: 5,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
   fallback_group_id: null as number | null,
@@ -5748,6 +5799,7 @@ const closeCreateModal = () => {
   createForm.profit_control_enabled = false;
   createForm.profit_min_margin_percent = 0;
   createForm.profit_safety_buffer_percent = 0;
+  resetExclusiveSchedulingFormState(createForm);
   createForm.claude_code_only = false;
   createForm.fallback_group_id = null;
   createForm.fallback_group_id_on_invalid_request = null;
@@ -5809,6 +5861,18 @@ const validateProfitControlForm = (form: ProfitControlFormState): boolean => {
   return true;
 };
 
+// 专属方案表单辅助（默认值/校验/提交组装见 groupsExclusive.ts，便于单测）。
+const validateExclusiveSchedulingForm = (
+  form: ExclusiveSchedulingFormState,
+): boolean => {
+  const errorKey = validateExclusiveSchedulingFormState(form);
+  if (errorKey) {
+    appStore.showError(t(`admin.groups.exclusiveScheduling.${errorKey}`));
+    return false;
+  }
+  return true;
+};
+
 const validateGroupReasoningMultipliers = (pricing: PricingFormEntry[]): boolean => {
   for (const entry of pricing) {
     const error = validateReasoningEffortMultipliers(entry.reasoning_effort_multipliers, t);
@@ -5833,6 +5897,9 @@ const handleCreateGroup = async () => {
     return;
   }
   if (!validateProfitControlForm(createForm)) {
+    return;
+  }
+  if (!validateExclusiveSchedulingForm(createForm)) {
     return;
   }
   if (!validateGroupReasoningMultipliers(createForm.model_pricing)) return;
@@ -5915,6 +5982,8 @@ const handleCreateGroup = async () => {
       profit_safety_buffer: percentToDecimal(
         createForm.profit_safety_buffer_percent,
       ),
+      // 专属方案：非 anthropic 平台强制关，清空的数值回落默认值
+      ...exclusiveSchedulingRequestFields(createForm),
     };
     delete (requestData as Record<string, unknown>).profit_min_margin_percent;
     delete (requestData as Record<string, unknown>).profit_safety_buffer_percent;
@@ -6052,6 +6121,19 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.profit_safety_buffer_percent = decimalToPercent(
     group.profit_safety_buffer ?? 0,
   );
+  editForm.exclusive_scheduling_enabled =
+    group.exclusive_scheduling_enabled ?? false;
+  editForm.exclusive_idle_release_minutes =
+    group.exclusive_idle_release_minutes || 12;
+  editForm.exclusive_preempt_idle_minutes =
+    group.exclusive_preempt_idle_minutes || 3;
+  editForm.exclusive_cooldown_min_seconds =
+    group.exclusive_cooldown_min_seconds ?? 60;
+  editForm.exclusive_cooldown_max_seconds =
+    group.exclusive_cooldown_max_seconds || 3600;
+  editForm.exclusive_safety_ratio = group.exclusive_safety_ratio || 0.85;
+  editForm.exclusive_lock_max_concurrency =
+    group.exclusive_lock_max_concurrency ?? 5;
   editForm.claude_code_only = group.claude_code_only || false;
   editForm.fallback_group_id = group.fallback_group_id;
   editForm.fallback_group_id_on_invalid_request =
@@ -6141,6 +6223,7 @@ const closeEditModal = () => {
   editForm.profit_control_enabled = false;
   editForm.profit_min_margin_percent = 0;
   editForm.profit_safety_buffer_percent = 0;
+  resetExclusiveSchedulingFormState(editForm);
   editForm.video_rate_independent = false;
   editForm.video_rate_multiplier = 1;
   editForm.video_price_480p = null;
@@ -6179,6 +6262,9 @@ const handleUpdateGroup = async () => {
     return;
   }
   if (!validateProfitControlForm(editForm)) {
+    return;
+  }
+  if (!validateExclusiveSchedulingForm(editForm)) {
     return;
   }
   if (!validateGroupReasoningMultipliers(editForm.model_pricing)) return;
@@ -6278,6 +6364,8 @@ const handleUpdateGroup = async () => {
       profit_safety_buffer: percentToDecimal(
         editForm.profit_safety_buffer_percent,
       ),
+      // 专属方案：非 anthropic 平台强制关，清空的数值回落默认值
+      ...exclusiveSchedulingRequestFields(editForm),
     };
     delete (payload as Record<string, unknown>).profit_min_margin_percent;
     delete (payload as Record<string, unknown>).profit_safety_buffer_percent;
@@ -6654,6 +6742,9 @@ watch(
       createForm.profit_min_margin_percent = 0;
       createForm.profit_safety_buffer_percent = 0;
     }
+    if (!isExclusiveSchedulingPlatform(newVal)) {
+      resetExclusiveSchedulingFormState(createForm);
+    }
     createForm.max_reasoning_effort = normalizeReasoningEffortForPlatform(
       newVal,
       createForm.max_reasoning_effort,
@@ -6711,6 +6802,9 @@ watch(
       editForm.profit_control_enabled = false;
       editForm.profit_min_margin_percent = 0;
       editForm.profit_safety_buffer_percent = 0;
+    }
+    if (!isExclusiveSchedulingPlatform(newVal)) {
+      resetExclusiveSchedulingFormState(editForm);
     }
     editForm.max_reasoning_effort = normalizeReasoningEffortForPlatform(
       newVal,

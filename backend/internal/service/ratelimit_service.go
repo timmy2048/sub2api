@@ -144,6 +144,12 @@ func (s *RateLimitService) IsOpenAIAdvancedSchedulerStickyWeightedEnabled(ctx co
 	return gateway.isOpenAIAdvancedSchedulerStickyWeightedEnabled(ctx)
 }
 
+// NotifyAccountSchedulingBlocked 是 notifyAccountSchedulingBlocked 的导出
+// 包装，供专属账号健康评估器摘出账号时同步运行时阻断。
+func (s *RateLimitService) NotifyAccountSchedulingBlocked(account *Account, until time.Time, reason string) {
+	s.notifyAccountSchedulingBlocked(account, until, reason)
+}
+
 func (s *RateLimitService) notifyAccountSchedulingBlocked(account *Account, until time.Time, reason string) {
 	if s == nil || s.runtimeBlocker == nil || account == nil {
 		return
