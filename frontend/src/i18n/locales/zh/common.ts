@@ -170,6 +170,7 @@ export default {
     apiKeys: 'API 密钥',
     batchImage: '批量生图',
     usage: '使用记录',
+    exclusiveUsage: '专属用量',
     redeem: '兑换',
     affiliate: '邀请返利',
     affiliateManagement: '邀请返利',

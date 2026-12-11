@@ -214,6 +214,13 @@ type CreateGroupRequest struct {
 	ProfitControlEnabled            bool                          `json:"profit_control_enabled"`
 	ProfitMinMargin                 *float64                      `json:"profit_min_margin"`
 	ProfitSafetyBuffer              *float64                      `json:"profit_safety_buffer"`
+	ExclusiveSchedulingEnabled      bool                          `json:"exclusive_scheduling_enabled"`
+	ExclusiveIdleReleaseMinutes     *int                          `json:"exclusive_idle_release_minutes"`
+	ExclusivePreemptIdleMinutes     *int                          `json:"exclusive_preempt_idle_minutes"`
+	ExclusiveCooldownMinSeconds     *int                          `json:"exclusive_cooldown_min_seconds"`
+	ExclusiveCooldownMaxSeconds     *int                          `json:"exclusive_cooldown_max_seconds"`
+	ExclusiveSafetyRatio            *float64                      `json:"exclusive_safety_ratio"`
+	ExclusiveLockMaxConcurrency     *int                          `json:"exclusive_lock_max_concurrency"`
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
@@ -292,6 +299,13 @@ type UpdateGroupRequest struct {
 	ProfitControlEnabled            *bool                         `json:"profit_control_enabled"`
 	ProfitMinMargin                 *float64                      `json:"profit_min_margin"`
 	ProfitSafetyBuffer              *float64                      `json:"profit_safety_buffer"`
+	ExclusiveSchedulingEnabled      *bool                         `json:"exclusive_scheduling_enabled"`
+	ExclusiveIdleReleaseMinutes     *int                          `json:"exclusive_idle_release_minutes"`
+	ExclusivePreemptIdleMinutes     *int                          `json:"exclusive_preempt_idle_minutes"`
+	ExclusiveCooldownMinSeconds     *int                          `json:"exclusive_cooldown_min_seconds"`
+	ExclusiveCooldownMaxSeconds     *int                          `json:"exclusive_cooldown_max_seconds"`
+	ExclusiveSafetyRatio            *float64                      `json:"exclusive_safety_ratio"`
+	ExclusiveLockMaxConcurrency     *int                          `json:"exclusive_lock_max_concurrency"`
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
@@ -670,6 +684,33 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if req.ExclusiveSchedulingEnabled {
+		cfg := service.DefaultExclusiveSchedulingConfig()
+		cfg.Enabled = true
+		if req.ExclusiveIdleReleaseMinutes != nil {
+			cfg.IdleReleaseMinutes = *req.ExclusiveIdleReleaseMinutes
+		}
+		if req.ExclusivePreemptIdleMinutes != nil {
+			cfg.PreemptIdleMinutes = *req.ExclusivePreemptIdleMinutes
+		}
+		if req.ExclusiveCooldownMinSeconds != nil {
+			cfg.CooldownMinSeconds = *req.ExclusiveCooldownMinSeconds
+		}
+		if req.ExclusiveCooldownMaxSeconds != nil {
+			cfg.CooldownMaxSeconds = *req.ExclusiveCooldownMaxSeconds
+		}
+		if req.ExclusiveSafetyRatio != nil {
+			cfg.SafetyRatio = *req.ExclusiveSafetyRatio
+		}
+		if req.ExclusiveLockMaxConcurrency != nil {
+			cfg.LockMaxConcurrency = *req.ExclusiveLockMaxConcurrency
+		}
+		if err := service.ValidateExclusiveSchedulingConfig(service.NormalizeGroupPlatform(req.Platform), cfg); err != nil {
+			response.BadRequest(c, err.Error())
+			return
+		}
+	}
+
 	group, err := h.adminService.CreateGroup(c.Request.Context(), &service.CreateGroupInput{
 		Name:                            req.Name,
 		Description:                     req.Description,
@@ -699,6 +740,13 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		ProfitControlEnabled:            req.ProfitControlEnabled,
 		ProfitMinMargin:                 req.ProfitMinMargin,
 		ProfitSafetyBuffer:              req.ProfitSafetyBuffer,
+		ExclusiveSchedulingEnabled:      req.ExclusiveSchedulingEnabled,
+		ExclusiveIdleReleaseMinutes:     req.ExclusiveIdleReleaseMinutes,
+		ExclusivePreemptIdleMinutes:     req.ExclusivePreemptIdleMinutes,
+		ExclusiveCooldownMinSeconds:     req.ExclusiveCooldownMinSeconds,
+		ExclusiveCooldownMaxSeconds:     req.ExclusiveCooldownMaxSeconds,
+		ExclusiveSafetyRatio:            req.ExclusiveSafetyRatio,
+		ExclusiveLockMaxConcurrency:     req.ExclusiveLockMaxConcurrency,
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,
@@ -848,6 +896,13 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		ProfitControlEnabled:            req.ProfitControlEnabled,
 		ProfitMinMargin:                 req.ProfitMinMargin,
 		ProfitSafetyBuffer:              req.ProfitSafetyBuffer,
+		ExclusiveSchedulingEnabled:      req.ExclusiveSchedulingEnabled,
+		ExclusiveIdleReleaseMinutes:     req.ExclusiveIdleReleaseMinutes,
+		ExclusivePreemptIdleMinutes:     req.ExclusivePreemptIdleMinutes,
+		ExclusiveCooldownMinSeconds:     req.ExclusiveCooldownMinSeconds,
+		ExclusiveCooldownMaxSeconds:     req.ExclusiveCooldownMaxSeconds,
+		ExclusiveSafetyRatio:            req.ExclusiveSafetyRatio,
+		ExclusiveLockMaxConcurrency:     req.ExclusiveLockMaxConcurrency,
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,

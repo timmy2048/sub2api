@@ -888,8 +888,9 @@ type GatewayService struct {
 	deferredService       *DeferredService
 	concurrencyService    *ConcurrencyService
 	claudeTokenProvider   *ClaudeTokenProvider
-	sessionLimitCache     SessionLimitCache // 会话数量限制缓存（仅 Anthropic OAuth/SetupToken）
-	rpmCache              RPMCache          // RPM 计数缓存（仅 Anthropic OAuth/SetupToken）
+	sessionLimitCache     SessionLimitCache  // 会话数量限制缓存（仅 Anthropic OAuth/SetupToken）
+	exclusiveLockCache    ExclusiveLockCache // 专属锁定调度锁存储（fail-closed）
+	rpmCache              RPMCache           // RPM 计数缓存（仅 Anthropic OAuth/SetupToken）
 	userGroupRateResolver *userGroupRateResolver
 	userGroupRateCache    *gocache.Cache
 	userGroupRateSF       singleflight.Group

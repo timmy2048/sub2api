@@ -154,6 +154,20 @@ const (
 	FieldProfitMinMargin = "profit_min_margin"
 	// FieldProfitSafetyBuffer holds the string denoting the profit_safety_buffer field in the database.
 	FieldProfitSafetyBuffer = "profit_safety_buffer"
+	// FieldExclusiveSchedulingEnabled holds the string denoting the exclusive_scheduling_enabled field in the database.
+	FieldExclusiveSchedulingEnabled = "exclusive_scheduling_enabled"
+	// FieldExclusiveIdleReleaseMinutes holds the string denoting the exclusive_idle_release_minutes field in the database.
+	FieldExclusiveIdleReleaseMinutes = "exclusive_idle_release_minutes"
+	// FieldExclusivePreemptIdleMinutes holds the string denoting the exclusive_preempt_idle_minutes field in the database.
+	FieldExclusivePreemptIdleMinutes = "exclusive_preempt_idle_minutes"
+	// FieldExclusiveCooldownMinSeconds holds the string denoting the exclusive_cooldown_min_seconds field in the database.
+	FieldExclusiveCooldownMinSeconds = "exclusive_cooldown_min_seconds"
+	// FieldExclusiveCooldownMaxSeconds holds the string denoting the exclusive_cooldown_max_seconds field in the database.
+	FieldExclusiveCooldownMaxSeconds = "exclusive_cooldown_max_seconds"
+	// FieldExclusiveSafetyRatio holds the string denoting the exclusive_safety_ratio field in the database.
+	FieldExclusiveSafetyRatio = "exclusive_safety_ratio"
+	// FieldExclusiveLockMaxConcurrency holds the string denoting the exclusive_lock_max_concurrency field in the database.
+	FieldExclusiveLockMaxConcurrency = "exclusive_lock_max_concurrency"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -298,6 +312,13 @@ var Columns = []string{
 	FieldProfitControlEnabled,
 	FieldProfitMinMargin,
 	FieldProfitSafetyBuffer,
+	FieldExclusiveSchedulingEnabled,
+	FieldExclusiveIdleReleaseMinutes,
+	FieldExclusivePreemptIdleMinutes,
+	FieldExclusiveCooldownMinSeconds,
+	FieldExclusiveCooldownMaxSeconds,
+	FieldExclusiveSafetyRatio,
+	FieldExclusiveLockMaxConcurrency,
 }
 
 var (
@@ -449,6 +470,20 @@ var (
 	DefaultProfitMinMargin float64
 	// DefaultProfitSafetyBuffer holds the default value on creation for the "profit_safety_buffer" field.
 	DefaultProfitSafetyBuffer float64
+	// DefaultExclusiveSchedulingEnabled holds the default value on creation for the "exclusive_scheduling_enabled" field.
+	DefaultExclusiveSchedulingEnabled bool
+	// DefaultExclusiveIdleReleaseMinutes holds the default value on creation for the "exclusive_idle_release_minutes" field.
+	DefaultExclusiveIdleReleaseMinutes int
+	// DefaultExclusivePreemptIdleMinutes holds the default value on creation for the "exclusive_preempt_idle_minutes" field.
+	DefaultExclusivePreemptIdleMinutes int
+	// DefaultExclusiveCooldownMinSeconds holds the default value on creation for the "exclusive_cooldown_min_seconds" field.
+	DefaultExclusiveCooldownMinSeconds int
+	// DefaultExclusiveCooldownMaxSeconds holds the default value on creation for the "exclusive_cooldown_max_seconds" field.
+	DefaultExclusiveCooldownMaxSeconds int
+	// DefaultExclusiveSafetyRatio holds the default value on creation for the "exclusive_safety_ratio" field.
+	DefaultExclusiveSafetyRatio float64
+	// DefaultExclusiveLockMaxConcurrency holds the default value on creation for the "exclusive_lock_max_concurrency" field.
+	DefaultExclusiveLockMaxConcurrency int
 )
 
 // OrderOption defines the ordering options for the Group queries.
@@ -757,6 +792,41 @@ func ByProfitMinMargin(opts ...sql.OrderTermOption) OrderOption {
 // ByProfitSafetyBuffer orders the results by the profit_safety_buffer field.
 func ByProfitSafetyBuffer(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProfitSafetyBuffer, opts...).ToFunc()
+}
+
+// ByExclusiveSchedulingEnabled orders the results by the exclusive_scheduling_enabled field.
+func ByExclusiveSchedulingEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveSchedulingEnabled, opts...).ToFunc()
+}
+
+// ByExclusiveIdleReleaseMinutes orders the results by the exclusive_idle_release_minutes field.
+func ByExclusiveIdleReleaseMinutes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveIdleReleaseMinutes, opts...).ToFunc()
+}
+
+// ByExclusivePreemptIdleMinutes orders the results by the exclusive_preempt_idle_minutes field.
+func ByExclusivePreemptIdleMinutes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusivePreemptIdleMinutes, opts...).ToFunc()
+}
+
+// ByExclusiveCooldownMinSeconds orders the results by the exclusive_cooldown_min_seconds field.
+func ByExclusiveCooldownMinSeconds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveCooldownMinSeconds, opts...).ToFunc()
+}
+
+// ByExclusiveCooldownMaxSeconds orders the results by the exclusive_cooldown_max_seconds field.
+func ByExclusiveCooldownMaxSeconds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveCooldownMaxSeconds, opts...).ToFunc()
+}
+
+// ByExclusiveSafetyRatio orders the results by the exclusive_safety_ratio field.
+func ByExclusiveSafetyRatio(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveSafetyRatio, opts...).ToFunc()
+}
+
+// ByExclusiveLockMaxConcurrency orders the results by the exclusive_lock_max_concurrency field.
+func ByExclusiveLockMaxConcurrency(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveLockMaxConcurrency, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

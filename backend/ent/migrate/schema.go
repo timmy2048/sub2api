@@ -972,6 +972,13 @@ var (
 		{Name: "profit_control_enabled", Type: field.TypeBool, Default: false},
 		{Name: "profit_min_margin", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(10,4)"}},
 		{Name: "profit_safety_buffer", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(10,4)"}},
+		{Name: "exclusive_scheduling_enabled", Type: field.TypeBool, Default: false},
+		{Name: "exclusive_idle_release_minutes", Type: field.TypeInt, Default: 12},
+		{Name: "exclusive_preempt_idle_minutes", Type: field.TypeInt, Default: 3},
+		{Name: "exclusive_cooldown_min_seconds", Type: field.TypeInt, Default: 60},
+		{Name: "exclusive_cooldown_max_seconds", Type: field.TypeInt, Default: 3600},
+		{Name: "exclusive_safety_ratio", Type: field.TypeFloat64, Default: 0.85, SchemaType: map[string]string{"postgres": "decimal(10,4)"}},
+		{Name: "exclusive_lock_max_concurrency", Type: field.TypeInt, Default: 5},
 	}
 	// GroupsTable holds the schema information for the "groups" table.
 	GroupsTable = &schema.Table{

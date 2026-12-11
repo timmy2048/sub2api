@@ -1179,6 +1179,29 @@ export default {
         bufferRangeError: 'Safety buffer must be between 0 and 99.99',
         sumTooHigh: 'Min gross margin plus safety buffer must be less than 100%, otherwise every account would be excluded'
       },
+      exclusiveScheduling: {
+        enable: 'Enable exclusive locked scheduling',
+        enabledHint: 'Each customer session is locked to a single account in this group; idle locks are released and overloaded accounts enter funnel cooldown. Anthropic groups only; independent from the exclusive visibility toggle above.',
+        disabledHint: 'When disabled, this group uses the regular shared scheduling with no per-customer account locking.',
+        idleReleaseMinutes: 'Idle release (minutes)',
+        idleReleaseMinutesHint: 'Release the account lock after this many idle minutes (1-120, default 12)',
+        preemptIdleMinutes: 'Preempt idle threshold (minutes)',
+        preemptIdleMinutesHint: 'An idle lock older than this may be preempted when the group is saturated (1 up to idle release, default 3)',
+        cooldownMinSeconds: 'Cooldown min (seconds)',
+        cooldownMinSecondsHint: 'Minimum funnel cooldown for an overloaded account (0-86400, default 60)',
+        cooldownMaxSeconds: 'Cooldown max (seconds)',
+        cooldownMaxSecondsHint: 'Maximum funnel cooldown for an overloaded account (at least cooldown min, up to 86400, default 3600)',
+        safetyRatio: 'Safety ratio',
+        safetyRatioHint: 'Stop scheduling to an account once its window utilization passes threshold x this ratio (0-1, default 0.85)',
+        lockMaxConcurrency: 'Lock max concurrency',
+        lockMaxConcurrencyHint: 'Max concurrent requests per locked session; 0 means the account slot limit (0-100, default 5)',
+        idleReleaseRangeError: 'Idle release must be an integer between 1 and 120 minutes',
+        preemptIdleRangeError: 'Preempt idle threshold must be an integer between 1 and the idle release minutes',
+        cooldownMinRangeError: 'Cooldown min must be an integer between 0 and 86400 seconds',
+        cooldownMaxRangeError: 'Cooldown max must be an integer between cooldown min and 86400 seconds',
+        safetyRatioRangeError: 'Safety ratio must be greater than 0 and at most 1',
+        lockMaxConcurrencyRangeError: 'Lock max concurrency must be an integer between 0 and 100'
+      },
       modelAllowlist: {
         title: 'Model Allowlist',
         hint: 'When enabled, models outside the allowlist are rejected with 404 model_not_found, and model listing endpoints only show allowlisted models. Entries support exact model IDs and * wildcards anywhere (e.g., gpt-*-codex). Note: Claude Code probes with haiku-family models for titles/summaries and /messages/count_tokens is also allowlist-controlled, so make sure the small models you need are selected too.',
@@ -1362,6 +1385,31 @@ export default {
         geminiImage: 'Gemini Image',
         hint: 'Select at least one model family'
       }
+    },
+
+    exclusiveUsage: {
+      title: 'Exclusive Usage',
+      description: 'Per-account usage for exclusive locked-scheduling groups',
+      group: 'Exclusive group',
+      selectGroup: 'Select a group',
+      noExclusiveGroups: 'No group has exclusive locked scheduling enabled yet. Enable it in the group settings first.',
+      timeRange: 'Time range',
+      last24Hours: 'Last 24 hours',
+      last72Hours: 'Last 72 hours',
+      last168Hours: 'Last 7 days',
+      loadFailed: 'Failed to load exclusive usage',
+      emptyAccounts: 'No account usage in the selected time range',
+      account: 'Account',
+      status: 'Status',
+      requests: 'Requests',
+      inputTokens: 'Input tokens',
+      outputTokens: 'Output tokens',
+      totalCost: 'Total cost',
+      peakConcurrency: 'Peak concurrency',
+      utilization: 'Utilization',
+      utilizationUnknown: 'Unknown',
+      sampledAt: 'Sampled at',
+      hourlyTrend: 'Hourly trend'
     },
 
     // Available Channels (aggregated read-only view)

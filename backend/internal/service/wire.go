@@ -572,6 +572,23 @@ func ProvideOpsAlertEvaluatorService(
 	return svc
 }
 
+// ProvideAccountHealthEvaluatorService creates and starts the exclusive
+// account health evaluator (also samples concurrency peaks for the dashboard).
+func ProvideAccountHealthEvaluatorService(
+	repo ExclusiveUsageRepository,
+	accountRepo AccountRepository,
+	rateLimitService *RateLimitService,
+	emailService *EmailService,
+	settingRepo SettingRepository,
+	settingService *SettingService,
+	concurrencyService *ConcurrencyService,
+	redisClient *redis.Client,
+) *AccountHealthEvaluatorService {
+	svc := NewAccountHealthEvaluatorService(repo, accountRepo, rateLimitService, emailService, settingRepo, settingService, concurrencyService, redisClient)
+	svc.Start()
+	return svc
+}
+
 // ProvideOpsCleanupService creates and starts OpsCleanupService (cron scheduled).
 // channelMonitorSvc 让维护任务（聚合 + 历史/聚合软删）跟随 ops 清理 cron 一起跑，
 // 共享 leader lock + heartbeat。
@@ -897,6 +914,45 @@ func ProvideAPIKeyService(
 	return svc
 }
 
+// ProvideGatewayService 构造 GatewayService 并注入专属锁定调度锁存储。
+// 独立 provider 而非改 NewGatewayService 签名，避免冲击大量测试构造点；
+// 未注入锁存储时专属分组 fail-closed，共享分组不受影响。
+func ProvideGatewayService(
+	accountRepo AccountRepository,
+	groupRepo GroupRepository,
+	usageLogRepo UsageLogRepository,
+	usageBillingRepo UsageBillingRepository,
+	userRepo UserRepository,
+	userSubRepo UserSubscriptionRepository,
+	userGroupRateRepo UserGroupRateRepository,
+	cache GatewayCache,
+	cfg *config.Config,
+	schedulerSnapshot *SchedulerSnapshotService,
+	concurrencyService *ConcurrencyService,
+	billingService *BillingService,
+	rateLimitService *RateLimitService,
+	billingCacheService *BillingCacheService,
+	identityService *IdentityService,
+	httpUpstream HTTPUpstream,
+	deferredService *DeferredService,
+	claudeTokenProvider *ClaudeTokenProvider,
+	sessionLimitCache SessionLimitCache,
+	rpmCache RPMCache,
+	digestStore *DigestSessionStore,
+	settingService *SettingService,
+	tlsFPProfileService *TLSFingerprintProfileService,
+	channelService *ChannelService,
+	resolver *ModelPricingResolver,
+	compositeResolver *CompositeRouteResolver,
+	balanceNotifyService *BalanceNotifyService,
+	userPlatformQuotaRepo UserPlatformQuotaRepository,
+	exclusiveLockCache ExclusiveLockCache,
+) *GatewayService {
+	svc := NewGatewayService(accountRepo, groupRepo, usageLogRepo, usageBillingRepo, userRepo, userSubRepo, userGroupRateRepo, cache, cfg, schedulerSnapshot, concurrencyService, billingService, rateLimitService, billingCacheService, identityService, httpUpstream, deferredService, claudeTokenProvider, sessionLimitCache, rpmCache, digestStore, settingService, tlsFPProfileService, channelService, resolver, compositeResolver, balanceNotifyService, userPlatformQuotaRepo)
+	svc.SetExclusiveLockCache(exclusiveLockCache)
+	return svc
+}
+
 // ProviderSet is the Wire provider set for all services
 var ProviderSet = wire.NewSet(
 	// Core services
@@ -924,7 +980,9 @@ var ProviderSet = wire.NewSet(
 	ProvideBillingCacheService,
 	NewAnnouncementService,
 	NewAdminService,
-	NewGatewayService,
+	ProvideGatewayService,
+	NewExclusiveUsageService,
+	ProvideAccountHealthEvaluatorService,
 	NewOpenAIGatewayService,
 	ProvideImageStorageSettingService,
 	ProvideImageTaskService,

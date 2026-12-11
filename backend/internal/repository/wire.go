@@ -115,6 +115,8 @@ var ProviderSet = wire.NewSet(
 
 	// Cache implementations
 	NewGatewayCache,
+	NewExclusiveLockCache,
+	NewExclusiveUsageRepository,
 	NewBillingCache,
 	NewAPIKeyCache,
 	NewTempUnschedCache,

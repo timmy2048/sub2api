@@ -145,6 +145,14 @@ type APIKeyAuthGroupSnapshot struct {
 	ProfitControlEnabled bool    `json:"profit_control_enabled"`
 	ProfitMinMargin      float64 `json:"profit_min_margin"`
 	ProfitSafetyBuffer   float64 `json:"profit_safety_buffer"`
+	// 专属锁定调度参数同理：调度分流读认证分组快照，漏物化会静默走共享调度。
+	ExclusiveSchedulingEnabled  bool    `json:"exclusive_scheduling_enabled"`
+	ExclusiveIdleReleaseMinutes int     `json:"exclusive_idle_release_minutes"`
+	ExclusivePreemptIdleMinutes int     `json:"exclusive_preempt_idle_minutes"`
+	ExclusiveCooldownMinSeconds int     `json:"exclusive_cooldown_min_seconds"`
+	ExclusiveCooldownMaxSeconds int     `json:"exclusive_cooldown_max_seconds"`
+	ExclusiveSafetyRatio        float64 `json:"exclusive_safety_ratio"`
+	ExclusiveLockMaxConcurrency int     `json:"exclusive_lock_max_concurrency"`
 
 	// RequirePrivacySet 由 OpenAI 选号从 ctx 分组读取，与 GetByKeyForAuth 投影同步。
 	RequirePrivacySet bool `json:"require_privacy_set"`

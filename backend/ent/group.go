@@ -158,6 +158,20 @@ type Group struct {
 	ProfitMinMargin float64 `json:"profit_min_margin,omitempty"`
 	// 安全缓冲，小数；与 margin 相加后从下游倍率中扣除，默认 0
 	ProfitSafetyBuffer float64 `json:"profit_safety_buffer,omitempty"`
+	// 是否启用专属锁定调度（与 is_exclusive 可见性解耦，首期仅 anthropic）
+	ExclusiveSchedulingEnabled bool `json:"exclusive_scheduling_enabled,omitempty"`
+	// 专属锁空闲自动释放分钟数
+	ExclusiveIdleReleaseMinutes int `json:"exclusive_idle_release_minutes,omitempty"`
+	// 满载抢占阈值：空闲达到该分钟数的锁可被抢占
+	ExclusivePreemptIdleMinutes int `json:"exclusive_preempt_idle_minutes,omitempty"`
+	// 漏斗冷却下限秒数
+	ExclusiveCooldownMinSeconds int `json:"exclusive_cooldown_min_seconds,omitempty"`
+	// 漏斗冷却上限秒数
+	ExclusiveCooldownMaxSeconds int `json:"exclusive_cooldown_max_seconds,omitempty"`
+	// 漏斗安全线比例：安全线=平台停调阈值×该比例
+	ExclusiveSafetyRatio float64 `json:"exclusive_safety_ratio,omitempty"`
+	// 锁持有者单账号最大并发在途请求数，0=用账号并发槽上限
+	ExclusiveLockMaxConcurrency int `json:"exclusive_lock_max_concurrency,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the GroupQuery when eager-loading is set.
 	Edges        GroupEdges `json:"edges"`
@@ -266,11 +280,11 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case group.FieldI18n, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
 			values[i] = new([]byte)
-		case group.FieldPeakRateEnabled, group.FieldIsExclusive, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldImageCountBilling, group.FieldImageRateIndependent, group.FieldVideoRateIndependent, group.FieldLongContextPricingEnabled, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldForceOpenaiUltrafast, group.FieldFreeOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldProfitControlEnabled:
+		case group.FieldPeakRateEnabled, group.FieldIsExclusive, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldImageCountBilling, group.FieldImageRateIndependent, group.FieldVideoRateIndependent, group.FieldLongContextPricingEnabled, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldForceOpenaiUltrafast, group.FieldFreeOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldProfitControlEnabled, group.FieldExclusiveSchedulingEnabled:
 			values[i] = new(sql.NullBool)
-		case group.FieldRateMultiplier, group.FieldPeakRateMultiplier, group.FieldDailyLimitUsd, group.FieldWeeklyLimitUsd, group.FieldMonthlyLimitUsd, group.FieldImageRateMultiplier, group.FieldImagePrice1k, group.FieldImagePrice2k, group.FieldImagePrice4k, group.FieldBatchImageDiscountMultiplier, group.FieldBatchImageHoldMultiplier, group.FieldVideoRateMultiplier, group.FieldVideoPrice480p, group.FieldVideoPrice720p, group.FieldVideoPrice1080p, group.FieldWebSearchPricePerCall, group.FieldSearchPricePer1k, group.FieldAudioRealtimePricePerMin, group.FieldAudioTtsPricePerMillionChars, group.FieldAudioSttPricePerHour, group.FieldProfitMinMargin, group.FieldProfitSafetyBuffer:
+		case group.FieldRateMultiplier, group.FieldPeakRateMultiplier, group.FieldDailyLimitUsd, group.FieldWeeklyLimitUsd, group.FieldMonthlyLimitUsd, group.FieldImageRateMultiplier, group.FieldImagePrice1k, group.FieldImagePrice2k, group.FieldImagePrice4k, group.FieldBatchImageDiscountMultiplier, group.FieldBatchImageHoldMultiplier, group.FieldVideoRateMultiplier, group.FieldVideoPrice480p, group.FieldVideoPrice720p, group.FieldVideoPrice1080p, group.FieldWebSearchPricePerCall, group.FieldSearchPricePer1k, group.FieldAudioRealtimePricePerMin, group.FieldAudioTtsPricePerMillionChars, group.FieldAudioSttPricePerHour, group.FieldProfitMinMargin, group.FieldProfitSafetyBuffer, group.FieldExclusiveSafetyRatio:
 			values[i] = new(sql.NullFloat64)
-		case group.FieldID, group.FieldDefaultValidityDays, group.FieldFallbackGroupID, group.FieldFallbackGroupIDOnInvalidRequest, group.FieldSortOrder, group.FieldRpmLimit:
+		case group.FieldID, group.FieldDefaultValidityDays, group.FieldFallbackGroupID, group.FieldFallbackGroupIDOnInvalidRequest, group.FieldSortOrder, group.FieldRpmLimit, group.FieldExclusiveIdleReleaseMinutes, group.FieldExclusivePreemptIdleMinutes, group.FieldExclusiveCooldownMinSeconds, group.FieldExclusiveCooldownMaxSeconds, group.FieldExclusiveLockMaxConcurrency:
 			values[i] = new(sql.NullInt64)
 		case group.FieldName, group.FieldDescription, group.FieldPeakStart, group.FieldPeakEnd, group.FieldStatus, group.FieldDuplicateOperationID, group.FieldPlatform, group.FieldSubscriptionType, group.FieldDefaultMappedModel, group.FieldMaxReasoningEffort, group.FieldMaxReasoningEffortOverLimit:
 			values[i] = new(sql.NullString)
@@ -748,6 +762,48 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ProfitSafetyBuffer = value.Float64
 			}
+		case group.FieldExclusiveSchedulingEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_scheduling_enabled", values[i])
+			} else if value.Valid {
+				_m.ExclusiveSchedulingEnabled = value.Bool
+			}
+		case group.FieldExclusiveIdleReleaseMinutes:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_idle_release_minutes", values[i])
+			} else if value.Valid {
+				_m.ExclusiveIdleReleaseMinutes = int(value.Int64)
+			}
+		case group.FieldExclusivePreemptIdleMinutes:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_preempt_idle_minutes", values[i])
+			} else if value.Valid {
+				_m.ExclusivePreemptIdleMinutes = int(value.Int64)
+			}
+		case group.FieldExclusiveCooldownMinSeconds:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_cooldown_min_seconds", values[i])
+			} else if value.Valid {
+				_m.ExclusiveCooldownMinSeconds = int(value.Int64)
+			}
+		case group.FieldExclusiveCooldownMaxSeconds:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_cooldown_max_seconds", values[i])
+			} else if value.Valid {
+				_m.ExclusiveCooldownMaxSeconds = int(value.Int64)
+			}
+		case group.FieldExclusiveSafetyRatio:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_safety_ratio", values[i])
+			} else if value.Valid {
+				_m.ExclusiveSafetyRatio = value.Float64
+			}
+		case group.FieldExclusiveLockMaxConcurrency:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_lock_max_concurrency", values[i])
+			} else if value.Valid {
+				_m.ExclusiveLockMaxConcurrency = int(value.Int64)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -1068,6 +1124,27 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("profit_safety_buffer=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ProfitSafetyBuffer))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_scheduling_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveSchedulingEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_idle_release_minutes=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveIdleReleaseMinutes))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_preempt_idle_minutes=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusivePreemptIdleMinutes))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_cooldown_min_seconds=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveCooldownMinSeconds))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_cooldown_max_seconds=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveCooldownMaxSeconds))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_safety_ratio=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveSafetyRatio))
+	builder.WriteString(", ")
+	builder.WriteString("exclusive_lock_max_concurrency=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ExclusiveLockMaxConcurrency))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -144,6 +144,12 @@ func (s *RateLimitService) IsOpenAIAdvancedSchedulerStickyWeightedEnabled(ctx co
 	return gateway.isOpenAIAdvancedSchedulerStickyWeightedEnabled(ctx)
 }
 
+// NotifyAccountSchedulingBlocked 是 notifyAccountSchedulingBlocked 的导出
+// 包装，供专属账号健康评估器摘出账号时同步运行时阻断。
+func (s *RateLimitService) NotifyAccountSchedulingBlocked(account *Account, until time.Time, reason string) {
+	s.notifyAccountSchedulingBlocked(account, until, reason)
+}
+
 func (s *RateLimitService) notifyAccountSchedulingBlocked(account *Account, until time.Time, reason string) {
 	if s == nil || s.runtimeBlocker == nil || account == nil {
 		return
@@ -2208,7 +2214,7 @@ var passiveWeeklyUsageWindows = [...][2]string{
 // otherwise lose its 7d F reading at every rollover until the weekly reset.
 // Readings with no reset, or a reset that has passed, are stale and cleared.
 func rolloverPassiveUsageClears(extra map[string]any, now time.Time) map[string]any {
-	updates := map[string]any{"session_window_utilization": nil}
+	updates := map[string]any{"session_window_utilization": nil, PassiveUsage5hHistoryExtraKey: nil}
 	kept := false
 	for _, keys := range passiveWeeklyUsageWindows {
 		if reset := parseExtraFloat64(extra[keys[1]]); reset > 0 && time.Unix(int64(reset), 0).After(now) {
@@ -2233,6 +2239,10 @@ func (s *RateLimitService) samplePassiveUsageFromHeaders(ctx context.Context, ac
 	if utilStr := headers.Get("anthropic-ratelimit-unified-5h-utilization"); utilStr != "" {
 		if util, err := strconv.ParseFloat(utilStr, 64); err == nil {
 			extraUpdates["session_window_utilization"] = util
+			// 漏斗冷却需要消耗速率：节流追加利用率采样历史。
+			if hist := AppendUtilizationHistory(ParseUtilizationHistory(account.Extra[PassiveUsage5hHistoryExtraKey]), time.Now(), util); hist != nil {
+				extraUpdates[PassiveUsage5hHistoryExtraKey] = hist
+			}
 		}
 	}
 	// 7d utilization（0-1 小数）

@@ -1249,6 +1249,34 @@ func init() {
 	groupDescProfitSafetyBuffer := groupFields[65].Descriptor()
 	// group.DefaultProfitSafetyBuffer holds the default value on creation for the profit_safety_buffer field.
 	group.DefaultProfitSafetyBuffer = groupDescProfitSafetyBuffer.Default.(float64)
+	// groupDescExclusiveSchedulingEnabled is the schema descriptor for exclusive_scheduling_enabled field.
+	groupDescExclusiveSchedulingEnabled := groupFields[66].Descriptor()
+	// group.DefaultExclusiveSchedulingEnabled holds the default value on creation for the exclusive_scheduling_enabled field.
+	group.DefaultExclusiveSchedulingEnabled = groupDescExclusiveSchedulingEnabled.Default.(bool)
+	// groupDescExclusiveIdleReleaseMinutes is the schema descriptor for exclusive_idle_release_minutes field.
+	groupDescExclusiveIdleReleaseMinutes := groupFields[67].Descriptor()
+	// group.DefaultExclusiveIdleReleaseMinutes holds the default value on creation for the exclusive_idle_release_minutes field.
+	group.DefaultExclusiveIdleReleaseMinutes = groupDescExclusiveIdleReleaseMinutes.Default.(int)
+	// groupDescExclusivePreemptIdleMinutes is the schema descriptor for exclusive_preempt_idle_minutes field.
+	groupDescExclusivePreemptIdleMinutes := groupFields[68].Descriptor()
+	// group.DefaultExclusivePreemptIdleMinutes holds the default value on creation for the exclusive_preempt_idle_minutes field.
+	group.DefaultExclusivePreemptIdleMinutes = groupDescExclusivePreemptIdleMinutes.Default.(int)
+	// groupDescExclusiveCooldownMinSeconds is the schema descriptor for exclusive_cooldown_min_seconds field.
+	groupDescExclusiveCooldownMinSeconds := groupFields[69].Descriptor()
+	// group.DefaultExclusiveCooldownMinSeconds holds the default value on creation for the exclusive_cooldown_min_seconds field.
+	group.DefaultExclusiveCooldownMinSeconds = groupDescExclusiveCooldownMinSeconds.Default.(int)
+	// groupDescExclusiveCooldownMaxSeconds is the schema descriptor for exclusive_cooldown_max_seconds field.
+	groupDescExclusiveCooldownMaxSeconds := groupFields[70].Descriptor()
+	// group.DefaultExclusiveCooldownMaxSeconds holds the default value on creation for the exclusive_cooldown_max_seconds field.
+	group.DefaultExclusiveCooldownMaxSeconds = groupDescExclusiveCooldownMaxSeconds.Default.(int)
+	// groupDescExclusiveSafetyRatio is the schema descriptor for exclusive_safety_ratio field.
+	groupDescExclusiveSafetyRatio := groupFields[71].Descriptor()
+	// group.DefaultExclusiveSafetyRatio holds the default value on creation for the exclusive_safety_ratio field.
+	group.DefaultExclusiveSafetyRatio = groupDescExclusiveSafetyRatio.Default.(float64)
+	// groupDescExclusiveLockMaxConcurrency is the schema descriptor for exclusive_lock_max_concurrency field.
+	groupDescExclusiveLockMaxConcurrency := groupFields[72].Descriptor()
+	// group.DefaultExclusiveLockMaxConcurrency holds the default value on creation for the exclusive_lock_max_concurrency field.
+	group.DefaultExclusiveLockMaxConcurrency = groupDescExclusiveLockMaxConcurrency.Default.(int)
 	idempotencyrecordMixin := schema.IdempotencyRecord{}.Mixin()
 	idempotencyrecordMixinFields0 := idempotencyrecordMixin[0].Fields()
 	_ = idempotencyrecordMixinFields0

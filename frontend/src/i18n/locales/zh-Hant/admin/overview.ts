@@ -1176,6 +1176,29 @@ export default {
         bufferRangeError: '安全緩衝應在 0 到 99.99 之間',
         sumTooHigh: '最低毛利率與安全緩衝之和必須小於 100%，否則將排除全部帳號'
       },
+      exclusiveScheduling: {
+        enable: '啟用專屬鎖定排程',
+        enabledHint: '每個客戶工作階段鎖定到本分組內的單一帳號；閒置鎖自動釋放，過載帳號進入漏斗冷卻。僅 anthropic 分組可用，與上方專屬可見性開關相互獨立。',
+        disabledHint: '關閉後本分組走常規共享排程，不做按客戶的帳號鎖定。',
+        idleReleaseMinutes: '閒置釋放（分鐘）',
+        idleReleaseMinutesHint: '工作階段閒置達到該分鐘數後釋放帳號鎖（1-120，預設 12）',
+        preemptIdleMinutes: '搶占閒置閾值（分鐘）',
+        preemptIdleMinutesHint: '分組滿載時，閒置超過該分鐘數的鎖可被搶占（1 至閒置釋放分鐘數，預設 3）',
+        cooldownMinSeconds: '冷卻下限（秒）',
+        cooldownMinSecondsHint: '過載帳號漏斗冷卻的最短時長（0-86400，預設 60）',
+        cooldownMaxSeconds: '冷卻上限（秒）',
+        cooldownMaxSecondsHint: '過載帳號漏斗冷卻的最長時長（不小於冷卻下限，最大 86400，預設 3600）',
+        safetyRatio: '安全線比例',
+        safetyRatioHint: '帳號視窗利用率超過閾值乘以該比例後停止排程（0-1，預設 0.85）',
+        lockMaxConcurrency: '鎖定並發上限',
+        lockMaxConcurrencyHint: '單一鎖定工作階段的最大並發請求數；0 表示帳號槽上限（0-100，預設 5）',
+        idleReleaseRangeError: '閒置釋放應為 1 到 120 之間的整數分鐘',
+        preemptIdleRangeError: '搶占閒置閾值應為 1 到閒置釋放分鐘數之間的整數',
+        cooldownMinRangeError: '冷卻下限應為 0 到 86400 之間的整數秒',
+        cooldownMaxRangeError: '冷卻上限應為冷卻下限到 86400 之間的整數秒',
+        safetyRatioRangeError: '安全線比例應大於 0 且不超過 1',
+        lockMaxConcurrencyRangeError: '鎖定並發上限應為 0 到 100 之間的整數'
+      },
       modelAllowlist: {
         title: '模型白名單',
         hint: '開啟後，不在白名單中的模型會被拒絕（404 model_not_found），模型列表介面也只展示白名單內的模型。條目支援精確模型 ID 與任意位置的 * 通配（如 gpt-*-codex）。注意：Claude Code 會用 haiku 系小模型做標題/摘要等探測，/messages/count_tokens 同樣受白名單控制，請一併勾選所需的小模型。',
@@ -1361,6 +1384,31 @@ export default {
         geminiImage: 'Gemini Image',
         hint: '至少選擇一個模型系列'
       }
+    },
+
+    exclusiveUsage: {
+      title: '專屬用量',
+      description: '專屬鎖定排程分組的帳號用量看板',
+      group: '專屬分組',
+      selectGroup: '選擇分組',
+      noExclusiveGroups: '暫無啟用專屬鎖定排程的分組，請先在分組設定中啟用。',
+      timeRange: '時間範圍',
+      last24Hours: '最近 24 小時',
+      last72Hours: '最近 72 小時',
+      last168Hours: '最近 7 天',
+      loadFailed: '專屬用量載入失敗',
+      emptyAccounts: '所選時間範圍內暫無帳號用量',
+      account: '帳號',
+      status: '狀態',
+      requests: '請求數',
+      inputTokens: '輸入 Token',
+      outputTokens: '輸出 Token',
+      totalCost: '總費用',
+      peakConcurrency: '並發峰值',
+      utilization: '利用率',
+      utilizationUnknown: '未知',
+      sampledAt: '採樣時間',
+      hourlyTrend: '小時趨勢'
     },
 
     // Available Channels (aggregated read-only view)

@@ -1176,6 +1176,29 @@ export default {
         bufferRangeError: '安全缓冲应在 0 到 99.99 之间',
         sumTooHigh: '最低毛利率与安全缓冲之和必须小于 100%，否则将排除全部账号'
       },
+      exclusiveScheduling: {
+        enable: '启用专属锁定调度',
+        enabledHint: '每个客户会话锁定到本分组内的单个账号；空闲锁自动释放，过载账号进入漏斗冷却。仅 anthropic 分组可用，与上方专属可见性开关相互独立。',
+        disabledHint: '关闭后本分组走常规共享调度，不做按客户的账号锁定。',
+        idleReleaseMinutes: '空闲释放（分钟）',
+        idleReleaseMinutesHint: '会话空闲达到该分钟数后释放账号锁（1-120，默认 12）',
+        preemptIdleMinutes: '抢占空闲阈值（分钟）',
+        preemptIdleMinutesHint: '分组满载时，空闲超过该分钟数的锁可被抢占（1 至空闲释放分钟数，默认 3）',
+        cooldownMinSeconds: '冷却下限（秒）',
+        cooldownMinSecondsHint: '过载账号漏斗冷却的最短时长（0-86400，默认 60）',
+        cooldownMaxSeconds: '冷却上限（秒）',
+        cooldownMaxSecondsHint: '过载账号漏斗冷却的最长时长（不小于冷却下限，最大 86400，默认 3600）',
+        safetyRatio: '安全线比例',
+        safetyRatioHint: '账号窗口利用率超过阈值乘以该比例后停止调度（0-1，默认 0.85）',
+        lockMaxConcurrency: '锁定并发上限',
+        lockMaxConcurrencyHint: '单个锁定会话的最大并发请求数；0 表示账号槽上限（0-100，默认 5）',
+        idleReleaseRangeError: '空闲释放应为 1 到 120 之间的整数分钟',
+        preemptIdleRangeError: '抢占空闲阈值应为 1 到空闲释放分钟数之间的整数',
+        cooldownMinRangeError: '冷却下限应为 0 到 86400 之间的整数秒',
+        cooldownMaxRangeError: '冷却上限应为冷却下限到 86400 之间的整数秒',
+        safetyRatioRangeError: '安全线比例应大于 0 且不超过 1',
+        lockMaxConcurrencyRangeError: '锁定并发上限应为 0 到 100 之间的整数'
+      },
       modelAllowlist: {
         title: '模型白名单',
         hint: '开启后，不在白名单中的模型会被拒绝（404 model_not_found），模型列表接口也只展示白名单内的模型。条目支持精确模型 ID 与任意位置的 * 通配（如 gpt-*-codex）。注意：Claude Code 会用 haiku 系小模型做标题/摘要等探测，/messages/count_tokens 同样受白名单控制，请一并勾选所需的小模型。',
@@ -1361,6 +1384,31 @@ export default {
         geminiImage: 'Gemini Image',
         hint: '至少选择一个模型系列'
       }
+    },
+
+    exclusiveUsage: {
+      title: '专属用量',
+      description: '专属锁定调度分组的账号用量看板',
+      group: '专属分组',
+      selectGroup: '选择分组',
+      noExclusiveGroups: '暂无启用专属锁定调度的分组，请先在分组设置中启用。',
+      timeRange: '时间范围',
+      last24Hours: '最近 24 小时',
+      last72Hours: '最近 72 小时',
+      last168Hours: '最近 7 天',
+      loadFailed: '专属用量加载失败',
+      emptyAccounts: '所选时间范围内暂无账号用量',
+      account: '账号',
+      status: '状态',
+      requests: '请求数',
+      inputTokens: '输入 Token',
+      outputTokens: '输出 Token',
+      totalCost: '总费用',
+      peakConcurrency: '并发峰值',
+      utilization: '利用率',
+      utilizationUnknown: '未知',
+      sampledAt: '采样时间',
+      hourlyTrend: '小时趋势'
     },
 
     // Available Channels (aggregated read-only view)

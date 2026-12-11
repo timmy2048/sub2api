@@ -122,6 +122,7 @@ var duplicateAccountDiscardedExtraKeys = map[string]struct{}{
 	"passive_usage_7d_oi_utilization":        {},
 	"passive_usage_7d_oi_reset":              {},
 	"passive_usage_sampled_at":               {},
+	"passive_usage_5h_history":               {},
 	"grok_usage_snapshot":                    {},
 	"grok_billing_snapshot":                  {},
 	"openai_responses_supported":             {},
@@ -1692,13 +1693,16 @@ func (s *adminServiceImpl) validateGroupIDsExist(ctx context.Context, groupIDs [
 // ValidateAccountGroupBindings is the shared fail-closed policy boundary for
 // every account path that accepts explicit group bindings.
 func (s *adminServiceImpl) ValidateAccountGroupBindings(ctx context.Context, groupIDs []int64) error {
-	if len(groupIDs) == 0 || s.cfg == nil || s.cfg.RunMode != config.RunModeSimple {
+	if len(groupIDs) == 0 {
 		return nil
 	}
 	if s.groupRepo == nil {
 		return errors.New("group repository not configured")
 	}
+	simpleMode := s.cfg != nil && s.cfg.RunMode == config.RunModeSimple
 	seen := make(map[int64]struct{}, len(groupIDs))
+	hasExclusiveScheduling := false
+	hasShared := false
 	for _, groupID := range groupIDs {
 		if groupID <= 0 {
 			return fmt.Errorf("get group: %w", ErrGroupNotFound)
@@ -1711,9 +1715,19 @@ func (s *adminServiceImpl) ValidateAccountGroupBindings(ctx context.Context, gro
 		if err != nil {
 			return fmt.Errorf("get group: %w", err)
 		}
-		if !IsGroupBindableInSimpleMode(group) {
+		if simpleMode && !IsGroupBindableInSimpleMode(group) {
 			return infraerrors.BadRequest("SIMPLE_MODE_GROUP_NOT_BINDABLE", "composite groups cannot be bound in simple mode")
 		}
+		// 专属锁定调度账号不得同时挂共享分组：共享路径不查锁，
+		// 会击穿独占语义（多客户同号）。
+		if group.RunsExclusiveScheduling() {
+			hasExclusiveScheduling = true
+		} else {
+			hasShared = true
+		}
+	}
+	if hasExclusiveScheduling && hasShared {
+		return infraerrors.BadRequest("EXCLUSIVE_SCHEDULING_GROUP_MIX", "exclusive-scheduling accounts cannot also belong to shared-scheduling groups")
 	}
 	return nil
 }

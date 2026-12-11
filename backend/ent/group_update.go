@@ -1252,6 +1252,146 @@ func (_u *GroupUpdate) AddProfitSafetyBuffer(v float64) *GroupUpdate {
 	return _u
 }
 
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (_u *GroupUpdate) SetExclusiveSchedulingEnabled(v bool) *GroupUpdate {
+	_u.mutation.SetExclusiveSchedulingEnabled(v)
+	return _u
+}
+
+// SetNillableExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveSchedulingEnabled(v *bool) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveSchedulingEnabled(*v)
+	}
+	return _u
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (_u *GroupUpdate) SetExclusiveIdleReleaseMinutes(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveIdleReleaseMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveIdleReleaseMinutes(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMinutes adds value to the "exclusive_idle_release_minutes" field.
+func (_u *GroupUpdate) AddExclusiveIdleReleaseMinutes(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveIdleReleaseMinutes(v)
+	return _u
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (_u *GroupUpdate) SetExclusivePreemptIdleMinutes(v int) *GroupUpdate {
+	_u.mutation.ResetExclusivePreemptIdleMinutes()
+	_u.mutation.SetExclusivePreemptIdleMinutes(v)
+	return _u
+}
+
+// SetNillableExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusivePreemptIdleMinutes(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusivePreemptIdleMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusivePreemptIdleMinutes adds value to the "exclusive_preempt_idle_minutes" field.
+func (_u *GroupUpdate) AddExclusivePreemptIdleMinutes(v int) *GroupUpdate {
+	_u.mutation.AddExclusivePreemptIdleMinutes(v)
+	return _u
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (_u *GroupUpdate) SetExclusiveCooldownMinSeconds(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveCooldownMinSeconds()
+	_u.mutation.SetExclusiveCooldownMinSeconds(v)
+	return _u
+}
+
+// SetNillableExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveCooldownMinSeconds(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveCooldownMinSeconds(*v)
+	}
+	return _u
+}
+
+// AddExclusiveCooldownMinSeconds adds value to the "exclusive_cooldown_min_seconds" field.
+func (_u *GroupUpdate) AddExclusiveCooldownMinSeconds(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveCooldownMinSeconds(v)
+	return _u
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (_u *GroupUpdate) SetExclusiveCooldownMaxSeconds(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveCooldownMaxSeconds()
+	_u.mutation.SetExclusiveCooldownMaxSeconds(v)
+	return _u
+}
+
+// SetNillableExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveCooldownMaxSeconds(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveCooldownMaxSeconds(*v)
+	}
+	return _u
+}
+
+// AddExclusiveCooldownMaxSeconds adds value to the "exclusive_cooldown_max_seconds" field.
+func (_u *GroupUpdate) AddExclusiveCooldownMaxSeconds(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveCooldownMaxSeconds(v)
+	return _u
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (_u *GroupUpdate) SetExclusiveSafetyRatio(v float64) *GroupUpdate {
+	_u.mutation.ResetExclusiveSafetyRatio()
+	_u.mutation.SetExclusiveSafetyRatio(v)
+	return _u
+}
+
+// SetNillableExclusiveSafetyRatio sets the "exclusive_safety_ratio" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveSafetyRatio(v *float64) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveSafetyRatio(*v)
+	}
+	return _u
+}
+
+// AddExclusiveSafetyRatio adds value to the "exclusive_safety_ratio" field.
+func (_u *GroupUpdate) AddExclusiveSafetyRatio(v float64) *GroupUpdate {
+	_u.mutation.AddExclusiveSafetyRatio(v)
+	return _u
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (_u *GroupUpdate) SetExclusiveLockMaxConcurrency(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveLockMaxConcurrency()
+	_u.mutation.SetExclusiveLockMaxConcurrency(v)
+	return _u
+}
+
+// SetNillableExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveLockMaxConcurrency(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveLockMaxConcurrency(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockMaxConcurrency adds value to the "exclusive_lock_max_concurrency" field.
+func (_u *GroupUpdate) AddExclusiveLockMaxConcurrency(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveLockMaxConcurrency(v)
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdate) AddAPIKeyIDs(ids ...int64) *GroupUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1959,6 +2099,45 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.ExclusiveSchedulingEnabled(); ok {
+		_spec.SetField(group.FieldExclusiveSchedulingEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusivePreemptIdleMinutes(); ok {
+		_spec.SetField(group.FieldExclusivePreemptIdleMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusivePreemptIdleMinutes(); ok {
+		_spec.AddField(group.FieldExclusivePreemptIdleMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveCooldownMinSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMinSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveCooldownMinSeconds(); ok {
+		_spec.AddField(group.FieldExclusiveCooldownMinSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveCooldownMaxSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMaxSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveCooldownMaxSeconds(); ok {
+		_spec.AddField(group.FieldExclusiveCooldownMaxSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveSafetyRatio(); ok {
+		_spec.SetField(group.FieldExclusiveSafetyRatio, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveSafetyRatio(); ok {
+		_spec.AddField(group.FieldExclusiveSafetyRatio, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockMaxConcurrency(); ok {
+		_spec.SetField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockMaxConcurrency(); ok {
+		_spec.AddField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -3489,6 +3668,146 @@ func (_u *GroupUpdateOne) AddProfitSafetyBuffer(v float64) *GroupUpdateOne {
 	return _u
 }
 
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (_u *GroupUpdateOne) SetExclusiveSchedulingEnabled(v bool) *GroupUpdateOne {
+	_u.mutation.SetExclusiveSchedulingEnabled(v)
+	return _u
+}
+
+// SetNillableExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveSchedulingEnabled(v *bool) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveSchedulingEnabled(*v)
+	}
+	return _u
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (_u *GroupUpdateOne) SetExclusiveIdleReleaseMinutes(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveIdleReleaseMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveIdleReleaseMinutes(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMinutes adds value to the "exclusive_idle_release_minutes" field.
+func (_u *GroupUpdateOne) AddExclusiveIdleReleaseMinutes(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveIdleReleaseMinutes(v)
+	return _u
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (_u *GroupUpdateOne) SetExclusivePreemptIdleMinutes(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusivePreemptIdleMinutes()
+	_u.mutation.SetExclusivePreemptIdleMinutes(v)
+	return _u
+}
+
+// SetNillableExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusivePreemptIdleMinutes(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusivePreemptIdleMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusivePreemptIdleMinutes adds value to the "exclusive_preempt_idle_minutes" field.
+func (_u *GroupUpdateOne) AddExclusivePreemptIdleMinutes(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusivePreemptIdleMinutes(v)
+	return _u
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (_u *GroupUpdateOne) SetExclusiveCooldownMinSeconds(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveCooldownMinSeconds()
+	_u.mutation.SetExclusiveCooldownMinSeconds(v)
+	return _u
+}
+
+// SetNillableExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveCooldownMinSeconds(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveCooldownMinSeconds(*v)
+	}
+	return _u
+}
+
+// AddExclusiveCooldownMinSeconds adds value to the "exclusive_cooldown_min_seconds" field.
+func (_u *GroupUpdateOne) AddExclusiveCooldownMinSeconds(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveCooldownMinSeconds(v)
+	return _u
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (_u *GroupUpdateOne) SetExclusiveCooldownMaxSeconds(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveCooldownMaxSeconds()
+	_u.mutation.SetExclusiveCooldownMaxSeconds(v)
+	return _u
+}
+
+// SetNillableExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveCooldownMaxSeconds(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveCooldownMaxSeconds(*v)
+	}
+	return _u
+}
+
+// AddExclusiveCooldownMaxSeconds adds value to the "exclusive_cooldown_max_seconds" field.
+func (_u *GroupUpdateOne) AddExclusiveCooldownMaxSeconds(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveCooldownMaxSeconds(v)
+	return _u
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (_u *GroupUpdateOne) SetExclusiveSafetyRatio(v float64) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveSafetyRatio()
+	_u.mutation.SetExclusiveSafetyRatio(v)
+	return _u
+}
+
+// SetNillableExclusiveSafetyRatio sets the "exclusive_safety_ratio" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveSafetyRatio(v *float64) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveSafetyRatio(*v)
+	}
+	return _u
+}
+
+// AddExclusiveSafetyRatio adds value to the "exclusive_safety_ratio" field.
+func (_u *GroupUpdateOne) AddExclusiveSafetyRatio(v float64) *GroupUpdateOne {
+	_u.mutation.AddExclusiveSafetyRatio(v)
+	return _u
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (_u *GroupUpdateOne) SetExclusiveLockMaxConcurrency(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveLockMaxConcurrency()
+	_u.mutation.SetExclusiveLockMaxConcurrency(v)
+	return _u
+}
+
+// SetNillableExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveLockMaxConcurrency(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveLockMaxConcurrency(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockMaxConcurrency adds value to the "exclusive_lock_max_concurrency" field.
+func (_u *GroupUpdateOne) AddExclusiveLockMaxConcurrency(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveLockMaxConcurrency(v)
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdateOne) AddAPIKeyIDs(ids ...int64) *GroupUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -4226,6 +4545,45 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.ExclusiveSchedulingEnabled(); ok {
+		_spec.SetField(group.FieldExclusiveSchedulingEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusivePreemptIdleMinutes(); ok {
+		_spec.SetField(group.FieldExclusivePreemptIdleMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusivePreemptIdleMinutes(); ok {
+		_spec.AddField(group.FieldExclusivePreemptIdleMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveCooldownMinSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMinSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveCooldownMinSeconds(); ok {
+		_spec.AddField(group.FieldExclusiveCooldownMinSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveCooldownMaxSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMaxSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveCooldownMaxSeconds(); ok {
+		_spec.AddField(group.FieldExclusiveCooldownMaxSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveSafetyRatio(); ok {
+		_spec.SetField(group.FieldExclusiveSafetyRatio, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveSafetyRatio(); ok {
+		_spec.AddField(group.FieldExclusiveSafetyRatio, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockMaxConcurrency(); ok {
+		_spec.SetField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockMaxConcurrency(); ok {
+		_spec.AddField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

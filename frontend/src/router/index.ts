@@ -713,6 +713,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/exclusive-usage',
+    name: 'AdminExclusiveUsage',
+    component: () => import('@/views/admin/ExclusiveUsageView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Exclusive Usage',
+      titleKey: 'admin.exclusiveUsage.title',
+      descriptionKey: 'admin.exclusiveUsage.description'
+    }
+  },
+  {
     path: '/admin/affiliates',
     redirect: '/admin/affiliates/invites'
   },

@@ -763,6 +763,9 @@ func (s *AccountUsageService) syncActiveToPassive(ctx context.Context, account *
 
 	if usage.FiveHour != nil {
 		extraUpdates["session_window_utilization"] = usage.FiveHour.Utilization / 100
+		if hist := AppendUtilizationHistory(ParseUtilizationHistory(account.Extra[PassiveUsage5hHistoryExtraKey]), time.Now(), usage.FiveHour.Utilization/100); hist != nil {
+			extraUpdates[PassiveUsage5hHistoryExtraKey] = hist
+		}
 	}
 	if usage.SevenDay != nil {
 		extraUpdates["passive_usage_7d_utilization"] = usage.SevenDay.Utilization / 100

@@ -22180,6 +22180,19 @@ type GroupMutation struct {
 	addprofit_min_margin                    *float64
 	profit_safety_buffer                    *float64
 	addprofit_safety_buffer                 *float64
+	exclusive_scheduling_enabled            *bool
+	exclusive_idle_release_minutes          *int
+	addexclusive_idle_release_minutes       *int
+	exclusive_preempt_idle_minutes          *int
+	addexclusive_preempt_idle_minutes       *int
+	exclusive_cooldown_min_seconds          *int
+	addexclusive_cooldown_min_seconds       *int
+	exclusive_cooldown_max_seconds          *int
+	addexclusive_cooldown_max_seconds       *int
+	exclusive_safety_ratio                  *float64
+	addexclusive_safety_ratio               *float64
+	exclusive_lock_max_concurrency          *int
+	addexclusive_lock_max_concurrency       *int
 	clearedFields                           map[string]struct{}
 	api_keys                                map[int64]struct{}
 	removedapi_keys                         map[int64]struct{}
@@ -25674,6 +25687,378 @@ func (m *GroupMutation) ResetProfitSafetyBuffer() {
 	m.addprofit_safety_buffer = nil
 }
 
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (m *GroupMutation) SetExclusiveSchedulingEnabled(b bool) {
+	m.exclusive_scheduling_enabled = &b
+}
+
+// ExclusiveSchedulingEnabled returns the value of the "exclusive_scheduling_enabled" field in the mutation.
+func (m *GroupMutation) ExclusiveSchedulingEnabled() (r bool, exists bool) {
+	v := m.exclusive_scheduling_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveSchedulingEnabled returns the old "exclusive_scheduling_enabled" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveSchedulingEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveSchedulingEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveSchedulingEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveSchedulingEnabled: %w", err)
+	}
+	return oldValue.ExclusiveSchedulingEnabled, nil
+}
+
+// ResetExclusiveSchedulingEnabled resets all changes to the "exclusive_scheduling_enabled" field.
+func (m *GroupMutation) ResetExclusiveSchedulingEnabled() {
+	m.exclusive_scheduling_enabled = nil
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (m *GroupMutation) SetExclusiveIdleReleaseMinutes(i int) {
+	m.exclusive_idle_release_minutes = &i
+	m.addexclusive_idle_release_minutes = nil
+}
+
+// ExclusiveIdleReleaseMinutes returns the value of the "exclusive_idle_release_minutes" field in the mutation.
+func (m *GroupMutation) ExclusiveIdleReleaseMinutes() (r int, exists bool) {
+	v := m.exclusive_idle_release_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveIdleReleaseMinutes returns the old "exclusive_idle_release_minutes" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveIdleReleaseMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveIdleReleaseMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveIdleReleaseMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveIdleReleaseMinutes: %w", err)
+	}
+	return oldValue.ExclusiveIdleReleaseMinutes, nil
+}
+
+// AddExclusiveIdleReleaseMinutes adds i to the "exclusive_idle_release_minutes" field.
+func (m *GroupMutation) AddExclusiveIdleReleaseMinutes(i int) {
+	if m.addexclusive_idle_release_minutes != nil {
+		*m.addexclusive_idle_release_minutes += i
+	} else {
+		m.addexclusive_idle_release_minutes = &i
+	}
+}
+
+// AddedExclusiveIdleReleaseMinutes returns the value that was added to the "exclusive_idle_release_minutes" field in this mutation.
+func (m *GroupMutation) AddedExclusiveIdleReleaseMinutes() (r int, exists bool) {
+	v := m.addexclusive_idle_release_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusiveIdleReleaseMinutes resets all changes to the "exclusive_idle_release_minutes" field.
+func (m *GroupMutation) ResetExclusiveIdleReleaseMinutes() {
+	m.exclusive_idle_release_minutes = nil
+	m.addexclusive_idle_release_minutes = nil
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (m *GroupMutation) SetExclusivePreemptIdleMinutes(i int) {
+	m.exclusive_preempt_idle_minutes = &i
+	m.addexclusive_preempt_idle_minutes = nil
+}
+
+// ExclusivePreemptIdleMinutes returns the value of the "exclusive_preempt_idle_minutes" field in the mutation.
+func (m *GroupMutation) ExclusivePreemptIdleMinutes() (r int, exists bool) {
+	v := m.exclusive_preempt_idle_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusivePreemptIdleMinutes returns the old "exclusive_preempt_idle_minutes" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusivePreemptIdleMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusivePreemptIdleMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusivePreemptIdleMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusivePreemptIdleMinutes: %w", err)
+	}
+	return oldValue.ExclusivePreemptIdleMinutes, nil
+}
+
+// AddExclusivePreemptIdleMinutes adds i to the "exclusive_preempt_idle_minutes" field.
+func (m *GroupMutation) AddExclusivePreemptIdleMinutes(i int) {
+	if m.addexclusive_preempt_idle_minutes != nil {
+		*m.addexclusive_preempt_idle_minutes += i
+	} else {
+		m.addexclusive_preempt_idle_minutes = &i
+	}
+}
+
+// AddedExclusivePreemptIdleMinutes returns the value that was added to the "exclusive_preempt_idle_minutes" field in this mutation.
+func (m *GroupMutation) AddedExclusivePreemptIdleMinutes() (r int, exists bool) {
+	v := m.addexclusive_preempt_idle_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusivePreemptIdleMinutes resets all changes to the "exclusive_preempt_idle_minutes" field.
+func (m *GroupMutation) ResetExclusivePreemptIdleMinutes() {
+	m.exclusive_preempt_idle_minutes = nil
+	m.addexclusive_preempt_idle_minutes = nil
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (m *GroupMutation) SetExclusiveCooldownMinSeconds(i int) {
+	m.exclusive_cooldown_min_seconds = &i
+	m.addexclusive_cooldown_min_seconds = nil
+}
+
+// ExclusiveCooldownMinSeconds returns the value of the "exclusive_cooldown_min_seconds" field in the mutation.
+func (m *GroupMutation) ExclusiveCooldownMinSeconds() (r int, exists bool) {
+	v := m.exclusive_cooldown_min_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveCooldownMinSeconds returns the old "exclusive_cooldown_min_seconds" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveCooldownMinSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveCooldownMinSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveCooldownMinSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveCooldownMinSeconds: %w", err)
+	}
+	return oldValue.ExclusiveCooldownMinSeconds, nil
+}
+
+// AddExclusiveCooldownMinSeconds adds i to the "exclusive_cooldown_min_seconds" field.
+func (m *GroupMutation) AddExclusiveCooldownMinSeconds(i int) {
+	if m.addexclusive_cooldown_min_seconds != nil {
+		*m.addexclusive_cooldown_min_seconds += i
+	} else {
+		m.addexclusive_cooldown_min_seconds = &i
+	}
+}
+
+// AddedExclusiveCooldownMinSeconds returns the value that was added to the "exclusive_cooldown_min_seconds" field in this mutation.
+func (m *GroupMutation) AddedExclusiveCooldownMinSeconds() (r int, exists bool) {
+	v := m.addexclusive_cooldown_min_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusiveCooldownMinSeconds resets all changes to the "exclusive_cooldown_min_seconds" field.
+func (m *GroupMutation) ResetExclusiveCooldownMinSeconds() {
+	m.exclusive_cooldown_min_seconds = nil
+	m.addexclusive_cooldown_min_seconds = nil
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (m *GroupMutation) SetExclusiveCooldownMaxSeconds(i int) {
+	m.exclusive_cooldown_max_seconds = &i
+	m.addexclusive_cooldown_max_seconds = nil
+}
+
+// ExclusiveCooldownMaxSeconds returns the value of the "exclusive_cooldown_max_seconds" field in the mutation.
+func (m *GroupMutation) ExclusiveCooldownMaxSeconds() (r int, exists bool) {
+	v := m.exclusive_cooldown_max_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveCooldownMaxSeconds returns the old "exclusive_cooldown_max_seconds" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveCooldownMaxSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveCooldownMaxSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveCooldownMaxSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveCooldownMaxSeconds: %w", err)
+	}
+	return oldValue.ExclusiveCooldownMaxSeconds, nil
+}
+
+// AddExclusiveCooldownMaxSeconds adds i to the "exclusive_cooldown_max_seconds" field.
+func (m *GroupMutation) AddExclusiveCooldownMaxSeconds(i int) {
+	if m.addexclusive_cooldown_max_seconds != nil {
+		*m.addexclusive_cooldown_max_seconds += i
+	} else {
+		m.addexclusive_cooldown_max_seconds = &i
+	}
+}
+
+// AddedExclusiveCooldownMaxSeconds returns the value that was added to the "exclusive_cooldown_max_seconds" field in this mutation.
+func (m *GroupMutation) AddedExclusiveCooldownMaxSeconds() (r int, exists bool) {
+	v := m.addexclusive_cooldown_max_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusiveCooldownMaxSeconds resets all changes to the "exclusive_cooldown_max_seconds" field.
+func (m *GroupMutation) ResetExclusiveCooldownMaxSeconds() {
+	m.exclusive_cooldown_max_seconds = nil
+	m.addexclusive_cooldown_max_seconds = nil
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (m *GroupMutation) SetExclusiveSafetyRatio(f float64) {
+	m.exclusive_safety_ratio = &f
+	m.addexclusive_safety_ratio = nil
+}
+
+// ExclusiveSafetyRatio returns the value of the "exclusive_safety_ratio" field in the mutation.
+func (m *GroupMutation) ExclusiveSafetyRatio() (r float64, exists bool) {
+	v := m.exclusive_safety_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveSafetyRatio returns the old "exclusive_safety_ratio" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveSafetyRatio(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveSafetyRatio is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveSafetyRatio requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveSafetyRatio: %w", err)
+	}
+	return oldValue.ExclusiveSafetyRatio, nil
+}
+
+// AddExclusiveSafetyRatio adds f to the "exclusive_safety_ratio" field.
+func (m *GroupMutation) AddExclusiveSafetyRatio(f float64) {
+	if m.addexclusive_safety_ratio != nil {
+		*m.addexclusive_safety_ratio += f
+	} else {
+		m.addexclusive_safety_ratio = &f
+	}
+}
+
+// AddedExclusiveSafetyRatio returns the value that was added to the "exclusive_safety_ratio" field in this mutation.
+func (m *GroupMutation) AddedExclusiveSafetyRatio() (r float64, exists bool) {
+	v := m.addexclusive_safety_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusiveSafetyRatio resets all changes to the "exclusive_safety_ratio" field.
+func (m *GroupMutation) ResetExclusiveSafetyRatio() {
+	m.exclusive_safety_ratio = nil
+	m.addexclusive_safety_ratio = nil
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (m *GroupMutation) SetExclusiveLockMaxConcurrency(i int) {
+	m.exclusive_lock_max_concurrency = &i
+	m.addexclusive_lock_max_concurrency = nil
+}
+
+// ExclusiveLockMaxConcurrency returns the value of the "exclusive_lock_max_concurrency" field in the mutation.
+func (m *GroupMutation) ExclusiveLockMaxConcurrency() (r int, exists bool) {
+	v := m.exclusive_lock_max_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveLockMaxConcurrency returns the old "exclusive_lock_max_concurrency" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldExclusiveLockMaxConcurrency(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveLockMaxConcurrency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveLockMaxConcurrency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveLockMaxConcurrency: %w", err)
+	}
+	return oldValue.ExclusiveLockMaxConcurrency, nil
+}
+
+// AddExclusiveLockMaxConcurrency adds i to the "exclusive_lock_max_concurrency" field.
+func (m *GroupMutation) AddExclusiveLockMaxConcurrency(i int) {
+	if m.addexclusive_lock_max_concurrency != nil {
+		*m.addexclusive_lock_max_concurrency += i
+	} else {
+		m.addexclusive_lock_max_concurrency = &i
+	}
+}
+
+// AddedExclusiveLockMaxConcurrency returns the value that was added to the "exclusive_lock_max_concurrency" field in this mutation.
+func (m *GroupMutation) AddedExclusiveLockMaxConcurrency() (r int, exists bool) {
+	v := m.addexclusive_lock_max_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExclusiveLockMaxConcurrency resets all changes to the "exclusive_lock_max_concurrency" field.
+func (m *GroupMutation) ResetExclusiveLockMaxConcurrency() {
+	m.exclusive_lock_max_concurrency = nil
+	m.addexclusive_lock_max_concurrency = nil
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *GroupMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -26032,7 +26417,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 69)
+	fields := make([]string, 0, 76)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -26240,6 +26625,27 @@ func (m *GroupMutation) Fields() []string {
 	if m.profit_safety_buffer != nil {
 		fields = append(fields, group.FieldProfitSafetyBuffer)
 	}
+	if m.exclusive_scheduling_enabled != nil {
+		fields = append(fields, group.FieldExclusiveSchedulingEnabled)
+	}
+	if m.exclusive_idle_release_minutes != nil {
+		fields = append(fields, group.FieldExclusiveIdleReleaseMinutes)
+	}
+	if m.exclusive_preempt_idle_minutes != nil {
+		fields = append(fields, group.FieldExclusivePreemptIdleMinutes)
+	}
+	if m.exclusive_cooldown_min_seconds != nil {
+		fields = append(fields, group.FieldExclusiveCooldownMinSeconds)
+	}
+	if m.exclusive_cooldown_max_seconds != nil {
+		fields = append(fields, group.FieldExclusiveCooldownMaxSeconds)
+	}
+	if m.exclusive_safety_ratio != nil {
+		fields = append(fields, group.FieldExclusiveSafetyRatio)
+	}
+	if m.exclusive_lock_max_concurrency != nil {
+		fields = append(fields, group.FieldExclusiveLockMaxConcurrency)
+	}
 	return fields
 }
 
@@ -26386,6 +26792,20 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.ProfitMinMargin()
 	case group.FieldProfitSafetyBuffer:
 		return m.ProfitSafetyBuffer()
+	case group.FieldExclusiveSchedulingEnabled:
+		return m.ExclusiveSchedulingEnabled()
+	case group.FieldExclusiveIdleReleaseMinutes:
+		return m.ExclusiveIdleReleaseMinutes()
+	case group.FieldExclusivePreemptIdleMinutes:
+		return m.ExclusivePreemptIdleMinutes()
+	case group.FieldExclusiveCooldownMinSeconds:
+		return m.ExclusiveCooldownMinSeconds()
+	case group.FieldExclusiveCooldownMaxSeconds:
+		return m.ExclusiveCooldownMaxSeconds()
+	case group.FieldExclusiveSafetyRatio:
+		return m.ExclusiveSafetyRatio()
+	case group.FieldExclusiveLockMaxConcurrency:
+		return m.ExclusiveLockMaxConcurrency()
 	}
 	return nil, false
 }
@@ -26533,6 +26953,20 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldProfitMinMargin(ctx)
 	case group.FieldProfitSafetyBuffer:
 		return m.OldProfitSafetyBuffer(ctx)
+	case group.FieldExclusiveSchedulingEnabled:
+		return m.OldExclusiveSchedulingEnabled(ctx)
+	case group.FieldExclusiveIdleReleaseMinutes:
+		return m.OldExclusiveIdleReleaseMinutes(ctx)
+	case group.FieldExclusivePreemptIdleMinutes:
+		return m.OldExclusivePreemptIdleMinutes(ctx)
+	case group.FieldExclusiveCooldownMinSeconds:
+		return m.OldExclusiveCooldownMinSeconds(ctx)
+	case group.FieldExclusiveCooldownMaxSeconds:
+		return m.OldExclusiveCooldownMaxSeconds(ctx)
+	case group.FieldExclusiveSafetyRatio:
+		return m.OldExclusiveSafetyRatio(ctx)
+	case group.FieldExclusiveLockMaxConcurrency:
+		return m.OldExclusiveLockMaxConcurrency(ctx)
 	}
 	return nil, fmt.Errorf("unknown Group field %s", name)
 }
@@ -27025,6 +27459,55 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetProfitSafetyBuffer(v)
 		return nil
+	case group.FieldExclusiveSchedulingEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveSchedulingEnabled(v)
+		return nil
+	case group.FieldExclusiveIdleReleaseMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveIdleReleaseMinutes(v)
+		return nil
+	case group.FieldExclusivePreemptIdleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusivePreemptIdleMinutes(v)
+		return nil
+	case group.FieldExclusiveCooldownMinSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveCooldownMinSeconds(v)
+		return nil
+	case group.FieldExclusiveCooldownMaxSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveCooldownMaxSeconds(v)
+		return nil
+	case group.FieldExclusiveSafetyRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveSafetyRatio(v)
+		return nil
+	case group.FieldExclusiveLockMaxConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveLockMaxConcurrency(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
 }
@@ -27114,6 +27597,24 @@ func (m *GroupMutation) AddedFields() []string {
 	if m.addprofit_safety_buffer != nil {
 		fields = append(fields, group.FieldProfitSafetyBuffer)
 	}
+	if m.addexclusive_idle_release_minutes != nil {
+		fields = append(fields, group.FieldExclusiveIdleReleaseMinutes)
+	}
+	if m.addexclusive_preempt_idle_minutes != nil {
+		fields = append(fields, group.FieldExclusivePreemptIdleMinutes)
+	}
+	if m.addexclusive_cooldown_min_seconds != nil {
+		fields = append(fields, group.FieldExclusiveCooldownMinSeconds)
+	}
+	if m.addexclusive_cooldown_max_seconds != nil {
+		fields = append(fields, group.FieldExclusiveCooldownMaxSeconds)
+	}
+	if m.addexclusive_safety_ratio != nil {
+		fields = append(fields, group.FieldExclusiveSafetyRatio)
+	}
+	if m.addexclusive_lock_max_concurrency != nil {
+		fields = append(fields, group.FieldExclusiveLockMaxConcurrency)
+	}
 	return fields
 }
 
@@ -27176,6 +27677,18 @@ func (m *GroupMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedProfitMinMargin()
 	case group.FieldProfitSafetyBuffer:
 		return m.AddedProfitSafetyBuffer()
+	case group.FieldExclusiveIdleReleaseMinutes:
+		return m.AddedExclusiveIdleReleaseMinutes()
+	case group.FieldExclusivePreemptIdleMinutes:
+		return m.AddedExclusivePreemptIdleMinutes()
+	case group.FieldExclusiveCooldownMinSeconds:
+		return m.AddedExclusiveCooldownMinSeconds()
+	case group.FieldExclusiveCooldownMaxSeconds:
+		return m.AddedExclusiveCooldownMaxSeconds()
+	case group.FieldExclusiveSafetyRatio:
+		return m.AddedExclusiveSafetyRatio()
+	case group.FieldExclusiveLockMaxConcurrency:
+		return m.AddedExclusiveLockMaxConcurrency()
 	}
 	return nil, false
 }
@@ -27373,6 +27886,48 @@ func (m *GroupMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddProfitSafetyBuffer(v)
+		return nil
+	case group.FieldExclusiveIdleReleaseMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusiveIdleReleaseMinutes(v)
+		return nil
+	case group.FieldExclusivePreemptIdleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusivePreemptIdleMinutes(v)
+		return nil
+	case group.FieldExclusiveCooldownMinSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusiveCooldownMinSeconds(v)
+		return nil
+	case group.FieldExclusiveCooldownMaxSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusiveCooldownMaxSeconds(v)
+		return nil
+	case group.FieldExclusiveSafetyRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusiveSafetyRatio(v)
+		return nil
+	case group.FieldExclusiveLockMaxConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExclusiveLockMaxConcurrency(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Group numeric field %s", name)
@@ -27742,6 +28297,27 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldProfitSafetyBuffer:
 		m.ResetProfitSafetyBuffer()
+		return nil
+	case group.FieldExclusiveSchedulingEnabled:
+		m.ResetExclusiveSchedulingEnabled()
+		return nil
+	case group.FieldExclusiveIdleReleaseMinutes:
+		m.ResetExclusiveIdleReleaseMinutes()
+		return nil
+	case group.FieldExclusivePreemptIdleMinutes:
+		m.ResetExclusivePreemptIdleMinutes()
+		return nil
+	case group.FieldExclusiveCooldownMinSeconds:
+		m.ResetExclusiveCooldownMinSeconds()
+		return nil
+	case group.FieldExclusiveCooldownMaxSeconds:
+		m.ResetExclusiveCooldownMaxSeconds()
+		return nil
+	case group.FieldExclusiveSafetyRatio:
+		m.ResetExclusiveSafetyRatio()
+		return nil
+	case group.FieldExclusiveLockMaxConcurrency:
+		m.ResetExclusiveLockMaxConcurrency()
 		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)

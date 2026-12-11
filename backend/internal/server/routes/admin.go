@@ -45,6 +45,9 @@ func RegisterAdminRoutes(
 		// 分组管理
 		registerGroupRoutes(admin, h)
 
+		// 专属用量看板
+		admin.GET("/exclusive-usage", h.Admin.ExclusiveUsage.GetReport)
+
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
 
