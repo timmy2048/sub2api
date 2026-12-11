@@ -232,6 +232,13 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 				group.FieldProfitControlEnabled,
 				group.FieldProfitMinMargin,
 				group.FieldProfitSafetyBuffer,
+				group.FieldExclusiveSchedulingEnabled,
+				group.FieldExclusiveIdleReleaseMinutes,
+				group.FieldExclusivePreemptIdleMinutes,
+				group.FieldExclusiveCooldownMinSeconds,
+				group.FieldExclusiveCooldownMaxSeconds,
+				group.FieldExclusiveSafetyRatio,
+				group.FieldExclusiveLockMaxConcurrency,
 				// OpenAI 选号从 ctx 分组读取隐私门，漏选会放行未设置隐私的账号。
 				group.FieldRequirePrivacySet,
 			)
@@ -1049,6 +1056,13 @@ func groupEntityToService(g *dbent.Group) *service.Group {
 		ProfitControlEnabled:            g.ProfitControlEnabled,
 		ProfitMinMargin:                 g.ProfitMinMargin,
 		ProfitSafetyBuffer:              g.ProfitSafetyBuffer,
+		ExclusiveSchedulingEnabled:      g.ExclusiveSchedulingEnabled,
+		ExclusiveIdleReleaseMinutes:     g.ExclusiveIdleReleaseMinutes,
+		ExclusivePreemptIdleMinutes:     g.ExclusivePreemptIdleMinutes,
+		ExclusiveCooldownMinSeconds:     g.ExclusiveCooldownMinSeconds,
+		ExclusiveCooldownMaxSeconds:     g.ExclusiveCooldownMaxSeconds,
+		ExclusiveSafetyRatio:            g.ExclusiveSafetyRatio,
+		ExclusiveLockMaxConcurrency:     g.ExclusiveLockMaxConcurrency,
 		CreatedAt:                       g.CreatedAt,
 		UpdatedAt:                       g.UpdatedAt,
 	}

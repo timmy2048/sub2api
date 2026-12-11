@@ -438,6 +438,13 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			ProfitControlEnabled:            apiKey.Group.ProfitControlEnabled,
 			ProfitMinMargin:                 apiKey.Group.ProfitMinMargin,
 			ProfitSafetyBuffer:              apiKey.Group.ProfitSafetyBuffer,
+			ExclusiveSchedulingEnabled:      apiKey.Group.ExclusiveSchedulingEnabled,
+			ExclusiveIdleReleaseMinutes:     apiKey.Group.ExclusiveIdleReleaseMinutes,
+			ExclusivePreemptIdleMinutes:     apiKey.Group.ExclusivePreemptIdleMinutes,
+			ExclusiveCooldownMinSeconds:     apiKey.Group.ExclusiveCooldownMinSeconds,
+			ExclusiveCooldownMaxSeconds:     apiKey.Group.ExclusiveCooldownMaxSeconds,
+			ExclusiveSafetyRatio:            apiKey.Group.ExclusiveSafetyRatio,
+			ExclusiveLockMaxConcurrency:     apiKey.Group.ExclusiveLockMaxConcurrency,
 			RequirePrivacySet:               apiKey.Group.RequirePrivacySet,
 		}
 	}
@@ -544,6 +551,13 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			ProfitControlEnabled:            snapshot.Group.ProfitControlEnabled,
 			ProfitMinMargin:                 snapshot.Group.ProfitMinMargin,
 			ProfitSafetyBuffer:              snapshot.Group.ProfitSafetyBuffer,
+			ExclusiveSchedulingEnabled:      snapshot.Group.ExclusiveSchedulingEnabled,
+			ExclusiveIdleReleaseMinutes:     snapshot.Group.ExclusiveIdleReleaseMinutes,
+			ExclusivePreemptIdleMinutes:     snapshot.Group.ExclusivePreemptIdleMinutes,
+			ExclusiveCooldownMinSeconds:     snapshot.Group.ExclusiveCooldownMinSeconds,
+			ExclusiveCooldownMaxSeconds:     snapshot.Group.ExclusiveCooldownMaxSeconds,
+			ExclusiveSafetyRatio:            snapshot.Group.ExclusiveSafetyRatio,
+			ExclusiveLockMaxConcurrency:     snapshot.Group.ExclusiveLockMaxConcurrency,
 			RequirePrivacySet:               snapshot.Group.RequirePrivacySet,
 		}
 	}

@@ -10,14 +10,14 @@ import (
 )
 
 type User struct {
-	ID            int64      `json:"id"`
-	Email         string     `json:"email"`
-	Username      string     `json:"username"`
-	Role          string     `json:"role"`
-	Balance       float64    `json:"balance"`
-	FrozenBalance float64    `json:"frozen_balance"`
-	Concurrency   int        `json:"concurrency"`
-	Status        string     `json:"status"`
+	ID            int64   `json:"id"`
+	Email         string  `json:"email"`
+	Username      string  `json:"username"`
+	Role          string  `json:"role"`
+	Balance       float64 `json:"balance"`
+	FrozenBalance float64 `json:"frozen_balance"`
+	Concurrency   int     `json:"concurrency"`
+	Status        string  `json:"status"`
 	// Source is the acquisition source key (Option A), e.g. zhihu / direct.
 	Source        string     `json:"source"`
 	AllowedGroups []int64    `json:"allowed_groups"`
@@ -186,10 +186,19 @@ type AdminGroup struct {
 	// 分组利润控制（五个 token 平台分组可启用；margin/buffer 为小数存储）。
 	// 仅管理员可见：这三个字段与同响应中的 rate_multiplier 相乘即可反推出
 	// 运营方的上游成本上限，属于内部经营信息，不得下放到 dto.Group。
-	ProfitControlEnabled bool                          `json:"profit_control_enabled"`
-	ProfitMinMargin      float64                       `json:"profit_min_margin"`
-	ProfitSafetyBuffer   float64                       `json:"profit_safety_buffer"`
-	ModelPricing         []service.ChannelModelPricing `json:"model_pricing"`
+	ProfitControlEnabled bool    `json:"profit_control_enabled"`
+	ProfitMinMargin      float64 `json:"profit_min_margin"`
+	ProfitSafetyBuffer   float64 `json:"profit_safety_buffer"`
+	// 专属锁定调度参数仅管理员可见：用户侧只见价格，不暴露调度逻辑，
+	// 不得下放到 dto.Group。
+	ExclusiveSchedulingEnabled  bool                          `json:"exclusive_scheduling_enabled"`
+	ExclusiveIdleReleaseMinutes int                           `json:"exclusive_idle_release_minutes"`
+	ExclusivePreemptIdleMinutes int                           `json:"exclusive_preempt_idle_minutes"`
+	ExclusiveCooldownMinSeconds int                           `json:"exclusive_cooldown_min_seconds"`
+	ExclusiveCooldownMaxSeconds int                           `json:"exclusive_cooldown_max_seconds"`
+	ExclusiveSafetyRatio        float64                       `json:"exclusive_safety_ratio"`
+	ExclusiveLockMaxConcurrency int                           `json:"exclusive_lock_max_concurrency"`
+	ModelPricing                []service.ChannelModelPricing `json:"model_pricing"`
 
 	// 模型路由配置（仅 anthropic 平台使用）
 	ModelRouting        map[string][]int64 `json:"model_routing"`
@@ -659,20 +668,20 @@ type UsageLog struct {
 	FirstTokenMs       *int `json:"first_token_ms"`
 
 	// 图片生成字段
-	ImageCount         int            `json:"image_count"`
-	VideoCount         int            `json:"video_count"`
-	VideoResolution    *string        `json:"video_resolution,omitempty"`
-	VideoDurationSeconds *int         `json:"video_duration_seconds,omitempty"`
-	ImageSize          *string        `json:"image_size"`
-	ImageInputSize     *string        `json:"image_input_size"`
-	ImageOutputSize    *string        `json:"image_output_size"`
-	ImageInputTokens   int            `json:"image_input_tokens"`
-	ImageInputCost     float64        `json:"image_input_cost"`
-	ImageOutputTokens  int            `json:"image_output_tokens"`
-	ImageOutputCost    float64        `json:"image_output_cost"`
-	ImageSizeSource    *string        `json:"image_size_source"`
-	ImageSizeBreakdown map[string]int `json:"image_size_breakdown"`
-	MediaType          *string        `json:"media_type"`
+	ImageCount           int            `json:"image_count"`
+	VideoCount           int            `json:"video_count"`
+	VideoResolution      *string        `json:"video_resolution,omitempty"`
+	VideoDurationSeconds *int           `json:"video_duration_seconds,omitempty"`
+	ImageSize            *string        `json:"image_size"`
+	ImageInputSize       *string        `json:"image_input_size"`
+	ImageOutputSize      *string        `json:"image_output_size"`
+	ImageInputTokens     int            `json:"image_input_tokens"`
+	ImageInputCost       float64        `json:"image_input_cost"`
+	ImageOutputTokens    int            `json:"image_output_tokens"`
+	ImageOutputCost      float64        `json:"image_output_cost"`
+	ImageSizeSource      *string        `json:"image_size_source"`
+	ImageSizeBreakdown   map[string]int `json:"image_size_breakdown"`
+	MediaType            *string        `json:"media_type"`
 
 	// User-Agent
 	UserAgent *string `json:"user_agent"`

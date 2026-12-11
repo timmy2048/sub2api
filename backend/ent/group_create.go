@@ -940,6 +940,104 @@ func (_c *GroupCreate) SetNillableProfitSafetyBuffer(v *float64) *GroupCreate {
 	return _c
 }
 
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (_c *GroupCreate) SetExclusiveSchedulingEnabled(v bool) *GroupCreate {
+	_c.mutation.SetExclusiveSchedulingEnabled(v)
+	return _c
+}
+
+// SetNillableExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveSchedulingEnabled(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveSchedulingEnabled(*v)
+	}
+	return _c
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (_c *GroupCreate) SetExclusiveIdleReleaseMinutes(v int) *GroupCreate {
+	_c.mutation.SetExclusiveIdleReleaseMinutes(v)
+	return _c
+}
+
+// SetNillableExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveIdleReleaseMinutes(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveIdleReleaseMinutes(*v)
+	}
+	return _c
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (_c *GroupCreate) SetExclusivePreemptIdleMinutes(v int) *GroupCreate {
+	_c.mutation.SetExclusivePreemptIdleMinutes(v)
+	return _c
+}
+
+// SetNillableExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusivePreemptIdleMinutes(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusivePreemptIdleMinutes(*v)
+	}
+	return _c
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (_c *GroupCreate) SetExclusiveCooldownMinSeconds(v int) *GroupCreate {
+	_c.mutation.SetExclusiveCooldownMinSeconds(v)
+	return _c
+}
+
+// SetNillableExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveCooldownMinSeconds(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveCooldownMinSeconds(*v)
+	}
+	return _c
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (_c *GroupCreate) SetExclusiveCooldownMaxSeconds(v int) *GroupCreate {
+	_c.mutation.SetExclusiveCooldownMaxSeconds(v)
+	return _c
+}
+
+// SetNillableExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveCooldownMaxSeconds(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveCooldownMaxSeconds(*v)
+	}
+	return _c
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (_c *GroupCreate) SetExclusiveSafetyRatio(v float64) *GroupCreate {
+	_c.mutation.SetExclusiveSafetyRatio(v)
+	return _c
+}
+
+// SetNillableExclusiveSafetyRatio sets the "exclusive_safety_ratio" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveSafetyRatio(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveSafetyRatio(*v)
+	}
+	return _c
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (_c *GroupCreate) SetExclusiveLockMaxConcurrency(v int) *GroupCreate {
+	_c.mutation.SetExclusiveLockMaxConcurrency(v)
+	return _c
+}
+
+// SetNillableExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveLockMaxConcurrency(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveLockMaxConcurrency(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *GroupCreate) AddAPIKeyIDs(ids ...int64) *GroupCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -1257,6 +1355,34 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultProfitSafetyBuffer
 		_c.mutation.SetProfitSafetyBuffer(v)
 	}
+	if _, ok := _c.mutation.ExclusiveSchedulingEnabled(); !ok {
+		v := group.DefaultExclusiveSchedulingEnabled
+		_c.mutation.SetExclusiveSchedulingEnabled(v)
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMinutes(); !ok {
+		v := group.DefaultExclusiveIdleReleaseMinutes
+		_c.mutation.SetExclusiveIdleReleaseMinutes(v)
+	}
+	if _, ok := _c.mutation.ExclusivePreemptIdleMinutes(); !ok {
+		v := group.DefaultExclusivePreemptIdleMinutes
+		_c.mutation.SetExclusivePreemptIdleMinutes(v)
+	}
+	if _, ok := _c.mutation.ExclusiveCooldownMinSeconds(); !ok {
+		v := group.DefaultExclusiveCooldownMinSeconds
+		_c.mutation.SetExclusiveCooldownMinSeconds(v)
+	}
+	if _, ok := _c.mutation.ExclusiveCooldownMaxSeconds(); !ok {
+		v := group.DefaultExclusiveCooldownMaxSeconds
+		_c.mutation.SetExclusiveCooldownMaxSeconds(v)
+	}
+	if _, ok := _c.mutation.ExclusiveSafetyRatio(); !ok {
+		v := group.DefaultExclusiveSafetyRatio
+		_c.mutation.SetExclusiveSafetyRatio(v)
+	}
+	if _, ok := _c.mutation.ExclusiveLockMaxConcurrency(); !ok {
+		v := group.DefaultExclusiveLockMaxConcurrency
+		_c.mutation.SetExclusiveLockMaxConcurrency(v)
+	}
 	return nil
 }
 
@@ -1472,6 +1598,27 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.ProfitSafetyBuffer(); !ok {
 		return &ValidationError{Name: "profit_safety_buffer", err: errors.New(`ent: missing required field "Group.profit_safety_buffer"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveSchedulingEnabled(); !ok {
+		return &ValidationError{Name: "exclusive_scheduling_enabled", err: errors.New(`ent: missing required field "Group.exclusive_scheduling_enabled"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMinutes(); !ok {
+		return &ValidationError{Name: "exclusive_idle_release_minutes", err: errors.New(`ent: missing required field "Group.exclusive_idle_release_minutes"`)}
+	}
+	if _, ok := _c.mutation.ExclusivePreemptIdleMinutes(); !ok {
+		return &ValidationError{Name: "exclusive_preempt_idle_minutes", err: errors.New(`ent: missing required field "Group.exclusive_preempt_idle_minutes"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveCooldownMinSeconds(); !ok {
+		return &ValidationError{Name: "exclusive_cooldown_min_seconds", err: errors.New(`ent: missing required field "Group.exclusive_cooldown_min_seconds"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveCooldownMaxSeconds(); !ok {
+		return &ValidationError{Name: "exclusive_cooldown_max_seconds", err: errors.New(`ent: missing required field "Group.exclusive_cooldown_max_seconds"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveSafetyRatio(); !ok {
+		return &ValidationError{Name: "exclusive_safety_ratio", err: errors.New(`ent: missing required field "Group.exclusive_safety_ratio"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveLockMaxConcurrency(); !ok {
+		return &ValidationError{Name: "exclusive_lock_max_concurrency", err: errors.New(`ent: missing required field "Group.exclusive_lock_max_concurrency"`)}
 	}
 	return nil
 }
@@ -1775,6 +1922,34 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ProfitSafetyBuffer(); ok {
 		_spec.SetField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
 		_node.ProfitSafetyBuffer = value
+	}
+	if value, ok := _c.mutation.ExclusiveSchedulingEnabled(); ok {
+		_spec.SetField(group.FieldExclusiveSchedulingEnabled, field.TypeBool, value)
+		_node.ExclusiveSchedulingEnabled = value
+	}
+	if value, ok := _c.mutation.ExclusiveIdleReleaseMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinutes, field.TypeInt, value)
+		_node.ExclusiveIdleReleaseMinutes = value
+	}
+	if value, ok := _c.mutation.ExclusivePreemptIdleMinutes(); ok {
+		_spec.SetField(group.FieldExclusivePreemptIdleMinutes, field.TypeInt, value)
+		_node.ExclusivePreemptIdleMinutes = value
+	}
+	if value, ok := _c.mutation.ExclusiveCooldownMinSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMinSeconds, field.TypeInt, value)
+		_node.ExclusiveCooldownMinSeconds = value
+	}
+	if value, ok := _c.mutation.ExclusiveCooldownMaxSeconds(); ok {
+		_spec.SetField(group.FieldExclusiveCooldownMaxSeconds, field.TypeInt, value)
+		_node.ExclusiveCooldownMaxSeconds = value
+	}
+	if value, ok := _c.mutation.ExclusiveSafetyRatio(); ok {
+		_spec.SetField(group.FieldExclusiveSafetyRatio, field.TypeFloat64, value)
+		_node.ExclusiveSafetyRatio = value
+	}
+	if value, ok := _c.mutation.ExclusiveLockMaxConcurrency(); ok {
+		_spec.SetField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
+		_node.ExclusiveLockMaxConcurrency = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -3021,6 +3196,126 @@ func (u *GroupUpsert) UpdateProfitSafetyBuffer() *GroupUpsert {
 // AddProfitSafetyBuffer adds v to the "profit_safety_buffer" field.
 func (u *GroupUpsert) AddProfitSafetyBuffer(v float64) *GroupUpsert {
 	u.Add(group.FieldProfitSafetyBuffer, v)
+	return u
+}
+
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (u *GroupUpsert) SetExclusiveSchedulingEnabled(v bool) *GroupUpsert {
+	u.Set(group.FieldExclusiveSchedulingEnabled, v)
+	return u
+}
+
+// UpdateExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveSchedulingEnabled() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveSchedulingEnabled)
+	return u
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsert) SetExclusiveIdleReleaseMinutes(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveIdleReleaseMinutes, v)
+	return u
+}
+
+// UpdateExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveIdleReleaseMinutes() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveIdleReleaseMinutes)
+	return u
+}
+
+// AddExclusiveIdleReleaseMinutes adds v to the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsert) AddExclusiveIdleReleaseMinutes(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveIdleReleaseMinutes, v)
+	return u
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsert) SetExclusivePreemptIdleMinutes(v int) *GroupUpsert {
+	u.Set(group.FieldExclusivePreemptIdleMinutes, v)
+	return u
+}
+
+// UpdateExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusivePreemptIdleMinutes() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusivePreemptIdleMinutes)
+	return u
+}
+
+// AddExclusivePreemptIdleMinutes adds v to the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsert) AddExclusivePreemptIdleMinutes(v int) *GroupUpsert {
+	u.Add(group.FieldExclusivePreemptIdleMinutes, v)
+	return u
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsert) SetExclusiveCooldownMinSeconds(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveCooldownMinSeconds, v)
+	return u
+}
+
+// UpdateExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveCooldownMinSeconds() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveCooldownMinSeconds)
+	return u
+}
+
+// AddExclusiveCooldownMinSeconds adds v to the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsert) AddExclusiveCooldownMinSeconds(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveCooldownMinSeconds, v)
+	return u
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsert) SetExclusiveCooldownMaxSeconds(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveCooldownMaxSeconds, v)
+	return u
+}
+
+// UpdateExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveCooldownMaxSeconds() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveCooldownMaxSeconds)
+	return u
+}
+
+// AddExclusiveCooldownMaxSeconds adds v to the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsert) AddExclusiveCooldownMaxSeconds(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveCooldownMaxSeconds, v)
+	return u
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (u *GroupUpsert) SetExclusiveSafetyRatio(v float64) *GroupUpsert {
+	u.Set(group.FieldExclusiveSafetyRatio, v)
+	return u
+}
+
+// UpdateExclusiveSafetyRatio sets the "exclusive_safety_ratio" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveSafetyRatio() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveSafetyRatio)
+	return u
+}
+
+// AddExclusiveSafetyRatio adds v to the "exclusive_safety_ratio" field.
+func (u *GroupUpsert) AddExclusiveSafetyRatio(v float64) *GroupUpsert {
+	u.Add(group.FieldExclusiveSafetyRatio, v)
+	return u
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsert) SetExclusiveLockMaxConcurrency(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveLockMaxConcurrency, v)
+	return u
+}
+
+// UpdateExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveLockMaxConcurrency() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveLockMaxConcurrency)
+	return u
+}
+
+// AddExclusiveLockMaxConcurrency adds v to the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsert) AddExclusiveLockMaxConcurrency(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveLockMaxConcurrency, v)
 	return u
 }
 
@@ -4343,6 +4638,146 @@ func (u *GroupUpsertOne) AddProfitSafetyBuffer(v float64) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateProfitSafetyBuffer() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (u *GroupUpsertOne) SetExclusiveSchedulingEnabled(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveSchedulingEnabled(v)
+	})
+}
+
+// UpdateExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveSchedulingEnabled() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveSchedulingEnabled()
+	})
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsertOne) SetExclusiveIdleReleaseMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMinutes adds v to the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsertOne) AddExclusiveIdleReleaseMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveIdleReleaseMinutes() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMinutes()
+	})
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsertOne) SetExclusivePreemptIdleMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusivePreemptIdleMinutes(v)
+	})
+}
+
+// AddExclusivePreemptIdleMinutes adds v to the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsertOne) AddExclusivePreemptIdleMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusivePreemptIdleMinutes(v)
+	})
+}
+
+// UpdateExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusivePreemptIdleMinutes() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusivePreemptIdleMinutes()
+	})
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsertOne) SetExclusiveCooldownMinSeconds(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveCooldownMinSeconds(v)
+	})
+}
+
+// AddExclusiveCooldownMinSeconds adds v to the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsertOne) AddExclusiveCooldownMinSeconds(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveCooldownMinSeconds(v)
+	})
+}
+
+// UpdateExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveCooldownMinSeconds() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveCooldownMinSeconds()
+	})
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsertOne) SetExclusiveCooldownMaxSeconds(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveCooldownMaxSeconds(v)
+	})
+}
+
+// AddExclusiveCooldownMaxSeconds adds v to the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsertOne) AddExclusiveCooldownMaxSeconds(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveCooldownMaxSeconds(v)
+	})
+}
+
+// UpdateExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveCooldownMaxSeconds() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveCooldownMaxSeconds()
+	})
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (u *GroupUpsertOne) SetExclusiveSafetyRatio(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveSafetyRatio(v)
+	})
+}
+
+// AddExclusiveSafetyRatio adds v to the "exclusive_safety_ratio" field.
+func (u *GroupUpsertOne) AddExclusiveSafetyRatio(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveSafetyRatio(v)
+	})
+}
+
+// UpdateExclusiveSafetyRatio sets the "exclusive_safety_ratio" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveSafetyRatio() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveSafetyRatio()
+	})
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsertOne) SetExclusiveLockMaxConcurrency(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockMaxConcurrency(v)
+	})
+}
+
+// AddExclusiveLockMaxConcurrency adds v to the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsertOne) AddExclusiveLockMaxConcurrency(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockMaxConcurrency(v)
+	})
+}
+
+// UpdateExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveLockMaxConcurrency() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockMaxConcurrency()
 	})
 }
 
@@ -5831,6 +6266,146 @@ func (u *GroupUpsertBulk) AddProfitSafetyBuffer(v float64) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateProfitSafetyBuffer() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field.
+func (u *GroupUpsertBulk) SetExclusiveSchedulingEnabled(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveSchedulingEnabled(v)
+	})
+}
+
+// UpdateExclusiveSchedulingEnabled sets the "exclusive_scheduling_enabled" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveSchedulingEnabled() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveSchedulingEnabled()
+	})
+}
+
+// SetExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsertBulk) SetExclusiveIdleReleaseMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMinutes adds v to the "exclusive_idle_release_minutes" field.
+func (u *GroupUpsertBulk) AddExclusiveIdleReleaseMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMinutes sets the "exclusive_idle_release_minutes" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveIdleReleaseMinutes() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMinutes()
+	})
+}
+
+// SetExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsertBulk) SetExclusivePreemptIdleMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusivePreemptIdleMinutes(v)
+	})
+}
+
+// AddExclusivePreemptIdleMinutes adds v to the "exclusive_preempt_idle_minutes" field.
+func (u *GroupUpsertBulk) AddExclusivePreemptIdleMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusivePreemptIdleMinutes(v)
+	})
+}
+
+// UpdateExclusivePreemptIdleMinutes sets the "exclusive_preempt_idle_minutes" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusivePreemptIdleMinutes() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusivePreemptIdleMinutes()
+	})
+}
+
+// SetExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsertBulk) SetExclusiveCooldownMinSeconds(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveCooldownMinSeconds(v)
+	})
+}
+
+// AddExclusiveCooldownMinSeconds adds v to the "exclusive_cooldown_min_seconds" field.
+func (u *GroupUpsertBulk) AddExclusiveCooldownMinSeconds(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveCooldownMinSeconds(v)
+	})
+}
+
+// UpdateExclusiveCooldownMinSeconds sets the "exclusive_cooldown_min_seconds" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveCooldownMinSeconds() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveCooldownMinSeconds()
+	})
+}
+
+// SetExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsertBulk) SetExclusiveCooldownMaxSeconds(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveCooldownMaxSeconds(v)
+	})
+}
+
+// AddExclusiveCooldownMaxSeconds adds v to the "exclusive_cooldown_max_seconds" field.
+func (u *GroupUpsertBulk) AddExclusiveCooldownMaxSeconds(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveCooldownMaxSeconds(v)
+	})
+}
+
+// UpdateExclusiveCooldownMaxSeconds sets the "exclusive_cooldown_max_seconds" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveCooldownMaxSeconds() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveCooldownMaxSeconds()
+	})
+}
+
+// SetExclusiveSafetyRatio sets the "exclusive_safety_ratio" field.
+func (u *GroupUpsertBulk) SetExclusiveSafetyRatio(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveSafetyRatio(v)
+	})
+}
+
+// AddExclusiveSafetyRatio adds v to the "exclusive_safety_ratio" field.
+func (u *GroupUpsertBulk) AddExclusiveSafetyRatio(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveSafetyRatio(v)
+	})
+}
+
+// UpdateExclusiveSafetyRatio sets the "exclusive_safety_ratio" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveSafetyRatio() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveSafetyRatio()
+	})
+}
+
+// SetExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsertBulk) SetExclusiveLockMaxConcurrency(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockMaxConcurrency(v)
+	})
+}
+
+// AddExclusiveLockMaxConcurrency adds v to the "exclusive_lock_max_concurrency" field.
+func (u *GroupUpsertBulk) AddExclusiveLockMaxConcurrency(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockMaxConcurrency(v)
+	})
+}
+
+// UpdateExclusiveLockMaxConcurrency sets the "exclusive_lock_max_concurrency" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveLockMaxConcurrency() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockMaxConcurrency()
 	})
 }
 

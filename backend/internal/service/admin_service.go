@@ -315,6 +315,14 @@ type CreateGroupInput struct {
 	ProfitControlEnabled bool
 	ProfitMinMargin      *float64
 	ProfitSafetyBuffer   *float64
+	// 专属锁定调度（首期仅 anthropic；数值 nil 按默认值处理）
+	ExclusiveSchedulingEnabled  bool
+	ExclusiveIdleReleaseMinutes *int
+	ExclusivePreemptIdleMinutes *int
+	ExclusiveCooldownMinSeconds *int
+	ExclusiveCooldownMaxSeconds *int
+	ExclusiveSafetyRatio        *float64
+	ExclusiveLockMaxConcurrency *int
 	// 从指定分组复制账号（创建分组后在同一事务内绑定）
 	CopyAccountsFromGroupIDs []int64
 }
@@ -399,6 +407,14 @@ type UpdateGroupInput struct {
 	ProfitControlEnabled *bool
 	ProfitMinMargin      *float64
 	ProfitSafetyBuffer   *float64
+	// 专属锁定调度（nil 表示不修改）
+	ExclusiveSchedulingEnabled  *bool
+	ExclusiveIdleReleaseMinutes *int
+	ExclusivePreemptIdleMinutes *int
+	ExclusiveCooldownMinSeconds *int
+	ExclusiveCooldownMaxSeconds *int
+	ExclusiveSafetyRatio        *float64
+	ExclusiveLockMaxConcurrency *int
 	// 从指定分组复制账号（同步操作：先清空当前分组的账号绑定，再绑定源分组的账号）
 	CopyAccountsFromGroupIDs []int64
 }

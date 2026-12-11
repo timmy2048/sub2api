@@ -135,6 +135,18 @@ type Group struct {
 	ProfitMinMargin      float64 // 最低毛利率，小数存储（0.30=30%）
 	ProfitSafetyBuffer   float64 // 安全缓冲，小数，与 margin 相加后从 D 中扣除
 
+	// 专属方案锁定调度（migration 263）。开关与 IsExclusive（可见性/绑定
+	// 访问控制）解耦：订阅组默认 IsExclusive=true 但不跑锁定调度，只有
+	// ExclusiveSchedulingEnabled=true 的分组走锁定调度（首期仅 anthropic
+	// 平台），其余分组保持共享调度不变。参数仅在开关开启时被调度读取。
+	ExclusiveSchedulingEnabled  bool
+	ExclusiveIdleReleaseMinutes int     // 锁空闲自动释放分钟数
+	ExclusivePreemptIdleMinutes int     // 满载抢占阈值分钟数
+	ExclusiveCooldownMinSeconds int     // 漏斗冷却下限秒数
+	ExclusiveCooldownMaxSeconds int     // 漏斗冷却上限秒数
+	ExclusiveSafetyRatio        float64 // 漏斗安全线=停调阈值×该比例
+	ExclusiveLockMaxConcurrency int     // 锁持有者单账号并发上限，0=账号槽上限
+
 	CreatedAt time.Time
 	UpdatedAt time.Time
 
@@ -478,4 +490,130 @@ func (g *Group) GetSearchPricePer1k() *float64 {
 		return nil
 	}
 	return g.SearchPricePer1k
+}
+
+// ExclusiveSchedulingConfig 是专属锁定调度的分组级参数集合。零值字段在
+// Effective() 中回落到默认值，兼容 migration 263 之前落库/缓存的分组快照。
+type ExclusiveSchedulingConfig struct {
+	Enabled            bool
+	IdleReleaseMinutes int
+	PreemptIdleMinutes int
+	CooldownMinSeconds int
+	CooldownMaxSeconds int
+	SafetyRatio        float64
+	LockMaxConcurrency int
+}
+
+// DefaultExclusiveSchedulingConfig 返回专属调度参数默认值（与 migration 263
+// 列默认值一致）：空闲 12 分钟释放、满载抢占空闲 3 分钟、漏斗冷却
+// 60s–3600s、安全线为停调阈值的 85%、锁内并发上限 5。
+func DefaultExclusiveSchedulingConfig() ExclusiveSchedulingConfig {
+	return ExclusiveSchedulingConfig{
+		Enabled:            false,
+		IdleReleaseMinutes: 12,
+		PreemptIdleMinutes: 3,
+		CooldownMinSeconds: 60,
+		CooldownMaxSeconds: 3600,
+		SafetyRatio:        0.85,
+		LockMaxConcurrency: 5,
+	}
+}
+
+// Effective 把零值/非法字段回落到默认值，返回调度热路径可直接使用的配置。
+// LockMaxConcurrency 的 0 是合法语义（用账号并发槽上限），不回落；
+// 但负值视为脏数据回落到默认 5。
+func (c ExclusiveSchedulingConfig) Effective() ExclusiveSchedulingConfig {
+	d := DefaultExclusiveSchedulingConfig()
+	if c.IdleReleaseMinutes <= 0 {
+		c.IdleReleaseMinutes = d.IdleReleaseMinutes
+	}
+	if c.PreemptIdleMinutes <= 0 {
+		c.PreemptIdleMinutes = d.PreemptIdleMinutes
+	}
+	if c.CooldownMinSeconds <= 0 {
+		c.CooldownMinSeconds = d.CooldownMinSeconds
+	}
+	if c.CooldownMaxSeconds <= 0 {
+		c.CooldownMaxSeconds = d.CooldownMaxSeconds
+	}
+	if c.CooldownMaxSeconds < c.CooldownMinSeconds {
+		c.CooldownMaxSeconds = c.CooldownMinSeconds
+	}
+	if math.IsNaN(c.SafetyRatio) || math.IsInf(c.SafetyRatio, 0) || c.SafetyRatio <= 0 || c.SafetyRatio > 1 {
+		c.SafetyRatio = d.SafetyRatio
+	}
+	if c.LockMaxConcurrency < 0 {
+		c.LockMaxConcurrency = d.LockMaxConcurrency
+	}
+	return c
+}
+
+// ExclusiveConfig 返回分组的专属调度参数（已 Effective 归一化）。
+func (g *Group) ExclusiveConfig() ExclusiveSchedulingConfig {
+	if g == nil {
+		return DefaultExclusiveSchedulingConfig()
+	}
+	return ExclusiveSchedulingConfig{
+		Enabled:            g.ExclusiveSchedulingEnabled,
+		IdleReleaseMinutes: g.ExclusiveIdleReleaseMinutes,
+		PreemptIdleMinutes: g.ExclusivePreemptIdleMinutes,
+		CooldownMinSeconds: g.ExclusiveCooldownMinSeconds,
+		CooldownMaxSeconds: g.ExclusiveCooldownMaxSeconds,
+		SafetyRatio:        g.ExclusiveSafetyRatio,
+		LockMaxConcurrency: g.ExclusiveLockMaxConcurrency,
+	}.Effective()
+}
+
+// RunsExclusiveScheduling 判定分组是否跑锁定调度：开关开启且为 anthropic
+// 平台（首期范围）。openai 等平台即使开关开启也走原共享路径——OpenAI 有
+// 独立调度器，平行实现后置，运营不应给非 anthropic 分组开此开关。
+func (g *Group) RunsExclusiveScheduling() bool {
+	return g != nil && g.ExclusiveSchedulingEnabled && g.Platform == PlatformAnthropic
+}
+
+// ValidateExclusiveSchedulingConfig 是专属调度配置的唯一校验来源，handler
+// 与 service 层共用。enabled=true 时仅允许 anthropic 平台分组（首期），
+// 各数值须落在合理区间；enabled=false 时放行，由 Normalize 兜底清洗。
+func ValidateExclusiveSchedulingConfig(platform string, cfg ExclusiveSchedulingConfig) error {
+	if !cfg.Enabled {
+		return nil
+	}
+	if platform != PlatformAnthropic {
+		return errors.New("专属锁定调度首期仅支持 anthropic 平台分组")
+	}
+	if cfg.IdleReleaseMinutes < 1 || cfg.IdleReleaseMinutes > 120 {
+		return fmt.Errorf("exclusive_idle_release_minutes 应为 1-120，got %d", cfg.IdleReleaseMinutes)
+	}
+	if cfg.PreemptIdleMinutes < 1 || cfg.PreemptIdleMinutes > cfg.IdleReleaseMinutes {
+		return fmt.Errorf("exclusive_preempt_idle_minutes 应为 1-%d（不超过空闲释放），got %d", cfg.IdleReleaseMinutes, cfg.PreemptIdleMinutes)
+	}
+	if cfg.CooldownMinSeconds < 0 || cfg.CooldownMinSeconds > 86400 {
+		return fmt.Errorf("exclusive_cooldown_min_seconds 应为 0-86400，got %d", cfg.CooldownMinSeconds)
+	}
+	if cfg.CooldownMaxSeconds < cfg.CooldownMinSeconds || cfg.CooldownMaxSeconds > 86400 {
+		return fmt.Errorf("exclusive_cooldown_max_seconds 应为 %d-86400，got %d", cfg.CooldownMinSeconds, cfg.CooldownMaxSeconds)
+	}
+	if math.IsNaN(cfg.SafetyRatio) || math.IsInf(cfg.SafetyRatio, 0) || cfg.SafetyRatio <= 0 || cfg.SafetyRatio > 1 {
+		return fmt.Errorf("exclusive_safety_ratio 应为 (0,1] 的小数，got %v", cfg.SafetyRatio)
+	}
+	if cfg.LockMaxConcurrency < 0 || cfg.LockMaxConcurrency > 100 {
+		return fmt.Errorf("exclusive_lock_max_concurrency 应为 0-100，got %d", cfg.LockMaxConcurrency)
+	}
+	return nil
+}
+
+// NormalizeExclusiveSchedulingConfig 归一化最终落库的专属调度配置，
+// CreateGroup 与 UpdateGroup 共用（唯一收口），分工同利润控制：
+// 先归一化、后校验。非 anthropic 平台不携带锁定调度，一律重置默认（关）；
+// anthropic 关闭开关时保留合法数值便于再次启用，清洗脏值。
+func NormalizeExclusiveSchedulingConfig(platform string, cfg ExclusiveSchedulingConfig) ExclusiveSchedulingConfig {
+	if platform != PlatformAnthropic {
+		return DefaultExclusiveSchedulingConfig()
+	}
+	if !cfg.Enabled {
+		eff := cfg.Effective()
+		eff.Enabled = false
+		return eff
+	}
+	return cfg
 }

@@ -314,6 +314,32 @@ func (Group) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "decimal(10,4)"}).
 			Default(0).
 			Comment("安全缓冲，小数；与 margin 相加后从下游倍率中扣除，默认 0"),
+
+		// 专属方案锁定调度（migration 263）：与 is_exclusive（可见性）解耦的
+		// 独立开关。开启后该分组走锁定调度（一个账号同一时间只服务一个客户），
+		// 其余分组保持共享调度不变。首期仅 anthropic 平台生效。
+		field.Bool("exclusive_scheduling_enabled").
+			Default(false).
+			Comment("是否启用专属锁定调度（与 is_exclusive 可见性解耦，首期仅 anthropic）"),
+		field.Int("exclusive_idle_release_minutes").
+			Default(12).
+			Comment("专属锁空闲自动释放分钟数"),
+		field.Int("exclusive_preempt_idle_minutes").
+			Default(3).
+			Comment("满载抢占阈值：空闲达到该分钟数的锁可被抢占"),
+		field.Int("exclusive_cooldown_min_seconds").
+			Default(60).
+			Comment("漏斗冷却下限秒数"),
+		field.Int("exclusive_cooldown_max_seconds").
+			Default(3600).
+			Comment("漏斗冷却上限秒数"),
+		field.Float("exclusive_safety_ratio").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(10,4)"}).
+			Default(0.85).
+			Comment("漏斗安全线比例：安全线=平台停调阈值×该比例"),
+		field.Int("exclusive_lock_max_concurrency").
+			Default(5).
+			Comment("锁持有者单账号最大并发在途请求数，0=用账号并发槽上限"),
 	}
 }
 

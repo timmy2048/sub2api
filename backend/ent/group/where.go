@@ -355,6 +355,41 @@ func ProfitSafetyBuffer(v float64) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldProfitSafetyBuffer, v))
 }
 
+// ExclusiveSchedulingEnabled applies equality check predicate on the "exclusive_scheduling_enabled" field. It's identical to ExclusiveSchedulingEnabledEQ.
+func ExclusiveSchedulingEnabled(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveSchedulingEnabled, v))
+}
+
+// ExclusiveIdleReleaseMinutes applies equality check predicate on the "exclusive_idle_release_minutes" field. It's identical to ExclusiveIdleReleaseMinutesEQ.
+func ExclusiveIdleReleaseMinutes(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutes applies equality check predicate on the "exclusive_preempt_idle_minutes" field. It's identical to ExclusivePreemptIdleMinutesEQ.
+func ExclusivePreemptIdleMinutes(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusiveCooldownMinSeconds applies equality check predicate on the "exclusive_cooldown_min_seconds" field. It's identical to ExclusiveCooldownMinSecondsEQ.
+func ExclusiveCooldownMinSeconds(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMaxSeconds applies equality check predicate on the "exclusive_cooldown_max_seconds" field. It's identical to ExclusiveCooldownMaxSecondsEQ.
+func ExclusiveCooldownMaxSeconds(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveSafetyRatio applies equality check predicate on the "exclusive_safety_ratio" field. It's identical to ExclusiveSafetyRatioEQ.
+func ExclusiveSafetyRatio(v float64) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveLockMaxConcurrency applies equality check predicate on the "exclusive_lock_max_concurrency" field. It's identical to ExclusiveLockMaxConcurrencyEQ.
+func ExclusiveLockMaxConcurrency(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveLockMaxConcurrency, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCreatedAt, v))
@@ -2678,6 +2713,256 @@ func ProfitSafetyBufferLT(v float64) predicate.Group {
 // ProfitSafetyBufferLTE applies the LTE predicate on the "profit_safety_buffer" field.
 func ProfitSafetyBufferLTE(v float64) predicate.Group {
 	return predicate.Group(sql.FieldLTE(FieldProfitSafetyBuffer, v))
+}
+
+// ExclusiveSchedulingEnabledEQ applies the EQ predicate on the "exclusive_scheduling_enabled" field.
+func ExclusiveSchedulingEnabledEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveSchedulingEnabled, v))
+}
+
+// ExclusiveSchedulingEnabledNEQ applies the NEQ predicate on the "exclusive_scheduling_enabled" field.
+func ExclusiveSchedulingEnabledNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveSchedulingEnabled, v))
+}
+
+// ExclusiveIdleReleaseMinutesEQ applies the EQ predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusiveIdleReleaseMinutesNEQ applies the NEQ predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesNEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusiveIdleReleaseMinutesIn applies the In predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusiveIdleReleaseMinutes, vs...))
+}
+
+// ExclusiveIdleReleaseMinutesNotIn applies the NotIn predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesNotIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusiveIdleReleaseMinutes, vs...))
+}
+
+// ExclusiveIdleReleaseMinutesGT applies the GT predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesGT(v int) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusiveIdleReleaseMinutesGTE applies the GTE predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesGTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusiveIdleReleaseMinutesLT applies the LT predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesLT(v int) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusiveIdleReleaseMinutesLTE applies the LTE predicate on the "exclusive_idle_release_minutes" field.
+func ExclusiveIdleReleaseMinutesLTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusiveIdleReleaseMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesEQ applies the EQ predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesNEQ applies the NEQ predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesNEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesIn applies the In predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusivePreemptIdleMinutes, vs...))
+}
+
+// ExclusivePreemptIdleMinutesNotIn applies the NotIn predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesNotIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusivePreemptIdleMinutes, vs...))
+}
+
+// ExclusivePreemptIdleMinutesGT applies the GT predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesGT(v int) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesGTE applies the GTE predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesGTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesLT applies the LT predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesLT(v int) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusivePreemptIdleMinutesLTE applies the LTE predicate on the "exclusive_preempt_idle_minutes" field.
+func ExclusivePreemptIdleMinutesLTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusivePreemptIdleMinutes, v))
+}
+
+// ExclusiveCooldownMinSecondsEQ applies the EQ predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMinSecondsNEQ applies the NEQ predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsNEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMinSecondsIn applies the In predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusiveCooldownMinSeconds, vs...))
+}
+
+// ExclusiveCooldownMinSecondsNotIn applies the NotIn predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsNotIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusiveCooldownMinSeconds, vs...))
+}
+
+// ExclusiveCooldownMinSecondsGT applies the GT predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsGT(v int) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMinSecondsGTE applies the GTE predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsGTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMinSecondsLT applies the LT predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsLT(v int) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMinSecondsLTE applies the LTE predicate on the "exclusive_cooldown_min_seconds" field.
+func ExclusiveCooldownMinSecondsLTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusiveCooldownMinSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsEQ applies the EQ predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsNEQ applies the NEQ predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsNEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsIn applies the In predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusiveCooldownMaxSeconds, vs...))
+}
+
+// ExclusiveCooldownMaxSecondsNotIn applies the NotIn predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsNotIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusiveCooldownMaxSeconds, vs...))
+}
+
+// ExclusiveCooldownMaxSecondsGT applies the GT predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsGT(v int) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsGTE applies the GTE predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsGTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsLT applies the LT predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsLT(v int) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveCooldownMaxSecondsLTE applies the LTE predicate on the "exclusive_cooldown_max_seconds" field.
+func ExclusiveCooldownMaxSecondsLTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusiveCooldownMaxSeconds, v))
+}
+
+// ExclusiveSafetyRatioEQ applies the EQ predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioEQ(v float64) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveSafetyRatioNEQ applies the NEQ predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioNEQ(v float64) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveSafetyRatioIn applies the In predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioIn(vs ...float64) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusiveSafetyRatio, vs...))
+}
+
+// ExclusiveSafetyRatioNotIn applies the NotIn predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioNotIn(vs ...float64) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusiveSafetyRatio, vs...))
+}
+
+// ExclusiveSafetyRatioGT applies the GT predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioGT(v float64) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveSafetyRatioGTE applies the GTE predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioGTE(v float64) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveSafetyRatioLT applies the LT predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioLT(v float64) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveSafetyRatioLTE applies the LTE predicate on the "exclusive_safety_ratio" field.
+func ExclusiveSafetyRatioLTE(v float64) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusiveSafetyRatio, v))
+}
+
+// ExclusiveLockMaxConcurrencyEQ applies the EQ predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldExclusiveLockMaxConcurrency, v))
+}
+
+// ExclusiveLockMaxConcurrencyNEQ applies the NEQ predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyNEQ(v int) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldExclusiveLockMaxConcurrency, v))
+}
+
+// ExclusiveLockMaxConcurrencyIn applies the In predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldExclusiveLockMaxConcurrency, vs...))
+}
+
+// ExclusiveLockMaxConcurrencyNotIn applies the NotIn predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyNotIn(vs ...int) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldExclusiveLockMaxConcurrency, vs...))
+}
+
+// ExclusiveLockMaxConcurrencyGT applies the GT predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyGT(v int) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldExclusiveLockMaxConcurrency, v))
+}
+
+// ExclusiveLockMaxConcurrencyGTE applies the GTE predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyGTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldExclusiveLockMaxConcurrency, v))
+}
+
+// ExclusiveLockMaxConcurrencyLT applies the LT predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyLT(v int) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldExclusiveLockMaxConcurrency, v))
+}
+
+// ExclusiveLockMaxConcurrencyLTE applies the LTE predicate on the "exclusive_lock_max_concurrency" field.
+func ExclusiveLockMaxConcurrencyLTE(v int) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldExclusiveLockMaxConcurrency, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.
