@@ -445,6 +445,12 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			ExclusiveCooldownMaxSeconds:     apiKey.Group.ExclusiveCooldownMaxSeconds,
 			ExclusiveSafetyRatio:            apiKey.Group.ExclusiveSafetyRatio,
 			ExclusiveLockMaxConcurrency:     apiKey.Group.ExclusiveLockMaxConcurrency,
+			ExclusiveLockConcurrencyMin:     apiKey.Group.ExclusiveLockConcurrencyMin,
+			ExclusiveLockConcurrencyMax:     apiKey.Group.ExclusiveLockConcurrencyMax,
+			ExclusiveIdleReleaseMinMinutes:  apiKey.Group.ExclusiveIdleReleaseMinMinutes,
+			ExclusiveIdleReleaseMaxMinutes:  apiKey.Group.ExclusiveIdleReleaseMaxMinutes,
+			ExclusiveRPMMin:                 apiKey.Group.ExclusiveRPMMin,
+			ExclusiveRPMMax:                 apiKey.Group.ExclusiveRPMMax,
 			RequirePrivacySet:               apiKey.Group.RequirePrivacySet,
 		}
 	}
@@ -558,6 +564,12 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			ExclusiveCooldownMaxSeconds:     snapshot.Group.ExclusiveCooldownMaxSeconds,
 			ExclusiveSafetyRatio:            snapshot.Group.ExclusiveSafetyRatio,
 			ExclusiveLockMaxConcurrency:     snapshot.Group.ExclusiveLockMaxConcurrency,
+			ExclusiveLockConcurrencyMin:     snapshot.Group.ExclusiveLockConcurrencyMin,
+			ExclusiveLockConcurrencyMax:     snapshot.Group.ExclusiveLockConcurrencyMax,
+			ExclusiveIdleReleaseMinMinutes:  snapshot.Group.ExclusiveIdleReleaseMinMinutes,
+			ExclusiveIdleReleaseMaxMinutes:  snapshot.Group.ExclusiveIdleReleaseMaxMinutes,
+			ExclusiveRPMMin:                 snapshot.Group.ExclusiveRPMMin,
+			ExclusiveRPMMax:                 snapshot.Group.ExclusiveRPMMax,
 			RequirePrivacySet:               snapshot.Group.RequirePrivacySet,
 		}
 	}

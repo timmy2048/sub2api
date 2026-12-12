@@ -191,14 +191,20 @@ type AdminGroup struct {
 	ProfitSafetyBuffer   float64 `json:"profit_safety_buffer"`
 	// 专属锁定调度参数仅管理员可见：用户侧只见价格，不暴露调度逻辑，
 	// 不得下放到 dto.Group。
-	ExclusiveSchedulingEnabled  bool                          `json:"exclusive_scheduling_enabled"`
-	ExclusiveIdleReleaseMinutes int                           `json:"exclusive_idle_release_minutes"`
-	ExclusivePreemptIdleMinutes int                           `json:"exclusive_preempt_idle_minutes"`
-	ExclusiveCooldownMinSeconds int                           `json:"exclusive_cooldown_min_seconds"`
-	ExclusiveCooldownMaxSeconds int                           `json:"exclusive_cooldown_max_seconds"`
-	ExclusiveSafetyRatio        float64                       `json:"exclusive_safety_ratio"`
-	ExclusiveLockMaxConcurrency int                           `json:"exclusive_lock_max_concurrency"`
-	ModelPricing                []service.ChannelModelPricing `json:"model_pricing"`
+	ExclusiveSchedulingEnabled     bool                          `json:"exclusive_scheduling_enabled"`
+	ExclusiveIdleReleaseMinutes    int                           `json:"exclusive_idle_release_minutes"`
+	ExclusivePreemptIdleMinutes    int                           `json:"exclusive_preempt_idle_minutes"`
+	ExclusiveCooldownMinSeconds    int                           `json:"exclusive_cooldown_min_seconds"`
+	ExclusiveCooldownMaxSeconds    int                           `json:"exclusive_cooldown_max_seconds"`
+	ExclusiveSafetyRatio           float64                       `json:"exclusive_safety_ratio"`
+	ExclusiveLockMaxConcurrency    int                           `json:"exclusive_lock_max_concurrency"`
+	ExclusiveLockConcurrencyMin    int                           `json:"exclusive_lock_concurrency_min"`
+	ExclusiveLockConcurrencyMax    int                           `json:"exclusive_lock_concurrency_max"`
+	ExclusiveIdleReleaseMinMinutes int                           `json:"exclusive_idle_release_min_minutes"`
+	ExclusiveIdleReleaseMaxMinutes int                           `json:"exclusive_idle_release_max_minutes"`
+	ExclusiveRPMMin                int                           `json:"exclusive_rpm_min"`
+	ExclusiveRPMMax                int                           `json:"exclusive_rpm_max"`
+	ModelPricing                   []service.ChannelModelPricing `json:"model_pricing"`
 
 	// 模型路由配置（仅 anthropic 平台使用）
 	ModelRouting        map[string][]int64 `json:"model_routing"`

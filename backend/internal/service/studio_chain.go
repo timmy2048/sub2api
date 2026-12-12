@@ -27,11 +27,11 @@ const (
 	StudioChainStatusFailed               = "failed"
 	StudioChainStatusStopped              = "stopped"
 
-	StudioChainSegmentPending               = "pending"
-	StudioChainSegmentGenerating            = "generating"
-	StudioChainSegmentAwaitingConfirmation  = "awaiting_confirmation"
-	StudioChainSegmentDone                  = "done"
-	StudioChainSegmentFailed                = "failed"
+	StudioChainSegmentPending              = "pending"
+	StudioChainSegmentGenerating           = "generating"
+	StudioChainSegmentAwaitingConfirmation = "awaiting_confirmation"
+	StudioChainSegmentDone                 = "done"
+	StudioChainSegmentFailed               = "failed"
 )
 
 // StudioChainSegment is one step of a long-form chain. Cost / Charged /
@@ -40,21 +40,21 @@ const (
 // index, text, status, video_id, and error — plus SourceVideo, so the
 // frontend knows segment 0 is the anchor footage, not a generation.
 type StudioChainSegment struct {
-	Index    int     `json:"index"`
-	Text     string  `json:"text"`
-	Status   string  `json:"status"`
-	VideoID  string  `json:"video_id"`
-	Error    string  `json:"error"`
+	Index   int    `json:"index"`
+	Text    string `json:"text"`
+	Status  string `json:"status"`
+	VideoID string `json:"video_id"`
+	Error   string `json:"error"`
 	// SourceVideo marks segment 0 of a chain created from an existing
 	// video (from-video merge): the footage already exists, costs $0,
 	// and must never be regenerated. Rides the segments JSONB, so no
 	// migration; rows written before the merge simply lack the flag.
-	SourceVideo bool   `json:"source_video,omitempty"`
-	Verdict     string `json:"verdict,omitempty"`
+	SourceVideo bool    `json:"source_video,omitempty"`
+	Verdict     string  `json:"verdict,omitempty"`
 	Cost        float64 `json:"cost,omitempty"`
-	Charged     bool   `json:"charged,omitempty"`
-	Refunded    bool   `json:"refunded,omitempty"`
-	RequestID   string `json:"request_id,omitempty"`
+	Charged     bool    `json:"charged,omitempty"`
+	Refunded    bool    `json:"refunded,omitempty"`
+	RequestID   string  `json:"request_id,omitempty"`
 }
 
 // StudioChainSegmentPublic is the segment shape the frontend codes against.
@@ -84,15 +84,15 @@ type StudioChain struct {
 
 // StudioChainPublic is the chain shape the frontend codes against.
 type StudioChainPublic struct {
-	ID           string                      `json:"id"`
-	UserID       int64                       `json:"user_id"`
-	CharacterID  *string                     `json:"character_id"`
-	Status       string                      `json:"status"`
-	Segments     []StudioChainSegmentPublic  `json:"segments"`
-	CurrentIndex int                         `json:"current_index"`
-	TargetSteps  int                         `json:"target_steps"`
-	CreatedAt    time.Time                   `json:"created_at"`
-	UpdatedAt    time.Time                   `json:"updated_at"`
+	ID           string                     `json:"id"`
+	UserID       int64                      `json:"user_id"`
+	CharacterID  *string                    `json:"character_id"`
+	Status       string                     `json:"status"`
+	Segments     []StudioChainSegmentPublic `json:"segments"`
+	CurrentIndex int                        `json:"current_index"`
+	TargetSteps  int                        `json:"target_steps"`
+	CreatedAt    time.Time                  `json:"created_at"`
+	UpdatedAt    time.Time                  `json:"updated_at"`
 }
 
 // Public renders the chain in the API shape. Empty video ids and errors

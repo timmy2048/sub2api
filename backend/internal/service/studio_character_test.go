@@ -17,13 +17,13 @@ func testStudioCharacterService() (*StudioService, *studioStoreFake) {
 
 func testStudioCharacter(id, name string) *StudioCharacter {
 	return &StudioCharacter{
-		ID:          id,
-		Name:        name,
-		AgeRange:    "28-32",
-		Build:       "medium height, slim",
-		Face:        "oval face, almond eyes",
-		Marks:       "3cm faint scar on the left eyebrow",
-		Wardrobe:           "charcoal knit cardigan with light beige trousers",
+		ID:                  id,
+		Name:                name,
+		AgeRange:            "28-32",
+		Build:               "medium height, slim",
+		Face:                "oval face, almond eyes",
+		Marks:               "3cm faint scar on the left eyebrow",
+		Wardrobe:            "charcoal knit cardigan with light beige trousers",
 		Expressions:         []string{"calm", "curious"},
 		Clothing:            []string{"cardigan set"},
 		ReferenceImageURL:   "https://cdn.example/reference.webp",

@@ -979,6 +979,12 @@ var (
 		{Name: "exclusive_cooldown_max_seconds", Type: field.TypeInt, Default: 3600},
 		{Name: "exclusive_safety_ratio", Type: field.TypeFloat64, Default: 0.85, SchemaType: map[string]string{"postgres": "decimal(10,4)"}},
 		{Name: "exclusive_lock_max_concurrency", Type: field.TypeInt, Default: 5},
+		{Name: "exclusive_lock_concurrency_min", Type: field.TypeInt, Default: 4},
+		{Name: "exclusive_lock_concurrency_max", Type: field.TypeInt, Default: 8},
+		{Name: "exclusive_idle_release_min_minutes", Type: field.TypeInt, Default: 8},
+		{Name: "exclusive_idle_release_max_minutes", Type: field.TypeInt, Default: 16},
+		{Name: "exclusive_rpm_min", Type: field.TypeInt, Default: 10},
+		{Name: "exclusive_rpm_max", Type: field.TypeInt, Default: 20},
 	}
 	// GroupsTable holds the schema information for the "groups" table.
 	GroupsTable = &schema.Table{

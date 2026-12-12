@@ -1443,10 +1443,19 @@ func (s *GatewayService) withRPMPrefetch(ctx context.Context, accounts []Account
 // isAccountSchedulableForRPM 检查账号是否可根据 RPM 进行调度
 // 仅适用于 Anthropic OAuth/SetupToken 账号
 func (s *GatewayService) isAccountSchedulableForRPM(ctx context.Context, account *Account, isSticky bool) bool {
+	return s.isAccountSchedulableForRPMWithLimit(ctx, account, isSticky, 0)
+}
+
+// isAccountSchedulableForRPMWithLimit 同 isAccountSchedulableForRPM，
+// limitOverride>0 时用它替代账号 base_rpm（专属随机区间每账号值）。
+func (s *GatewayService) isAccountSchedulableForRPMWithLimit(ctx context.Context, account *Account, isSticky bool, limitOverride int) bool {
 	if !account.IsAnthropicOAuthOrSetupToken() {
 		return true
 	}
 	baseRPM := account.GetBaseRPM()
+	if limitOverride > 0 {
+		baseRPM = limitOverride
+	}
 	if baseRPM <= 0 {
 		return true
 	}
@@ -1462,7 +1471,7 @@ func (s *GatewayService) isAccountSchedulableForRPM(ctx context.Context, account
 		// 失败开放：GetRPM 错误时允许调度
 	}
 
-	schedulability := account.CheckRPMSchedulability(currentRPM)
+	schedulability := account.CheckRPMSchedulabilityWithLimit(currentRPM, baseRPM)
 	switch schedulability {
 	case WindowCostSchedulable:
 		return true

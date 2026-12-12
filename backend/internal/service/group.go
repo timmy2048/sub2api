@@ -1,8 +1,10 @@
 package service
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"math"
 	"strings"
 	"time"
@@ -146,6 +148,15 @@ type Group struct {
 	ExclusiveCooldownMaxSeconds int     // 漏斗冷却上限秒数
 	ExclusiveSafetyRatio        float64 // 漏斗安全线=停调阈值×该比例
 	ExclusiveLockMaxConcurrency int     // 锁持有者单账号并发上限，0=账号槽上限
+	// 参数随机化区间（migration 264）：每账号在区间内按账号 ID 确定性
+	// 取稳定值，避免全池固定参数形成共同行为特征。区间两端均为 0 表示
+	// 未配置，回退上面的固定值（锁内并发/空闲释放）或账号 base_rpm。
+	ExclusiveLockConcurrencyMin    int // 锁内并发随机区间下限
+	ExclusiveLockConcurrencyMax    int // 锁内并发随机区间上限
+	ExclusiveIdleReleaseMinMinutes int // 空闲释放随机区间下限（分钟）
+	ExclusiveIdleReleaseMaxMinutes int // 空闲释放随机区间上限（分钟）
+	ExclusiveRPMMin                int // 账号 RPM 随机区间下限
+	ExclusiveRPMMax                int // 账号 RPM 随机区间上限
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -502,6 +513,13 @@ type ExclusiveSchedulingConfig struct {
 	CooldownMaxSeconds int
 	SafetyRatio        float64
 	LockMaxConcurrency int
+	// 随机区间（migration 264）；两端均为 0=未配置，回退固定值。
+	LockConcurrencyMin    int
+	LockConcurrencyMax    int
+	IdleReleaseMinMinutes int
+	IdleReleaseMaxMinutes int
+	RPMMin                int
+	RPMMax                int
 }
 
 // DefaultExclusiveSchedulingConfig 返回专属调度参数默认值（与 migration 263
@@ -509,13 +527,19 @@ type ExclusiveSchedulingConfig struct {
 // 60s–3600s、安全线为停调阈值的 85%、锁内并发上限 5。
 func DefaultExclusiveSchedulingConfig() ExclusiveSchedulingConfig {
 	return ExclusiveSchedulingConfig{
-		Enabled:            false,
-		IdleReleaseMinutes: 12,
-		PreemptIdleMinutes: 3,
-		CooldownMinSeconds: 60,
-		CooldownMaxSeconds: 3600,
-		SafetyRatio:        0.85,
-		LockMaxConcurrency: 5,
+		Enabled:               false,
+		IdleReleaseMinutes:    12,
+		PreemptIdleMinutes:    3,
+		CooldownMinSeconds:    60,
+		CooldownMaxSeconds:    3600,
+		SafetyRatio:           0.85,
+		LockMaxConcurrency:    5,
+		LockConcurrencyMin:    4,
+		LockConcurrencyMax:    8,
+		IdleReleaseMinMinutes: 8,
+		IdleReleaseMaxMinutes: 16,
+		RPMMin:                10,
+		RPMMax:                20,
 	}
 }
 
@@ -545,7 +569,64 @@ func (c ExclusiveSchedulingConfig) Effective() ExclusiveSchedulingConfig {
 	if c.LockMaxConcurrency < 0 {
 		c.LockMaxConcurrency = d.LockMaxConcurrency
 	}
+	// 随机区间：任一端非法（负数、单端为 0、min>max）整对清零，
+	// 回退固定值，兼容旧快照与脏数据。
+	c.LockConcurrencyMin, c.LockConcurrencyMax = sanitizeExclusiveRange(c.LockConcurrencyMin, c.LockConcurrencyMax)
+	c.IdleReleaseMinMinutes, c.IdleReleaseMaxMinutes = sanitizeExclusiveRange(c.IdleReleaseMinMinutes, c.IdleReleaseMaxMinutes)
+	c.RPMMin, c.RPMMax = sanitizeExclusiveRange(c.RPMMin, c.RPMMax)
 	return c
+}
+
+// sanitizeExclusiveRange 校验随机区间：两端同为 0 是合法的未配置；
+// 其余情形须 1<=min<=max，否则清零回退固定值。
+func sanitizeExclusiveRange(min, max int) (int, int) {
+	if min == 0 && max == 0 {
+		return 0, 0
+	}
+	if min < 1 || max < min {
+		return 0, 0
+	}
+	return min, max
+}
+
+// exclusiveAccountValue 在 [min,max] 内按账号 ID + 参数名确定性取稳定值：
+// 同账号同参数恒定（重启/多实例一致），不同账号散布于区间，
+// 不同参数用不同盐避免三项同涨同落形成新的共同特征。
+func exclusiveAccountValue(accountID int64, param string, min, max int) int {
+	if max <= min {
+		return min
+	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(param))
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(accountID))
+	_, _ = h.Write(b[:])
+	return min + int(h.Sum64()%uint64(max-min+1))
+}
+
+// AccountLockConcurrency 返回该账号的锁内并发上限：配了随机区间取
+// 账号稳定值，否则回退固定 LockMaxConcurrency（0=账号槽上限）。
+func (c ExclusiveSchedulingConfig) AccountLockConcurrency(accountID int64) int {
+	if c.LockConcurrencyMin > 0 {
+		return exclusiveAccountValue(accountID, "lock_concurrency", c.LockConcurrencyMin, c.LockConcurrencyMax)
+	}
+	return c.LockMaxConcurrency
+}
+
+// AccountIdleReleaseMinutes 返回该账号的锁空闲释放分钟数。
+func (c ExclusiveSchedulingConfig) AccountIdleReleaseMinutes(accountID int64) int {
+	if c.IdleReleaseMinMinutes > 0 {
+		return exclusiveAccountValue(accountID, "idle_release_minutes", c.IdleReleaseMinMinutes, c.IdleReleaseMaxMinutes)
+	}
+	return c.IdleReleaseMinutes
+}
+
+// AccountRPM 返回该账号的 RPM 上限；未配区间返回 0，调用方回退账号 base_rpm。
+func (c ExclusiveSchedulingConfig) AccountRPM(accountID int64) int {
+	if c.RPMMin > 0 {
+		return exclusiveAccountValue(accountID, "rpm", c.RPMMin, c.RPMMax)
+	}
+	return 0
 }
 
 // ExclusiveConfig 返回分组的专属调度参数（已 Effective 归一化）。
@@ -554,13 +635,19 @@ func (g *Group) ExclusiveConfig() ExclusiveSchedulingConfig {
 		return DefaultExclusiveSchedulingConfig()
 	}
 	return ExclusiveSchedulingConfig{
-		Enabled:            g.ExclusiveSchedulingEnabled,
-		IdleReleaseMinutes: g.ExclusiveIdleReleaseMinutes,
-		PreemptIdleMinutes: g.ExclusivePreemptIdleMinutes,
-		CooldownMinSeconds: g.ExclusiveCooldownMinSeconds,
-		CooldownMaxSeconds: g.ExclusiveCooldownMaxSeconds,
-		SafetyRatio:        g.ExclusiveSafetyRatio,
-		LockMaxConcurrency: g.ExclusiveLockMaxConcurrency,
+		Enabled:               g.ExclusiveSchedulingEnabled,
+		IdleReleaseMinutes:    g.ExclusiveIdleReleaseMinutes,
+		PreemptIdleMinutes:    g.ExclusivePreemptIdleMinutes,
+		CooldownMinSeconds:    g.ExclusiveCooldownMinSeconds,
+		CooldownMaxSeconds:    g.ExclusiveCooldownMaxSeconds,
+		SafetyRatio:           g.ExclusiveSafetyRatio,
+		LockMaxConcurrency:    g.ExclusiveLockMaxConcurrency,
+		LockConcurrencyMin:    g.ExclusiveLockConcurrencyMin,
+		LockConcurrencyMax:    g.ExclusiveLockConcurrencyMax,
+		IdleReleaseMinMinutes: g.ExclusiveIdleReleaseMinMinutes,
+		IdleReleaseMaxMinutes: g.ExclusiveIdleReleaseMaxMinutes,
+		RPMMin:                g.ExclusiveRPMMin,
+		RPMMax:                g.ExclusiveRPMMax,
 	}.Effective()
 }
 
@@ -598,6 +685,31 @@ func ValidateExclusiveSchedulingConfig(platform string, cfg ExclusiveSchedulingC
 	}
 	if cfg.LockMaxConcurrency < 0 || cfg.LockMaxConcurrency > 100 {
 		return fmt.Errorf("exclusive_lock_max_concurrency 应为 0-100，got %d", cfg.LockMaxConcurrency)
+	}
+	if err := validateExclusiveRange("exclusive_lock_concurrency", cfg.LockConcurrencyMin, cfg.LockConcurrencyMax, 100); err != nil {
+		return err
+	}
+	if err := validateExclusiveRange("exclusive_idle_release", cfg.IdleReleaseMinMinutes, cfg.IdleReleaseMaxMinutes, 120); err != nil {
+		return err
+	}
+	if err := validateExclusiveRange("exclusive_rpm", cfg.RPMMin, cfg.RPMMax, 1000); err != nil {
+		return err
+	}
+	// 抢占阈值不得超过任一账号的空闲释放值，否则短释放账号永不被抢占。
+	if cfg.IdleReleaseMinMinutes > 0 && cfg.PreemptIdleMinutes > cfg.IdleReleaseMinMinutes {
+		return fmt.Errorf("exclusive_preempt_idle_minutes 应为 1-%d（不超过空闲释放区间下限），got %d", cfg.IdleReleaseMinMinutes, cfg.PreemptIdleMinutes)
+	}
+	return nil
+}
+
+// validateExclusiveRange 校验随机区间：两端同为 0=未配置放行；
+// 其余须 1<=min<=max<=cap。
+func validateExclusiveRange(name string, min, max, cap int) error {
+	if min == 0 && max == 0 {
+		return nil
+	}
+	if min < 1 || max < min || max > cap {
+		return fmt.Errorf("%s 区间应为 1<=min<=max<=%d 或同为 0（未配置），got %d-%d", name, cap, min, max)
 	}
 	return nil
 }

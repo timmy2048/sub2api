@@ -313,16 +313,16 @@ type BatchImageConfig struct {
 // MuseConfig is the internal Meta Muse engine and the Cloudflare R2 bucket that
 // serves generated media. UI settings override these values when present.
 type MuseConfig struct {
-	BaseURL            string `mapstructure:"base_url"`
-	APIKey             string `mapstructure:"api_key"`
-	R2Endpoint         string `mapstructure:"r2_endpoint"`
-	R2Region           string `mapstructure:"r2_region"`
-	R2Bucket           string `mapstructure:"r2_bucket"`
-	R2PublicBaseURL    string `mapstructure:"r2_public_base_url"`
-	R2AccessKeyID      string `mapstructure:"r2_access_key_id"`
-	R2SecretAccessKey  string `mapstructure:"r2_secret_access_key"`
-	R2RetentionHours   int    `mapstructure:"r2_retention_hours"`
-	R2ForcePathStyle   bool   `mapstructure:"r2_force_path_style"`
+	BaseURL           string `mapstructure:"base_url"`
+	APIKey            string `mapstructure:"api_key"`
+	R2Endpoint        string `mapstructure:"r2_endpoint"`
+	R2Region          string `mapstructure:"r2_region"`
+	R2Bucket          string `mapstructure:"r2_bucket"`
+	R2PublicBaseURL   string `mapstructure:"r2_public_base_url"`
+	R2AccessKeyID     string `mapstructure:"r2_access_key_id"`
+	R2SecretAccessKey string `mapstructure:"r2_secret_access_key"`
+	R2RetentionHours  int    `mapstructure:"r2_retention_hours"`
+	R2ForcePathStyle  bool   `mapstructure:"r2_force_path_style"`
 }
 
 // ImageStorageConfig 配置异步图片任务结果上传的 S3 兼容对象存储。

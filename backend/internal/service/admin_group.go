@@ -573,6 +573,24 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	if input.ExclusiveLockMaxConcurrency != nil {
 		exclusiveCfg.LockMaxConcurrency = *input.ExclusiveLockMaxConcurrency
 	}
+	if input.ExclusiveLockConcurrencyMin != nil {
+		exclusiveCfg.LockConcurrencyMin = *input.ExclusiveLockConcurrencyMin
+	}
+	if input.ExclusiveLockConcurrencyMax != nil {
+		exclusiveCfg.LockConcurrencyMax = *input.ExclusiveLockConcurrencyMax
+	}
+	if input.ExclusiveIdleReleaseMinMinutes != nil {
+		exclusiveCfg.IdleReleaseMinMinutes = *input.ExclusiveIdleReleaseMinMinutes
+	}
+	if input.ExclusiveIdleReleaseMaxMinutes != nil {
+		exclusiveCfg.IdleReleaseMaxMinutes = *input.ExclusiveIdleReleaseMaxMinutes
+	}
+	if input.ExclusiveRPMMin != nil {
+		exclusiveCfg.RPMMin = *input.ExclusiveRPMMin
+	}
+	if input.ExclusiveRPMMax != nil {
+		exclusiveCfg.RPMMax = *input.ExclusiveRPMMax
+	}
 	exclusiveCfg = NormalizeExclusiveSchedulingConfig(platform, exclusiveCfg)
 	if err := ValidateExclusiveSchedulingConfig(platform, exclusiveCfg); err != nil {
 		return nil, err
@@ -684,6 +702,12 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		ExclusiveCooldownMaxSeconds:     exclusiveCfg.CooldownMaxSeconds,
 		ExclusiveSafetyRatio:            exclusiveCfg.SafetyRatio,
 		ExclusiveLockMaxConcurrency:     exclusiveCfg.LockMaxConcurrency,
+		ExclusiveLockConcurrencyMin:     exclusiveCfg.LockConcurrencyMin,
+		ExclusiveLockConcurrencyMax:     exclusiveCfg.LockConcurrencyMax,
+		ExclusiveIdleReleaseMinMinutes:  exclusiveCfg.IdleReleaseMinMinutes,
+		ExclusiveIdleReleaseMaxMinutes:  exclusiveCfg.IdleReleaseMaxMinutes,
+		ExclusiveRPMMin:                 exclusiveCfg.RPMMin,
+		ExclusiveRPMMax:                 exclusiveCfg.RPMMax,
 		ImagePrice1K:                    imagePrice1K,
 		ImagePrice2K:                    imagePrice2K,
 		ImagePrice4K:                    imagePrice4K,
@@ -1025,15 +1049,39 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	if input.ExclusiveLockMaxConcurrency != nil {
 		group.ExclusiveLockMaxConcurrency = *input.ExclusiveLockMaxConcurrency
 	}
+	if input.ExclusiveLockConcurrencyMin != nil {
+		group.ExclusiveLockConcurrencyMin = *input.ExclusiveLockConcurrencyMin
+	}
+	if input.ExclusiveLockConcurrencyMax != nil {
+		group.ExclusiveLockConcurrencyMax = *input.ExclusiveLockConcurrencyMax
+	}
+	if input.ExclusiveIdleReleaseMinMinutes != nil {
+		group.ExclusiveIdleReleaseMinMinutes = *input.ExclusiveIdleReleaseMinMinutes
+	}
+	if input.ExclusiveIdleReleaseMaxMinutes != nil {
+		group.ExclusiveIdleReleaseMaxMinutes = *input.ExclusiveIdleReleaseMaxMinutes
+	}
+	if input.ExclusiveRPMMin != nil {
+		group.ExclusiveRPMMin = *input.ExclusiveRPMMin
+	}
+	if input.ExclusiveRPMMax != nil {
+		group.ExclusiveRPMMax = *input.ExclusiveRPMMax
+	}
 	// 专属锁定调度与利润控制同一收口：按合并后平台归一化，再统一校验。
 	exclusiveCfg := NormalizeExclusiveSchedulingConfig(group.Platform, ExclusiveSchedulingConfig{
-		Enabled:            group.ExclusiveSchedulingEnabled,
-		IdleReleaseMinutes: group.ExclusiveIdleReleaseMinutes,
-		PreemptIdleMinutes: group.ExclusivePreemptIdleMinutes,
-		CooldownMinSeconds: group.ExclusiveCooldownMinSeconds,
-		CooldownMaxSeconds: group.ExclusiveCooldownMaxSeconds,
-		SafetyRatio:        group.ExclusiveSafetyRatio,
-		LockMaxConcurrency: group.ExclusiveLockMaxConcurrency,
+		Enabled:               group.ExclusiveSchedulingEnabled,
+		IdleReleaseMinutes:    group.ExclusiveIdleReleaseMinutes,
+		PreemptIdleMinutes:    group.ExclusivePreemptIdleMinutes,
+		CooldownMinSeconds:    group.ExclusiveCooldownMinSeconds,
+		CooldownMaxSeconds:    group.ExclusiveCooldownMaxSeconds,
+		SafetyRatio:           group.ExclusiveSafetyRatio,
+		LockMaxConcurrency:    group.ExclusiveLockMaxConcurrency,
+		LockConcurrencyMin:    group.ExclusiveLockConcurrencyMin,
+		LockConcurrencyMax:    group.ExclusiveLockConcurrencyMax,
+		IdleReleaseMinMinutes: group.ExclusiveIdleReleaseMinMinutes,
+		IdleReleaseMaxMinutes: group.ExclusiveIdleReleaseMaxMinutes,
+		RPMMin:                group.ExclusiveRPMMin,
+		RPMMax:                group.ExclusiveRPMMax,
 	})
 	if err := ValidateExclusiveSchedulingConfig(group.Platform, exclusiveCfg); err != nil {
 		return nil, err
@@ -1045,6 +1093,12 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	group.ExclusiveCooldownMaxSeconds = exclusiveCfg.CooldownMaxSeconds
 	group.ExclusiveSafetyRatio = exclusiveCfg.SafetyRatio
 	group.ExclusiveLockMaxConcurrency = exclusiveCfg.LockMaxConcurrency
+	group.ExclusiveLockConcurrencyMin = exclusiveCfg.LockConcurrencyMin
+	group.ExclusiveLockConcurrencyMax = exclusiveCfg.LockConcurrencyMax
+	group.ExclusiveIdleReleaseMinMinutes = exclusiveCfg.IdleReleaseMinMinutes
+	group.ExclusiveIdleReleaseMaxMinutes = exclusiveCfg.IdleReleaseMaxMinutes
+	group.ExclusiveRPMMin = exclusiveCfg.RPMMin
+	group.ExclusiveRPMMax = exclusiveCfg.RPMMax
 	if err := s.validateExclusiveSchedulingAccountMix(ctx, group); err != nil {
 		return nil, err
 	}

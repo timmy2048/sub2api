@@ -1392,6 +1392,132 @@ func (_u *GroupUpdate) AddExclusiveLockMaxConcurrency(v int) *GroupUpdate {
 	return _u
 }
 
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (_u *GroupUpdate) SetExclusiveLockConcurrencyMin(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveLockConcurrencyMin()
+	_u.mutation.SetExclusiveLockConcurrencyMin(v)
+	return _u
+}
+
+// SetNillableExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveLockConcurrencyMin(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveLockConcurrencyMin(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockConcurrencyMin adds value to the "exclusive_lock_concurrency_min" field.
+func (_u *GroupUpdate) AddExclusiveLockConcurrencyMin(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveLockConcurrencyMin(v)
+	return _u
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (_u *GroupUpdate) SetExclusiveLockConcurrencyMax(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveLockConcurrencyMax()
+	_u.mutation.SetExclusiveLockConcurrencyMax(v)
+	return _u
+}
+
+// SetNillableExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveLockConcurrencyMax(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveLockConcurrencyMax(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockConcurrencyMax adds value to the "exclusive_lock_concurrency_max" field.
+func (_u *GroupUpdate) AddExclusiveLockConcurrencyMax(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveLockConcurrencyMax(v)
+	return _u
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (_u *GroupUpdate) SetExclusiveIdleReleaseMinMinutes(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveIdleReleaseMinMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMinMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveIdleReleaseMinMinutes(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMinMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMinMinutes adds value to the "exclusive_idle_release_min_minutes" field.
+func (_u *GroupUpdate) AddExclusiveIdleReleaseMinMinutes(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveIdleReleaseMinMinutes(v)
+	return _u
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (_u *GroupUpdate) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveIdleReleaseMaxMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMaxMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveIdleReleaseMaxMinutes(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMaxMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMaxMinutes adds value to the "exclusive_idle_release_max_minutes" field.
+func (_u *GroupUpdate) AddExclusiveIdleReleaseMaxMinutes(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveIdleReleaseMaxMinutes(v)
+	return _u
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (_u *GroupUpdate) SetExclusiveRpmMin(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveRpmMin()
+	_u.mutation.SetExclusiveRpmMin(v)
+	return _u
+}
+
+// SetNillableExclusiveRpmMin sets the "exclusive_rpm_min" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveRpmMin(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveRpmMin(*v)
+	}
+	return _u
+}
+
+// AddExclusiveRpmMin adds value to the "exclusive_rpm_min" field.
+func (_u *GroupUpdate) AddExclusiveRpmMin(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveRpmMin(v)
+	return _u
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (_u *GroupUpdate) SetExclusiveRpmMax(v int) *GroupUpdate {
+	_u.mutation.ResetExclusiveRpmMax()
+	_u.mutation.SetExclusiveRpmMax(v)
+	return _u
+}
+
+// SetNillableExclusiveRpmMax sets the "exclusive_rpm_max" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableExclusiveRpmMax(v *int) *GroupUpdate {
+	if v != nil {
+		_u.SetExclusiveRpmMax(*v)
+	}
+	return _u
+}
+
+// AddExclusiveRpmMax adds value to the "exclusive_rpm_max" field.
+func (_u *GroupUpdate) AddExclusiveRpmMax(v int) *GroupUpdate {
+	_u.mutation.AddExclusiveRpmMax(v)
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdate) AddAPIKeyIDs(ids ...int64) *GroupUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -2138,6 +2264,42 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedExclusiveLockMaxConcurrency(); ok {
 		_spec.AddField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockConcurrencyMin(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockConcurrencyMin(); ok {
+		_spec.AddField(group.FieldExclusiveLockConcurrencyMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockConcurrencyMax(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockConcurrencyMax(); ok {
+		_spec.AddField(group.FieldExclusiveLockConcurrencyMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMinMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMinMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMinMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMaxMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMaxMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMaxMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMaxMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveRpmMin(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveRpmMin(); ok {
+		_spec.AddField(group.FieldExclusiveRpmMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveRpmMax(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveRpmMax(); ok {
+		_spec.AddField(group.FieldExclusiveRpmMax, field.TypeInt, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -3808,6 +3970,132 @@ func (_u *GroupUpdateOne) AddExclusiveLockMaxConcurrency(v int) *GroupUpdateOne 
 	return _u
 }
 
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (_u *GroupUpdateOne) SetExclusiveLockConcurrencyMin(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveLockConcurrencyMin()
+	_u.mutation.SetExclusiveLockConcurrencyMin(v)
+	return _u
+}
+
+// SetNillableExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveLockConcurrencyMin(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveLockConcurrencyMin(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockConcurrencyMin adds value to the "exclusive_lock_concurrency_min" field.
+func (_u *GroupUpdateOne) AddExclusiveLockConcurrencyMin(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveLockConcurrencyMin(v)
+	return _u
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (_u *GroupUpdateOne) SetExclusiveLockConcurrencyMax(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveLockConcurrencyMax()
+	_u.mutation.SetExclusiveLockConcurrencyMax(v)
+	return _u
+}
+
+// SetNillableExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveLockConcurrencyMax(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveLockConcurrencyMax(*v)
+	}
+	return _u
+}
+
+// AddExclusiveLockConcurrencyMax adds value to the "exclusive_lock_concurrency_max" field.
+func (_u *GroupUpdateOne) AddExclusiveLockConcurrencyMax(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveLockConcurrencyMax(v)
+	return _u
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (_u *GroupUpdateOne) SetExclusiveIdleReleaseMinMinutes(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveIdleReleaseMinMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMinMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveIdleReleaseMinMinutes(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMinMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMinMinutes adds value to the "exclusive_idle_release_min_minutes" field.
+func (_u *GroupUpdateOne) AddExclusiveIdleReleaseMinMinutes(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveIdleReleaseMinMinutes(v)
+	return _u
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (_u *GroupUpdateOne) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveIdleReleaseMaxMinutes()
+	_u.mutation.SetExclusiveIdleReleaseMaxMinutes(v)
+	return _u
+}
+
+// SetNillableExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveIdleReleaseMaxMinutes(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveIdleReleaseMaxMinutes(*v)
+	}
+	return _u
+}
+
+// AddExclusiveIdleReleaseMaxMinutes adds value to the "exclusive_idle_release_max_minutes" field.
+func (_u *GroupUpdateOne) AddExclusiveIdleReleaseMaxMinutes(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveIdleReleaseMaxMinutes(v)
+	return _u
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (_u *GroupUpdateOne) SetExclusiveRpmMin(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveRpmMin()
+	_u.mutation.SetExclusiveRpmMin(v)
+	return _u
+}
+
+// SetNillableExclusiveRpmMin sets the "exclusive_rpm_min" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveRpmMin(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveRpmMin(*v)
+	}
+	return _u
+}
+
+// AddExclusiveRpmMin adds value to the "exclusive_rpm_min" field.
+func (_u *GroupUpdateOne) AddExclusiveRpmMin(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveRpmMin(v)
+	return _u
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (_u *GroupUpdateOne) SetExclusiveRpmMax(v int) *GroupUpdateOne {
+	_u.mutation.ResetExclusiveRpmMax()
+	_u.mutation.SetExclusiveRpmMax(v)
+	return _u
+}
+
+// SetNillableExclusiveRpmMax sets the "exclusive_rpm_max" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableExclusiveRpmMax(v *int) *GroupUpdateOne {
+	if v != nil {
+		_u.SetExclusiveRpmMax(*v)
+	}
+	return _u
+}
+
+// AddExclusiveRpmMax adds value to the "exclusive_rpm_max" field.
+func (_u *GroupUpdateOne) AddExclusiveRpmMax(v int) *GroupUpdateOne {
+	_u.mutation.AddExclusiveRpmMax(v)
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdateOne) AddAPIKeyIDs(ids ...int64) *GroupUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -4584,6 +4872,42 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.AddedExclusiveLockMaxConcurrency(); ok {
 		_spec.AddField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockConcurrencyMin(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockConcurrencyMin(); ok {
+		_spec.AddField(group.FieldExclusiveLockConcurrencyMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveLockConcurrencyMax(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveLockConcurrencyMax(); ok {
+		_spec.AddField(group.FieldExclusiveLockConcurrencyMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMinMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMinMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMinMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveIdleReleaseMaxMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMaxMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveIdleReleaseMaxMinutes(); ok {
+		_spec.AddField(group.FieldExclusiveIdleReleaseMaxMinutes, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveRpmMin(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveRpmMin(); ok {
+		_spec.AddField(group.FieldExclusiveRpmMin, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ExclusiveRpmMax(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMax, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedExclusiveRpmMax(); ok {
+		_spec.AddField(group.FieldExclusiveRpmMax, field.TypeInt, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

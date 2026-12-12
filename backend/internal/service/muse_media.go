@@ -937,7 +937,8 @@ func applyMuseSource(task *MuseMediaTask, payload map[string]any) {
 	}
 }
 
-func firstMediaURL(payload map[string]any) (string, string) {	if payload == nil {
+func firstMediaURL(payload map[string]any) (string, string) {
+	if payload == nil {
 		return "", ""
 	}
 	if url, _ := payload["url"].(string); url != "" {

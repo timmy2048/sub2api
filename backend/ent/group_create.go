@@ -1038,6 +1038,90 @@ func (_c *GroupCreate) SetNillableExclusiveLockMaxConcurrency(v *int) *GroupCrea
 	return _c
 }
 
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (_c *GroupCreate) SetExclusiveLockConcurrencyMin(v int) *GroupCreate {
+	_c.mutation.SetExclusiveLockConcurrencyMin(v)
+	return _c
+}
+
+// SetNillableExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveLockConcurrencyMin(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveLockConcurrencyMin(*v)
+	}
+	return _c
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (_c *GroupCreate) SetExclusiveLockConcurrencyMax(v int) *GroupCreate {
+	_c.mutation.SetExclusiveLockConcurrencyMax(v)
+	return _c
+}
+
+// SetNillableExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveLockConcurrencyMax(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveLockConcurrencyMax(*v)
+	}
+	return _c
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (_c *GroupCreate) SetExclusiveIdleReleaseMinMinutes(v int) *GroupCreate {
+	_c.mutation.SetExclusiveIdleReleaseMinMinutes(v)
+	return _c
+}
+
+// SetNillableExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveIdleReleaseMinMinutes(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveIdleReleaseMinMinutes(*v)
+	}
+	return _c
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (_c *GroupCreate) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupCreate {
+	_c.mutation.SetExclusiveIdleReleaseMaxMinutes(v)
+	return _c
+}
+
+// SetNillableExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveIdleReleaseMaxMinutes(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveIdleReleaseMaxMinutes(*v)
+	}
+	return _c
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (_c *GroupCreate) SetExclusiveRpmMin(v int) *GroupCreate {
+	_c.mutation.SetExclusiveRpmMin(v)
+	return _c
+}
+
+// SetNillableExclusiveRpmMin sets the "exclusive_rpm_min" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveRpmMin(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveRpmMin(*v)
+	}
+	return _c
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (_c *GroupCreate) SetExclusiveRpmMax(v int) *GroupCreate {
+	_c.mutation.SetExclusiveRpmMax(v)
+	return _c
+}
+
+// SetNillableExclusiveRpmMax sets the "exclusive_rpm_max" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExclusiveRpmMax(v *int) *GroupCreate {
+	if v != nil {
+		_c.SetExclusiveRpmMax(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *GroupCreate) AddAPIKeyIDs(ids ...int64) *GroupCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -1383,6 +1467,30 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultExclusiveLockMaxConcurrency
 		_c.mutation.SetExclusiveLockMaxConcurrency(v)
 	}
+	if _, ok := _c.mutation.ExclusiveLockConcurrencyMin(); !ok {
+		v := group.DefaultExclusiveLockConcurrencyMin
+		_c.mutation.SetExclusiveLockConcurrencyMin(v)
+	}
+	if _, ok := _c.mutation.ExclusiveLockConcurrencyMax(); !ok {
+		v := group.DefaultExclusiveLockConcurrencyMax
+		_c.mutation.SetExclusiveLockConcurrencyMax(v)
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMinMinutes(); !ok {
+		v := group.DefaultExclusiveIdleReleaseMinMinutes
+		_c.mutation.SetExclusiveIdleReleaseMinMinutes(v)
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMaxMinutes(); !ok {
+		v := group.DefaultExclusiveIdleReleaseMaxMinutes
+		_c.mutation.SetExclusiveIdleReleaseMaxMinutes(v)
+	}
+	if _, ok := _c.mutation.ExclusiveRpmMin(); !ok {
+		v := group.DefaultExclusiveRpmMin
+		_c.mutation.SetExclusiveRpmMin(v)
+	}
+	if _, ok := _c.mutation.ExclusiveRpmMax(); !ok {
+		v := group.DefaultExclusiveRpmMax
+		_c.mutation.SetExclusiveRpmMax(v)
+	}
 	return nil
 }
 
@@ -1619,6 +1727,24 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.ExclusiveLockMaxConcurrency(); !ok {
 		return &ValidationError{Name: "exclusive_lock_max_concurrency", err: errors.New(`ent: missing required field "Group.exclusive_lock_max_concurrency"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveLockConcurrencyMin(); !ok {
+		return &ValidationError{Name: "exclusive_lock_concurrency_min", err: errors.New(`ent: missing required field "Group.exclusive_lock_concurrency_min"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveLockConcurrencyMax(); !ok {
+		return &ValidationError{Name: "exclusive_lock_concurrency_max", err: errors.New(`ent: missing required field "Group.exclusive_lock_concurrency_max"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMinMinutes(); !ok {
+		return &ValidationError{Name: "exclusive_idle_release_min_minutes", err: errors.New(`ent: missing required field "Group.exclusive_idle_release_min_minutes"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveIdleReleaseMaxMinutes(); !ok {
+		return &ValidationError{Name: "exclusive_idle_release_max_minutes", err: errors.New(`ent: missing required field "Group.exclusive_idle_release_max_minutes"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveRpmMin(); !ok {
+		return &ValidationError{Name: "exclusive_rpm_min", err: errors.New(`ent: missing required field "Group.exclusive_rpm_min"`)}
+	}
+	if _, ok := _c.mutation.ExclusiveRpmMax(); !ok {
+		return &ValidationError{Name: "exclusive_rpm_max", err: errors.New(`ent: missing required field "Group.exclusive_rpm_max"`)}
 	}
 	return nil
 }
@@ -1950,6 +2076,30 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ExclusiveLockMaxConcurrency(); ok {
 		_spec.SetField(group.FieldExclusiveLockMaxConcurrency, field.TypeInt, value)
 		_node.ExclusiveLockMaxConcurrency = value
+	}
+	if value, ok := _c.mutation.ExclusiveLockConcurrencyMin(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMin, field.TypeInt, value)
+		_node.ExclusiveLockConcurrencyMin = value
+	}
+	if value, ok := _c.mutation.ExclusiveLockConcurrencyMax(); ok {
+		_spec.SetField(group.FieldExclusiveLockConcurrencyMax, field.TypeInt, value)
+		_node.ExclusiveLockConcurrencyMax = value
+	}
+	if value, ok := _c.mutation.ExclusiveIdleReleaseMinMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMinMinutes, field.TypeInt, value)
+		_node.ExclusiveIdleReleaseMinMinutes = value
+	}
+	if value, ok := _c.mutation.ExclusiveIdleReleaseMaxMinutes(); ok {
+		_spec.SetField(group.FieldExclusiveIdleReleaseMaxMinutes, field.TypeInt, value)
+		_node.ExclusiveIdleReleaseMaxMinutes = value
+	}
+	if value, ok := _c.mutation.ExclusiveRpmMin(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMin, field.TypeInt, value)
+		_node.ExclusiveRpmMin = value
+	}
+	if value, ok := _c.mutation.ExclusiveRpmMax(); ok {
+		_spec.SetField(group.FieldExclusiveRpmMax, field.TypeInt, value)
+		_node.ExclusiveRpmMax = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -3316,6 +3466,114 @@ func (u *GroupUpsert) UpdateExclusiveLockMaxConcurrency() *GroupUpsert {
 // AddExclusiveLockMaxConcurrency adds v to the "exclusive_lock_max_concurrency" field.
 func (u *GroupUpsert) AddExclusiveLockMaxConcurrency(v int) *GroupUpsert {
 	u.Add(group.FieldExclusiveLockMaxConcurrency, v)
+	return u
+}
+
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsert) SetExclusiveLockConcurrencyMin(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveLockConcurrencyMin, v)
+	return u
+}
+
+// UpdateExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveLockConcurrencyMin() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveLockConcurrencyMin)
+	return u
+}
+
+// AddExclusiveLockConcurrencyMin adds v to the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsert) AddExclusiveLockConcurrencyMin(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveLockConcurrencyMin, v)
+	return u
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsert) SetExclusiveLockConcurrencyMax(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveLockConcurrencyMax, v)
+	return u
+}
+
+// UpdateExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveLockConcurrencyMax() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveLockConcurrencyMax)
+	return u
+}
+
+// AddExclusiveLockConcurrencyMax adds v to the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsert) AddExclusiveLockConcurrencyMax(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveLockConcurrencyMax, v)
+	return u
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsert) SetExclusiveIdleReleaseMinMinutes(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveIdleReleaseMinMinutes, v)
+	return u
+}
+
+// UpdateExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveIdleReleaseMinMinutes() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveIdleReleaseMinMinutes)
+	return u
+}
+
+// AddExclusiveIdleReleaseMinMinutes adds v to the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsert) AddExclusiveIdleReleaseMinMinutes(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveIdleReleaseMinMinutes, v)
+	return u
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsert) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveIdleReleaseMaxMinutes, v)
+	return u
+}
+
+// UpdateExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveIdleReleaseMaxMinutes() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveIdleReleaseMaxMinutes)
+	return u
+}
+
+// AddExclusiveIdleReleaseMaxMinutes adds v to the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsert) AddExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveIdleReleaseMaxMinutes, v)
+	return u
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (u *GroupUpsert) SetExclusiveRpmMin(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveRpmMin, v)
+	return u
+}
+
+// UpdateExclusiveRpmMin sets the "exclusive_rpm_min" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveRpmMin() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveRpmMin)
+	return u
+}
+
+// AddExclusiveRpmMin adds v to the "exclusive_rpm_min" field.
+func (u *GroupUpsert) AddExclusiveRpmMin(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveRpmMin, v)
+	return u
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (u *GroupUpsert) SetExclusiveRpmMax(v int) *GroupUpsert {
+	u.Set(group.FieldExclusiveRpmMax, v)
+	return u
+}
+
+// UpdateExclusiveRpmMax sets the "exclusive_rpm_max" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateExclusiveRpmMax() *GroupUpsert {
+	u.SetExcluded(group.FieldExclusiveRpmMax)
+	return u
+}
+
+// AddExclusiveRpmMax adds v to the "exclusive_rpm_max" field.
+func (u *GroupUpsert) AddExclusiveRpmMax(v int) *GroupUpsert {
+	u.Add(group.FieldExclusiveRpmMax, v)
 	return u
 }
 
@@ -4778,6 +5036,132 @@ func (u *GroupUpsertOne) AddExclusiveLockMaxConcurrency(v int) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateExclusiveLockMaxConcurrency() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateExclusiveLockMaxConcurrency()
+	})
+}
+
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsertOne) SetExclusiveLockConcurrencyMin(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockConcurrencyMin(v)
+	})
+}
+
+// AddExclusiveLockConcurrencyMin adds v to the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsertOne) AddExclusiveLockConcurrencyMin(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockConcurrencyMin(v)
+	})
+}
+
+// UpdateExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveLockConcurrencyMin() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockConcurrencyMin()
+	})
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsertOne) SetExclusiveLockConcurrencyMax(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockConcurrencyMax(v)
+	})
+}
+
+// AddExclusiveLockConcurrencyMax adds v to the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsertOne) AddExclusiveLockConcurrencyMax(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockConcurrencyMax(v)
+	})
+}
+
+// UpdateExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveLockConcurrencyMax() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockConcurrencyMax()
+	})
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsertOne) SetExclusiveIdleReleaseMinMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMinMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMinMinutes adds v to the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsertOne) AddExclusiveIdleReleaseMinMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMinMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveIdleReleaseMinMinutes() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMinMinutes()
+	})
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsertOne) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMaxMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMaxMinutes adds v to the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsertOne) AddExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMaxMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveIdleReleaseMaxMinutes() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMaxMinutes()
+	})
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (u *GroupUpsertOne) SetExclusiveRpmMin(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveRpmMin(v)
+	})
+}
+
+// AddExclusiveRpmMin adds v to the "exclusive_rpm_min" field.
+func (u *GroupUpsertOne) AddExclusiveRpmMin(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveRpmMin(v)
+	})
+}
+
+// UpdateExclusiveRpmMin sets the "exclusive_rpm_min" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveRpmMin() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveRpmMin()
+	})
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (u *GroupUpsertOne) SetExclusiveRpmMax(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveRpmMax(v)
+	})
+}
+
+// AddExclusiveRpmMax adds v to the "exclusive_rpm_max" field.
+func (u *GroupUpsertOne) AddExclusiveRpmMax(v int) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveRpmMax(v)
+	})
+}
+
+// UpdateExclusiveRpmMax sets the "exclusive_rpm_max" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateExclusiveRpmMax() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveRpmMax()
 	})
 }
 
@@ -6406,6 +6790,132 @@ func (u *GroupUpsertBulk) AddExclusiveLockMaxConcurrency(v int) *GroupUpsertBulk
 func (u *GroupUpsertBulk) UpdateExclusiveLockMaxConcurrency() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateExclusiveLockMaxConcurrency()
+	})
+}
+
+// SetExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsertBulk) SetExclusiveLockConcurrencyMin(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockConcurrencyMin(v)
+	})
+}
+
+// AddExclusiveLockConcurrencyMin adds v to the "exclusive_lock_concurrency_min" field.
+func (u *GroupUpsertBulk) AddExclusiveLockConcurrencyMin(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockConcurrencyMin(v)
+	})
+}
+
+// UpdateExclusiveLockConcurrencyMin sets the "exclusive_lock_concurrency_min" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveLockConcurrencyMin() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockConcurrencyMin()
+	})
+}
+
+// SetExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsertBulk) SetExclusiveLockConcurrencyMax(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveLockConcurrencyMax(v)
+	})
+}
+
+// AddExclusiveLockConcurrencyMax adds v to the "exclusive_lock_concurrency_max" field.
+func (u *GroupUpsertBulk) AddExclusiveLockConcurrencyMax(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveLockConcurrencyMax(v)
+	})
+}
+
+// UpdateExclusiveLockConcurrencyMax sets the "exclusive_lock_concurrency_max" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveLockConcurrencyMax() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveLockConcurrencyMax()
+	})
+}
+
+// SetExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsertBulk) SetExclusiveIdleReleaseMinMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMinMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMinMinutes adds v to the "exclusive_idle_release_min_minutes" field.
+func (u *GroupUpsertBulk) AddExclusiveIdleReleaseMinMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMinMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMinMinutes sets the "exclusive_idle_release_min_minutes" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveIdleReleaseMinMinutes() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMinMinutes()
+	})
+}
+
+// SetExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsertBulk) SetExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveIdleReleaseMaxMinutes(v)
+	})
+}
+
+// AddExclusiveIdleReleaseMaxMinutes adds v to the "exclusive_idle_release_max_minutes" field.
+func (u *GroupUpsertBulk) AddExclusiveIdleReleaseMaxMinutes(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveIdleReleaseMaxMinutes(v)
+	})
+}
+
+// UpdateExclusiveIdleReleaseMaxMinutes sets the "exclusive_idle_release_max_minutes" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveIdleReleaseMaxMinutes() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveIdleReleaseMaxMinutes()
+	})
+}
+
+// SetExclusiveRpmMin sets the "exclusive_rpm_min" field.
+func (u *GroupUpsertBulk) SetExclusiveRpmMin(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveRpmMin(v)
+	})
+}
+
+// AddExclusiveRpmMin adds v to the "exclusive_rpm_min" field.
+func (u *GroupUpsertBulk) AddExclusiveRpmMin(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveRpmMin(v)
+	})
+}
+
+// UpdateExclusiveRpmMin sets the "exclusive_rpm_min" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveRpmMin() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveRpmMin()
+	})
+}
+
+// SetExclusiveRpmMax sets the "exclusive_rpm_max" field.
+func (u *GroupUpsertBulk) SetExclusiveRpmMax(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetExclusiveRpmMax(v)
+	})
+}
+
+// AddExclusiveRpmMax adds v to the "exclusive_rpm_max" field.
+func (u *GroupUpsertBulk) AddExclusiveRpmMax(v int) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddExclusiveRpmMax(v)
+	})
+}
+
+// UpdateExclusiveRpmMax sets the "exclusive_rpm_max" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateExclusiveRpmMax() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateExclusiveRpmMax()
 	})
 }
 

@@ -221,6 +221,12 @@ type CreateGroupRequest struct {
 	ExclusiveCooldownMaxSeconds     *int                          `json:"exclusive_cooldown_max_seconds"`
 	ExclusiveSafetyRatio            *float64                      `json:"exclusive_safety_ratio"`
 	ExclusiveLockMaxConcurrency     *int                          `json:"exclusive_lock_max_concurrency"`
+	ExclusiveLockConcurrencyMin     *int                          `json:"exclusive_lock_concurrency_min"`
+	ExclusiveLockConcurrencyMax     *int                          `json:"exclusive_lock_concurrency_max"`
+	ExclusiveIdleReleaseMinMinutes  *int                          `json:"exclusive_idle_release_min_minutes"`
+	ExclusiveIdleReleaseMaxMinutes  *int                          `json:"exclusive_idle_release_max_minutes"`
+	ExclusiveRPMMin                 *int                          `json:"exclusive_rpm_min"`
+	ExclusiveRPMMax                 *int                          `json:"exclusive_rpm_max"`
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
@@ -306,6 +312,12 @@ type UpdateGroupRequest struct {
 	ExclusiveCooldownMaxSeconds     *int                          `json:"exclusive_cooldown_max_seconds"`
 	ExclusiveSafetyRatio            *float64                      `json:"exclusive_safety_ratio"`
 	ExclusiveLockMaxConcurrency     *int                          `json:"exclusive_lock_max_concurrency"`
+	ExclusiveLockConcurrencyMin     *int                          `json:"exclusive_lock_concurrency_min"`
+	ExclusiveLockConcurrencyMax     *int                          `json:"exclusive_lock_concurrency_max"`
+	ExclusiveIdleReleaseMinMinutes  *int                          `json:"exclusive_idle_release_min_minutes"`
+	ExclusiveIdleReleaseMaxMinutes  *int                          `json:"exclusive_idle_release_max_minutes"`
+	ExclusiveRPMMin                 *int                          `json:"exclusive_rpm_min"`
+	ExclusiveRPMMax                 *int                          `json:"exclusive_rpm_max"`
 	ImagePrice1K                    *float64                      `json:"image_price_1k"`
 	ImagePrice2K                    *float64                      `json:"image_price_2k"`
 	ImagePrice4K                    *float64                      `json:"image_price_4k"`
@@ -705,6 +717,24 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		if req.ExclusiveLockMaxConcurrency != nil {
 			cfg.LockMaxConcurrency = *req.ExclusiveLockMaxConcurrency
 		}
+		if req.ExclusiveLockConcurrencyMin != nil {
+			cfg.LockConcurrencyMin = *req.ExclusiveLockConcurrencyMin
+		}
+		if req.ExclusiveLockConcurrencyMax != nil {
+			cfg.LockConcurrencyMax = *req.ExclusiveLockConcurrencyMax
+		}
+		if req.ExclusiveIdleReleaseMinMinutes != nil {
+			cfg.IdleReleaseMinMinutes = *req.ExclusiveIdleReleaseMinMinutes
+		}
+		if req.ExclusiveIdleReleaseMaxMinutes != nil {
+			cfg.IdleReleaseMaxMinutes = *req.ExclusiveIdleReleaseMaxMinutes
+		}
+		if req.ExclusiveRPMMin != nil {
+			cfg.RPMMin = *req.ExclusiveRPMMin
+		}
+		if req.ExclusiveRPMMax != nil {
+			cfg.RPMMax = *req.ExclusiveRPMMax
+		}
 		if err := service.ValidateExclusiveSchedulingConfig(service.NormalizeGroupPlatform(req.Platform), cfg); err != nil {
 			response.BadRequest(c, err.Error())
 			return
@@ -747,6 +777,12 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		ExclusiveCooldownMaxSeconds:     req.ExclusiveCooldownMaxSeconds,
 		ExclusiveSafetyRatio:            req.ExclusiveSafetyRatio,
 		ExclusiveLockMaxConcurrency:     req.ExclusiveLockMaxConcurrency,
+		ExclusiveLockConcurrencyMin:     req.ExclusiveLockConcurrencyMin,
+		ExclusiveLockConcurrencyMax:     req.ExclusiveLockConcurrencyMax,
+		ExclusiveIdleReleaseMinMinutes:  req.ExclusiveIdleReleaseMinMinutes,
+		ExclusiveIdleReleaseMaxMinutes:  req.ExclusiveIdleReleaseMaxMinutes,
+		ExclusiveRPMMin:                 req.ExclusiveRPMMin,
+		ExclusiveRPMMax:                 req.ExclusiveRPMMax,
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,
@@ -903,6 +939,12 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		ExclusiveCooldownMaxSeconds:     req.ExclusiveCooldownMaxSeconds,
 		ExclusiveSafetyRatio:            req.ExclusiveSafetyRatio,
 		ExclusiveLockMaxConcurrency:     req.ExclusiveLockMaxConcurrency,
+		ExclusiveLockConcurrencyMin:     req.ExclusiveLockConcurrencyMin,
+		ExclusiveLockConcurrencyMax:     req.ExclusiveLockConcurrencyMax,
+		ExclusiveIdleReleaseMinMinutes:  req.ExclusiveIdleReleaseMinMinutes,
+		ExclusiveIdleReleaseMaxMinutes:  req.ExclusiveIdleReleaseMaxMinutes,
+		ExclusiveRPMMin:                 req.ExclusiveRPMMin,
+		ExclusiveRPMMax:                 req.ExclusiveRPMMax,
 		ImagePrice1K:                    req.ImagePrice1K,
 		ImagePrice2K:                    req.ImagePrice2K,
 		ImagePrice4K:                    req.ImagePrice4K,

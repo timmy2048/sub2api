@@ -340,6 +340,26 @@ func (Group) Fields() []ent.Field {
 		field.Int("exclusive_lock_max_concurrency").
 			Default(5).
 			Comment("锁持有者单账号最大并发在途请求数，0=用账号并发槽上限"),
+		// 参数随机化区间（migration 264）：每账号按 ID 确定性取稳定值，
+		// 两端同为 0=未配置回退固定值。
+		field.Int("exclusive_lock_concurrency_min").
+			Default(4).
+			Comment("锁内并发随机区间下限，0=未配置"),
+		field.Int("exclusive_lock_concurrency_max").
+			Default(8).
+			Comment("锁内并发随机区间上限，0=未配置"),
+		field.Int("exclusive_idle_release_min_minutes").
+			Default(8).
+			Comment("锁空闲释放随机区间下限（分钟），0=未配置"),
+		field.Int("exclusive_idle_release_max_minutes").
+			Default(16).
+			Comment("锁空闲释放随机区间上限（分钟），0=未配置"),
+		field.Int("exclusive_rpm_min").
+			Default(10).
+			Comment("账号 RPM 随机区间下限，0=未配置"),
+		field.Int("exclusive_rpm_max").
+			Default(20).
+			Comment("账号 RPM 随机区间上限，0=未配置"),
 	}
 }
 

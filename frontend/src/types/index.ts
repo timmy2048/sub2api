@@ -666,6 +666,12 @@ export interface AdminGroup extends Group {
   exclusive_cooldown_max_seconds: number
   exclusive_safety_ratio: number
   exclusive_lock_max_concurrency: number
+  exclusive_lock_concurrency_min: number
+  exclusive_lock_concurrency_max: number
+  exclusive_idle_release_min_minutes: number
+  exclusive_idle_release_max_minutes: number
+  exclusive_rpm_min: number
+  exclusive_rpm_max: number
 
   // 模型路由配置（仅管理员可见，内部信息）
   model_routing: Record<string, number[]> | null
@@ -874,6 +880,12 @@ export interface CreateGroupRequest {
   exclusive_cooldown_max_seconds?: number
   exclusive_safety_ratio?: number
   exclusive_lock_max_concurrency?: number
+  exclusive_lock_concurrency_min?: number
+  exclusive_lock_concurrency_max?: number
+  exclusive_idle_release_min_minutes?: number
+  exclusive_idle_release_max_minutes?: number
+  exclusive_rpm_min?: number
+  exclusive_rpm_max?: number
   claude_code_only?: boolean
   fallback_group_id?: number | null
   fallback_group_id_on_invalid_request?: number | null
@@ -951,6 +963,12 @@ export interface UpdateGroupRequest {
   exclusive_cooldown_max_seconds?: number
   exclusive_safety_ratio?: number
   exclusive_lock_max_concurrency?: number
+  exclusive_lock_concurrency_min?: number
+  exclusive_lock_concurrency_max?: number
+  exclusive_idle_release_min_minutes?: number
+  exclusive_idle_release_max_minutes?: number
+  exclusive_rpm_min?: number
+  exclusive_rpm_max?: number
   claude_code_only?: boolean
   fallback_group_id?: number | null
   fallback_group_id_on_invalid_request?: number | null
