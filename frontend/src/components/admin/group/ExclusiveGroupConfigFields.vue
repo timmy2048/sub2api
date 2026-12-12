@@ -114,6 +114,102 @@
           :title="t('admin.groups.exclusiveScheduling.lockMaxConcurrencyHint')"
         />
       </div>
+      <div>
+        <label :for="`${idPrefix}-lock-concurrency-min`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.lockConcurrencyMin") }}
+        </label>
+        <input
+          :id="`${idPrefix}-lock-concurrency-min`"
+          v-model.number="lockConcurrencyMinModel"
+          type="number"
+          step="1"
+          min="0"
+          max="100"
+          class="input"
+          placeholder="4"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
+      <div>
+        <label :for="`${idPrefix}-lock-concurrency-max`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.lockConcurrencyMax") }}
+        </label>
+        <input
+          :id="`${idPrefix}-lock-concurrency-max`"
+          v-model.number="lockConcurrencyMaxModel"
+          type="number"
+          step="1"
+          min="0"
+          max="100"
+          class="input"
+          placeholder="8"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
+      <div>
+        <label :for="`${idPrefix}-idle-release-min-minutes`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.idleReleaseMinMinutes") }}
+        </label>
+        <input
+          :id="`${idPrefix}-idle-release-min-minutes`"
+          v-model.number="idleReleaseMinMinutesModel"
+          type="number"
+          step="1"
+          min="0"
+          max="120"
+          class="input"
+          placeholder="8"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
+      <div>
+        <label :for="`${idPrefix}-idle-release-max-minutes`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.idleReleaseMaxMinutes") }}
+        </label>
+        <input
+          :id="`${idPrefix}-idle-release-max-minutes`"
+          v-model.number="idleReleaseMaxMinutesModel"
+          type="number"
+          step="1"
+          min="0"
+          max="120"
+          class="input"
+          placeholder="16"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
+      <div>
+        <label :for="`${idPrefix}-rpm-min`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.rpmMin") }}
+        </label>
+        <input
+          :id="`${idPrefix}-rpm-min`"
+          v-model.number="rpmMinModel"
+          type="number"
+          step="1"
+          min="0"
+          max="1000"
+          class="input"
+          placeholder="10"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
+      <div>
+        <label :for="`${idPrefix}-rpm-max`" class="input-label">
+          {{ t("admin.groups.exclusiveScheduling.rpmMax") }}
+        </label>
+        <input
+          :id="`${idPrefix}-rpm-max`"
+          v-model.number="rpmMaxModel"
+          type="number"
+          step="1"
+          min="0"
+          max="1000"
+          class="input"
+          placeholder="20"
+          :title="t('admin.groups.exclusiveScheduling.randomRangeHint')"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -136,6 +232,12 @@ const props = defineProps<{
   cooldownMaxSeconds: number;
   safetyRatio: number;
   lockMaxConcurrency: number;
+  lockConcurrencyMin: number;
+  lockConcurrencyMax: number;
+  idleReleaseMinMinutes: number;
+  idleReleaseMaxMinutes: number;
+  rpmMin: number;
+  rpmMax: number;
 }>();
 
 const emit = defineEmits<{
@@ -146,6 +248,12 @@ const emit = defineEmits<{
   (event: "update:cooldownMaxSeconds", value: number): void;
   (event: "update:safetyRatio", value: number): void;
   (event: "update:lockMaxConcurrency", value: number): void;
+  (event: "update:lockConcurrencyMin", value: number): void;
+  (event: "update:lockConcurrencyMax", value: number): void;
+  (event: "update:idleReleaseMinMinutes", value: number): void;
+  (event: "update:idleReleaseMaxMinutes", value: number): void;
+  (event: "update:rpmMin", value: number): void;
+  (event: "update:rpmMax", value: number): void;
 }>();
 
 const { t } = useI18n();
@@ -189,5 +297,29 @@ const safetyRatioModel = numberModel(
 const lockMaxConcurrencyModel = numberModel(
   () => props.lockMaxConcurrency,
   (value) => emit("update:lockMaxConcurrency", value),
+);
+const lockConcurrencyMinModel = numberModel(
+  () => props.lockConcurrencyMin,
+  (value) => emit("update:lockConcurrencyMin", value),
+);
+const lockConcurrencyMaxModel = numberModel(
+  () => props.lockConcurrencyMax,
+  (value) => emit("update:lockConcurrencyMax", value),
+);
+const idleReleaseMinMinutesModel = numberModel(
+  () => props.idleReleaseMinMinutes,
+  (value) => emit("update:idleReleaseMinMinutes", value),
+);
+const idleReleaseMaxMinutesModel = numberModel(
+  () => props.idleReleaseMaxMinutes,
+  (value) => emit("update:idleReleaseMaxMinutes", value),
+);
+const rpmMinModel = numberModel(
+  () => props.rpmMin,
+  (value) => emit("update:rpmMin", value),
+);
+const rpmMaxModel = numberModel(
+  () => props.rpmMax,
+  (value) => emit("update:rpmMax", value),
 );
 </script>

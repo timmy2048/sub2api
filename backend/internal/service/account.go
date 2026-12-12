@@ -3269,7 +3269,12 @@ func (a *Account) GetRPMStickyBuffer() int {
 // CheckRPMSchedulability 根据当前 RPM 计数检查调度状态
 // 复用 WindowCostSchedulability 三态：Schedulable / StickyOnly / NotSchedulable
 func (a *Account) CheckRPMSchedulability(currentRPM int) WindowCostSchedulability {
-	baseRPM := a.GetBaseRPM()
+	return a.CheckRPMSchedulabilityWithLimit(currentRPM, a.GetBaseRPM())
+}
+
+// CheckRPMSchedulabilityWithLimit 同 CheckRPMSchedulability，baseRPM 由
+// 调用方给出（专属随机区间每账号值替代账号 base_rpm 时用）。
+func (a *Account) CheckRPMSchedulabilityWithLimit(currentRPM, baseRPM int) WindowCostSchedulability {
 	if baseRPM <= 0 {
 		return WindowCostSchedulable
 	}

@@ -21,6 +21,12 @@ const baseProps = {
   cooldownMaxSeconds: 3600,
   safetyRatio: 0.85,
   lockMaxConcurrency: 5,
+  lockConcurrencyMin: 4,
+  lockConcurrencyMax: 8,
+  idleReleaseMinMinutes: 8,
+  idleReleaseMaxMinutes: 16,
+  rpmMin: 10,
+  rpmMax: 20,
 };
 
 describe("ExclusiveGroupConfigFields", () => {
@@ -45,12 +51,12 @@ describe("ExclusiveGroupConfigFields", () => {
     expect(wrapper.emitted("update:enabled")).toEqual([[true]]);
   });
 
-  it("shows six numeric inputs with values when enabled and emits edits", async () => {
+  it("shows twelve numeric inputs with values when enabled and emits edits", async () => {
     const wrapper = mount(ExclusiveGroupConfigFields, {
       props: { ...baseProps, enabled: true },
     });
     const inputs = wrapper.findAll("input");
-    expect(inputs).toHaveLength(6);
+    expect(inputs).toHaveLength(12);
     expect(
       (wrapper.get("#create-group-exclusive-idle-release").element as HTMLInputElement)
         .value,

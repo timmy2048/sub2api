@@ -35,13 +35,13 @@ type User struct {
 	// Source is the acquisition source (Option A): where the user came from,
 	// captured once at registration (utm_source / Referer domain / invite /
 	// telegram). Plain string key; unknown keys are stored as-is.
-	Source               string
-	LastLoginAt          *time.Time
-	LastActiveAt         *time.Time
-	LastUsedAt           *time.Time
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	DeletedAt            *time.Time // 非 nil 表示用户已软删除
+	Source       string
+	LastLoginAt  *time.Time
+	LastActiveAt *time.Time
+	LastUsedAt   *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    *time.Time // 非 nil 表示用户已软删除
 
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]rateMultiplier

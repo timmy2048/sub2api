@@ -1277,6 +1277,30 @@ func init() {
 	groupDescExclusiveLockMaxConcurrency := groupFields[72].Descriptor()
 	// group.DefaultExclusiveLockMaxConcurrency holds the default value on creation for the exclusive_lock_max_concurrency field.
 	group.DefaultExclusiveLockMaxConcurrency = groupDescExclusiveLockMaxConcurrency.Default.(int)
+	// groupDescExclusiveLockConcurrencyMin is the schema descriptor for exclusive_lock_concurrency_min field.
+	groupDescExclusiveLockConcurrencyMin := groupFields[73].Descriptor()
+	// group.DefaultExclusiveLockConcurrencyMin holds the default value on creation for the exclusive_lock_concurrency_min field.
+	group.DefaultExclusiveLockConcurrencyMin = groupDescExclusiveLockConcurrencyMin.Default.(int)
+	// groupDescExclusiveLockConcurrencyMax is the schema descriptor for exclusive_lock_concurrency_max field.
+	groupDescExclusiveLockConcurrencyMax := groupFields[74].Descriptor()
+	// group.DefaultExclusiveLockConcurrencyMax holds the default value on creation for the exclusive_lock_concurrency_max field.
+	group.DefaultExclusiveLockConcurrencyMax = groupDescExclusiveLockConcurrencyMax.Default.(int)
+	// groupDescExclusiveIdleReleaseMinMinutes is the schema descriptor for exclusive_idle_release_min_minutes field.
+	groupDescExclusiveIdleReleaseMinMinutes := groupFields[75].Descriptor()
+	// group.DefaultExclusiveIdleReleaseMinMinutes holds the default value on creation for the exclusive_idle_release_min_minutes field.
+	group.DefaultExclusiveIdleReleaseMinMinutes = groupDescExclusiveIdleReleaseMinMinutes.Default.(int)
+	// groupDescExclusiveIdleReleaseMaxMinutes is the schema descriptor for exclusive_idle_release_max_minutes field.
+	groupDescExclusiveIdleReleaseMaxMinutes := groupFields[76].Descriptor()
+	// group.DefaultExclusiveIdleReleaseMaxMinutes holds the default value on creation for the exclusive_idle_release_max_minutes field.
+	group.DefaultExclusiveIdleReleaseMaxMinutes = groupDescExclusiveIdleReleaseMaxMinutes.Default.(int)
+	// groupDescExclusiveRpmMin is the schema descriptor for exclusive_rpm_min field.
+	groupDescExclusiveRpmMin := groupFields[77].Descriptor()
+	// group.DefaultExclusiveRpmMin holds the default value on creation for the exclusive_rpm_min field.
+	group.DefaultExclusiveRpmMin = groupDescExclusiveRpmMin.Default.(int)
+	// groupDescExclusiveRpmMax is the schema descriptor for exclusive_rpm_max field.
+	groupDescExclusiveRpmMax := groupFields[78].Descriptor()
+	// group.DefaultExclusiveRpmMax holds the default value on creation for the exclusive_rpm_max field.
+	group.DefaultExclusiveRpmMax = groupDescExclusiveRpmMax.Default.(int)
 	idempotencyrecordMixin := schema.IdempotencyRecord{}.Mixin()
 	idempotencyrecordMixinFields0 := idempotencyrecordMixin[0].Fields()
 	_ = idempotencyrecordMixinFields0

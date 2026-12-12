@@ -32,22 +32,22 @@ const (
 // images are 12-hour media links that expire and are re-linked, never
 // re-signed here.
 type StudioCharacter struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	AgeRange           string   `json:"ageRange"`
-	Build              string   `json:"build"`
-	Face               string   `json:"face"`
-	Hair               string   `json:"hair"`
-	Marks              string   `json:"marks"`
-	Skin               string   `json:"skin"`
-	Wardrobe           string   `json:"wardrobe"`
-	Expressions        []string `json:"expressions"`
-	Clothing           []string `json:"clothing"`
-	ReferenceImageURL  string   `json:"referenceImageUrl"`
-	ReferenceCreationID string  `json:"referenceCreationId"`
-	ReferenceExpiresAt string   `json:"referenceExpiresAt"`
-	CreatedAt          string   `json:"createdAt"`
-	UpdatedAt          string   `json:"updatedAt"`
+	ID                  string   `json:"id"`
+	Name                string   `json:"name"`
+	AgeRange            string   `json:"ageRange"`
+	Build               string   `json:"build"`
+	Face                string   `json:"face"`
+	Hair                string   `json:"hair"`
+	Marks               string   `json:"marks"`
+	Skin                string   `json:"skin"`
+	Wardrobe            string   `json:"wardrobe"`
+	Expressions         []string `json:"expressions"`
+	Clothing            []string `json:"clothing"`
+	ReferenceImageURL   string   `json:"referenceImageUrl"`
+	ReferenceCreationID string   `json:"referenceCreationId"`
+	ReferenceExpiresAt  string   `json:"referenceExpiresAt"`
+	CreatedAt           string   `json:"createdAt"`
+	UpdatedAt           string   `json:"updatedAt"`
 }
 
 func cleanStudioCharacterLines(values []string, max int) []string {

@@ -1197,7 +1197,15 @@ export default {
         cooldownMinRangeError: '冷却下限应为 0 到 86400 之间的整数秒',
         cooldownMaxRangeError: '冷却上限应为冷却下限到 86400 之间的整数秒',
         safetyRatioRangeError: '安全线比例应大于 0 且不超过 1',
-        lockMaxConcurrencyRangeError: '锁定并发上限应为 0 到 100 之间的整数'
+        lockMaxConcurrencyRangeError: '锁定并发上限应为 0 到 100 之间的整数',
+        lockConcurrencyMin: '锁内并发区间下限',
+        lockConcurrencyMax: '锁内并发区间上限',
+        idleReleaseMinMinutes: '空闲释放区间下限（分钟）',
+        idleReleaseMaxMinutes: '空闲释放区间上限（分钟）',
+        rpmMin: 'RPM 区间下限',
+        rpmMax: 'RPM 区间上限',
+        randomRangeHint: '每账号在区间内取稳定随机值，避免全池固定参数；两端同为 0 回退固定值',
+        randomRangeError: '随机区间应为 1<=下限<=上限且不超上限，或两端同为 0',
       },
       modelAllowlist: {
         title: '模型白名单',

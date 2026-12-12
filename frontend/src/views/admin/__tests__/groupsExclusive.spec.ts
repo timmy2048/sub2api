@@ -20,6 +20,12 @@ const formState = (
   exclusive_cooldown_max_seconds: 3600,
   exclusive_safety_ratio: 0.85,
   exclusive_lock_max_concurrency: 5,
+  exclusive_lock_concurrency_min: 4,
+  exclusive_lock_concurrency_max: 8,
+  exclusive_idle_release_min_minutes: 8,
+  exclusive_idle_release_max_minutes: 16,
+  exclusive_rpm_min: 10,
+  exclusive_rpm_max: 20,
   ...overrides,
 });
 
@@ -131,6 +137,12 @@ describe("exclusiveSchedulingRequestFields", () => {
       exclusive_cooldown_max_seconds: 3600,
       exclusive_safety_ratio: 0.85,
       exclusive_lock_max_concurrency: 5,
+      exclusive_lock_concurrency_min: 4,
+      exclusive_lock_concurrency_max: 8,
+      exclusive_idle_release_min_minutes: 8,
+      exclusive_idle_release_max_minutes: 16,
+      exclusive_rpm_min: 10,
+      exclusive_rpm_max: 20,
     });
   });
 

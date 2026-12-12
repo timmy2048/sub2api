@@ -12,6 +12,12 @@ export type ExclusiveSchedulingFormState = {
   exclusive_cooldown_max_seconds: number | string | null;
   exclusive_safety_ratio: number | string | null;
   exclusive_lock_max_concurrency: number | string | null;
+  exclusive_lock_concurrency_min: number | string | null;
+  exclusive_lock_concurrency_max: number | string | null;
+  exclusive_idle_release_min_minutes: number | string | null;
+  exclusive_idle_release_max_minutes: number | string | null;
+  exclusive_rpm_min: number | string | null;
+  exclusive_rpm_max: number | string | null;
 };
 
 export const exclusiveSchedulingDefaults = {
@@ -22,6 +28,12 @@ export const exclusiveSchedulingDefaults = {
   exclusive_cooldown_max_seconds: 3600,
   exclusive_safety_ratio: 0.85,
   exclusive_lock_max_concurrency: 5,
+  exclusive_lock_concurrency_min: 4,
+  exclusive_lock_concurrency_max: 8,
+  exclusive_idle_release_min_minutes: 8,
+  exclusive_idle_release_max_minutes: 16,
+  exclusive_rpm_min: 10,
+  exclusive_rpm_max: 20,
 } as const;
 
 export const isExclusiveSchedulingPlatform = (platform: string): boolean =>
@@ -45,6 +57,12 @@ export const resetExclusiveSchedulingFormState = (
     exclusiveSchedulingDefaults.exclusive_safety_ratio;
   form.exclusive_lock_max_concurrency =
     exclusiveSchedulingDefaults.exclusive_lock_max_concurrency;
+  form.exclusive_lock_concurrency_min = exclusiveSchedulingDefaults.exclusive_lock_concurrency_min;
+  form.exclusive_lock_concurrency_max = exclusiveSchedulingDefaults.exclusive_lock_concurrency_max;
+  form.exclusive_idle_release_min_minutes = exclusiveSchedulingDefaults.exclusive_idle_release_min_minutes;
+  form.exclusive_idle_release_max_minutes = exclusiveSchedulingDefaults.exclusive_idle_release_max_minutes;
+  form.exclusive_rpm_min = exclusiveSchedulingDefaults.exclusive_rpm_min;
+  form.exclusive_rpm_max = exclusiveSchedulingDefaults.exclusive_rpm_max;
 };
 
 const toFiniteNumber = (
@@ -99,6 +117,23 @@ export const validateExclusiveSchedulingFormState = (
   if (!isIntegerInRange(lockMaxConcurrency, 0, 100)) {
     return "lockMaxConcurrencyRangeError";
   }
+  // 随机区间：两端同为 0=未配置回退固定值；其余须 1<=min<=max<=上限。
+  const ranges: Array<[number | string | null, number | string | null, number]> = [
+    [form.exclusive_lock_concurrency_min, form.exclusive_lock_concurrency_max, 100],
+    [form.exclusive_idle_release_min_minutes, form.exclusive_idle_release_max_minutes, 120],
+    [form.exclusive_rpm_min, form.exclusive_rpm_max, 1000],
+  ];
+  for (const [rawMin, rawMax, cap] of ranges) {
+    const rangeMin = toFiniteNumber(rawMin);
+    const rangeMax = toFiniteNumber(rawMax);
+    if (rangeMin === 0 && rangeMax === 0) continue;
+    if (
+      !isIntegerInRange(rangeMin, 1, cap) ||
+      !isIntegerInRange(rangeMax, rangeMin as number, cap)
+    ) {
+      return "randomRangeError";
+    }
+  }
   return null;
 };
 
@@ -139,6 +174,30 @@ export const exclusiveSchedulingRequestFields = (
     exclusive_lock_max_concurrency: numberOrDefault(
       form.exclusive_lock_max_concurrency,
       exclusiveSchedulingDefaults.exclusive_lock_max_concurrency,
+    ),
+    exclusive_lock_concurrency_min: numberOrDefault(
+      form.exclusive_lock_concurrency_min,
+      exclusiveSchedulingDefaults.exclusive_lock_concurrency_min,
+    ),
+    exclusive_lock_concurrency_max: numberOrDefault(
+      form.exclusive_lock_concurrency_max,
+      exclusiveSchedulingDefaults.exclusive_lock_concurrency_max,
+    ),
+    exclusive_idle_release_min_minutes: numberOrDefault(
+      form.exclusive_idle_release_min_minutes,
+      exclusiveSchedulingDefaults.exclusive_idle_release_min_minutes,
+    ),
+    exclusive_idle_release_max_minutes: numberOrDefault(
+      form.exclusive_idle_release_max_minutes,
+      exclusiveSchedulingDefaults.exclusive_idle_release_max_minutes,
+    ),
+    exclusive_rpm_min: numberOrDefault(
+      form.exclusive_rpm_min,
+      exclusiveSchedulingDefaults.exclusive_rpm_min,
+    ),
+    exclusive_rpm_max: numberOrDefault(
+      form.exclusive_rpm_max,
+      exclusiveSchedulingDefaults.exclusive_rpm_max,
     ),
   };
 };

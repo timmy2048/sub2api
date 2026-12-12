@@ -1271,6 +1271,12 @@
           v-model:cooldown-max-seconds="createForm.exclusive_cooldown_max_seconds"
           v-model:safety-ratio="createForm.exclusive_safety_ratio"
           v-model:lock-max-concurrency="createForm.exclusive_lock_max_concurrency"
+          v-model:lock-concurrency-min="createForm.exclusive_lock_concurrency_min"
+          v-model:lock-concurrency-max="createForm.exclusive_lock_concurrency_max"
+          v-model:idle-release-min-minutes="createForm.exclusive_idle_release_min_minutes"
+          v-model:idle-release-max-minutes="createForm.exclusive_idle_release_max_minutes"
+          v-model:rpm-min="createForm.exclusive_rpm_min"
+          v-model:rpm-max="createForm.exclusive_rpm_max"
         />
 
 
@@ -2882,6 +2888,12 @@
           v-model:cooldown-max-seconds="editForm.exclusive_cooldown_max_seconds"
           v-model:safety-ratio="editForm.exclusive_safety_ratio"
           v-model:lock-max-concurrency="editForm.exclusive_lock_max_concurrency"
+          v-model:lock-concurrency-min="editForm.exclusive_lock_concurrency_min"
+          v-model:lock-concurrency-max="editForm.exclusive_lock_concurrency_max"
+          v-model:idle-release-min-minutes="editForm.exclusive_idle_release_min_minutes"
+          v-model:idle-release-max-minutes="editForm.exclusive_idle_release_max_minutes"
+          v-model:rpm-min="editForm.exclusive_rpm_min"
+          v-model:rpm-max="editForm.exclusive_rpm_max"
         />
 
         <!-- 支持的模型系列（仅 antigravity 平台） -->
@@ -4951,6 +4963,12 @@ const createForm = reactive({
   exclusive_cooldown_max_seconds: 3600,
   exclusive_safety_ratio: 0.85,
   exclusive_lock_max_concurrency: 5,
+  exclusive_lock_concurrency_min: 4,
+  exclusive_lock_concurrency_max: 8,
+  exclusive_idle_release_min_minutes: 8,
+  exclusive_idle_release_max_minutes: 16,
+  exclusive_rpm_min: 10,
+  exclusive_rpm_max: 20,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
   fallback_group_id: null as number | null,
@@ -5327,6 +5345,12 @@ const editForm = reactive({
   exclusive_cooldown_max_seconds: 3600,
   exclusive_safety_ratio: 0.85,
   exclusive_lock_max_concurrency: 5,
+  exclusive_lock_concurrency_min: 4,
+  exclusive_lock_concurrency_max: 8,
+  exclusive_idle_release_min_minutes: 8,
+  exclusive_idle_release_max_minutes: 16,
+  exclusive_rpm_min: 10,
+  exclusive_rpm_max: 20,
   // Claude Code 客户端限制（仅 anthropic 平台使用）
   claude_code_only: false,
   fallback_group_id: null as number | null,
@@ -6134,6 +6158,12 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.exclusive_safety_ratio = group.exclusive_safety_ratio || 0.85;
   editForm.exclusive_lock_max_concurrency =
     group.exclusive_lock_max_concurrency ?? 5;
+  editForm.exclusive_lock_concurrency_min = group.exclusive_lock_concurrency_min ?? 4;
+  editForm.exclusive_lock_concurrency_max = group.exclusive_lock_concurrency_max ?? 8;
+  editForm.exclusive_idle_release_min_minutes = group.exclusive_idle_release_min_minutes ?? 8;
+  editForm.exclusive_idle_release_max_minutes = group.exclusive_idle_release_max_minutes ?? 16;
+  editForm.exclusive_rpm_min = group.exclusive_rpm_min ?? 10;
+  editForm.exclusive_rpm_max = group.exclusive_rpm_max ?? 20;
   editForm.claude_code_only = group.claude_code_only || false;
   editForm.fallback_group_id = group.fallback_group_id;
   editForm.fallback_group_id_on_invalid_request =

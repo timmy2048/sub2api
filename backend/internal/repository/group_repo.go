@@ -163,7 +163,13 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetExclusiveCooldownMinSeconds(groupIn.ExclusiveCooldownMinSeconds).
 		SetExclusiveCooldownMaxSeconds(groupIn.ExclusiveCooldownMaxSeconds).
 		SetExclusiveSafetyRatio(groupIn.ExclusiveSafetyRatio).
-		SetExclusiveLockMaxConcurrency(groupIn.ExclusiveLockMaxConcurrency)
+		SetExclusiveLockMaxConcurrency(groupIn.ExclusiveLockMaxConcurrency).
+		SetExclusiveLockConcurrencyMin(groupIn.ExclusiveLockConcurrencyMin).
+		SetExclusiveLockConcurrencyMax(groupIn.ExclusiveLockConcurrencyMax).
+		SetExclusiveIdleReleaseMinMinutes(groupIn.ExclusiveIdleReleaseMinMinutes).
+		SetExclusiveIdleReleaseMaxMinutes(groupIn.ExclusiveIdleReleaseMaxMinutes).
+		SetExclusiveRpmMin(groupIn.ExclusiveRPMMin).
+		SetExclusiveRpmMax(groupIn.ExclusiveRPMMax)
 	if groupIn.DuplicateOperationID != "" {
 		builder = builder.SetDuplicateOperationID(groupIn.DuplicateOperationID)
 	}
@@ -356,7 +362,13 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetExclusiveCooldownMinSeconds(groupIn.ExclusiveCooldownMinSeconds).
 		SetExclusiveCooldownMaxSeconds(groupIn.ExclusiveCooldownMaxSeconds).
 		SetExclusiveSafetyRatio(groupIn.ExclusiveSafetyRatio).
-		SetExclusiveLockMaxConcurrency(groupIn.ExclusiveLockMaxConcurrency)
+		SetExclusiveLockMaxConcurrency(groupIn.ExclusiveLockMaxConcurrency).
+		SetExclusiveLockConcurrencyMin(groupIn.ExclusiveLockConcurrencyMin).
+		SetExclusiveLockConcurrencyMax(groupIn.ExclusiveLockConcurrencyMax).
+		SetExclusiveIdleReleaseMinMinutes(groupIn.ExclusiveIdleReleaseMinMinutes).
+		SetExclusiveIdleReleaseMaxMinutes(groupIn.ExclusiveIdleReleaseMaxMinutes).
+		SetExclusiveRpmMin(groupIn.ExclusiveRPMMin).
+		SetExclusiveRpmMax(groupIn.ExclusiveRPMMax)
 
 	// 显式处理可空字段：nil 需要 clear，非 nil 需要 set。
 	if groupIn.DailyLimitUSD != nil {

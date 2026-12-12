@@ -538,7 +538,7 @@ func seedSourceVideo(t *testing.T, store *studioStoreFake, media *studioMediaFak
 	})
 	media.sourceVideo = &MuseMediaTask{
 		ID: videoID, UserID: userID, Kind: StudioKindVideo, Model: MuseModelVideo,
-		Status: MuseTaskCompleted,
+		Status:           MuseTaskCompleted,
 		MuseConversation: "conv_1", MuseTurn: "turn_1", MuseOutput: "out_1",
 	}
 }

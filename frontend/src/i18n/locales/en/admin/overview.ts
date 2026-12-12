@@ -1200,7 +1200,15 @@ export default {
         cooldownMinRangeError: 'Cooldown min must be an integer between 0 and 86400 seconds',
         cooldownMaxRangeError: 'Cooldown max must be an integer between cooldown min and 86400 seconds',
         safetyRatioRangeError: 'Safety ratio must be greater than 0 and at most 1',
-        lockMaxConcurrencyRangeError: 'Lock max concurrency must be an integer between 0 and 100'
+        lockMaxConcurrencyRangeError: 'Lock max concurrency must be an integer between 0 and 100',
+        lockConcurrencyMin: 'Lock concurrency range min',
+        lockConcurrencyMax: 'Lock concurrency range max',
+        idleReleaseMinMinutes: 'Idle release range min (min)',
+        idleReleaseMaxMinutes: 'Idle release range max (min)',
+        rpmMin: 'RPM range min',
+        rpmMax: 'RPM range max',
+        randomRangeHint: 'Per-account randomized range: each account takes a stable value in range; both 0 falls back to the fixed value',
+        randomRangeError: 'Randomized ranges must be 1<=min<=max within limit, or both 0',
       },
       modelAllowlist: {
         title: 'Model Allowlist',

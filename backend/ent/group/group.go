@@ -168,6 +168,18 @@ const (
 	FieldExclusiveSafetyRatio = "exclusive_safety_ratio"
 	// FieldExclusiveLockMaxConcurrency holds the string denoting the exclusive_lock_max_concurrency field in the database.
 	FieldExclusiveLockMaxConcurrency = "exclusive_lock_max_concurrency"
+	// FieldExclusiveLockConcurrencyMin holds the string denoting the exclusive_lock_concurrency_min field in the database.
+	FieldExclusiveLockConcurrencyMin = "exclusive_lock_concurrency_min"
+	// FieldExclusiveLockConcurrencyMax holds the string denoting the exclusive_lock_concurrency_max field in the database.
+	FieldExclusiveLockConcurrencyMax = "exclusive_lock_concurrency_max"
+	// FieldExclusiveIdleReleaseMinMinutes holds the string denoting the exclusive_idle_release_min_minutes field in the database.
+	FieldExclusiveIdleReleaseMinMinutes = "exclusive_idle_release_min_minutes"
+	// FieldExclusiveIdleReleaseMaxMinutes holds the string denoting the exclusive_idle_release_max_minutes field in the database.
+	FieldExclusiveIdleReleaseMaxMinutes = "exclusive_idle_release_max_minutes"
+	// FieldExclusiveRpmMin holds the string denoting the exclusive_rpm_min field in the database.
+	FieldExclusiveRpmMin = "exclusive_rpm_min"
+	// FieldExclusiveRpmMax holds the string denoting the exclusive_rpm_max field in the database.
+	FieldExclusiveRpmMax = "exclusive_rpm_max"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -319,6 +331,12 @@ var Columns = []string{
 	FieldExclusiveCooldownMaxSeconds,
 	FieldExclusiveSafetyRatio,
 	FieldExclusiveLockMaxConcurrency,
+	FieldExclusiveLockConcurrencyMin,
+	FieldExclusiveLockConcurrencyMax,
+	FieldExclusiveIdleReleaseMinMinutes,
+	FieldExclusiveIdleReleaseMaxMinutes,
+	FieldExclusiveRpmMin,
+	FieldExclusiveRpmMax,
 }
 
 var (
@@ -484,6 +502,18 @@ var (
 	DefaultExclusiveSafetyRatio float64
 	// DefaultExclusiveLockMaxConcurrency holds the default value on creation for the "exclusive_lock_max_concurrency" field.
 	DefaultExclusiveLockMaxConcurrency int
+	// DefaultExclusiveLockConcurrencyMin holds the default value on creation for the "exclusive_lock_concurrency_min" field.
+	DefaultExclusiveLockConcurrencyMin int
+	// DefaultExclusiveLockConcurrencyMax holds the default value on creation for the "exclusive_lock_concurrency_max" field.
+	DefaultExclusiveLockConcurrencyMax int
+	// DefaultExclusiveIdleReleaseMinMinutes holds the default value on creation for the "exclusive_idle_release_min_minutes" field.
+	DefaultExclusiveIdleReleaseMinMinutes int
+	// DefaultExclusiveIdleReleaseMaxMinutes holds the default value on creation for the "exclusive_idle_release_max_minutes" field.
+	DefaultExclusiveIdleReleaseMaxMinutes int
+	// DefaultExclusiveRpmMin holds the default value on creation for the "exclusive_rpm_min" field.
+	DefaultExclusiveRpmMin int
+	// DefaultExclusiveRpmMax holds the default value on creation for the "exclusive_rpm_max" field.
+	DefaultExclusiveRpmMax int
 )
 
 // OrderOption defines the ordering options for the Group queries.
@@ -827,6 +857,36 @@ func ByExclusiveSafetyRatio(opts ...sql.OrderTermOption) OrderOption {
 // ByExclusiveLockMaxConcurrency orders the results by the exclusive_lock_max_concurrency field.
 func ByExclusiveLockMaxConcurrency(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldExclusiveLockMaxConcurrency, opts...).ToFunc()
+}
+
+// ByExclusiveLockConcurrencyMin orders the results by the exclusive_lock_concurrency_min field.
+func ByExclusiveLockConcurrencyMin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveLockConcurrencyMin, opts...).ToFunc()
+}
+
+// ByExclusiveLockConcurrencyMax orders the results by the exclusive_lock_concurrency_max field.
+func ByExclusiveLockConcurrencyMax(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveLockConcurrencyMax, opts...).ToFunc()
+}
+
+// ByExclusiveIdleReleaseMinMinutes orders the results by the exclusive_idle_release_min_minutes field.
+func ByExclusiveIdleReleaseMinMinutes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveIdleReleaseMinMinutes, opts...).ToFunc()
+}
+
+// ByExclusiveIdleReleaseMaxMinutes orders the results by the exclusive_idle_release_max_minutes field.
+func ByExclusiveIdleReleaseMaxMinutes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveIdleReleaseMaxMinutes, opts...).ToFunc()
+}
+
+// ByExclusiveRpmMin orders the results by the exclusive_rpm_min field.
+func ByExclusiveRpmMin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveRpmMin, opts...).ToFunc()
+}
+
+// ByExclusiveRpmMax orders the results by the exclusive_rpm_max field.
+func ByExclusiveRpmMax(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveRpmMax, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

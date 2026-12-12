@@ -187,7 +187,7 @@ func (s *GatewayService) selectAccountExclusive(ctx context.Context, group *Grou
 			!s.isAccountSchedulableForModelSelection(ctx, acc, requestedModel) ||
 			!s.isAccountSchedulableForQuota(acc) ||
 			!s.isAccountSchedulableForWindowCost(ctx, acc, own) ||
-			!s.isAccountSchedulableForRPM(ctx, acc, own) {
+			!s.isAccountSchedulableForRPMWithLimit(ctx, acc, own, cfg.AccountRPM(acc.ID)) {
 			continue
 		}
 		candidates = append(candidates, exclusiveCandidate{account: acc, lock: lock, own: own})
@@ -213,7 +213,7 @@ func (s *GatewayService) selectAccountExclusive(ctx context.Context, group *Grou
 			return 1
 		case c.lock == nil:
 			return 2
-		case idleOf(c) >= time.Duration(cfg.IdleReleaseMinutes)*time.Minute && c.lock.Inflight == 0:
+		case idleOf(c) >= time.Duration(cfg.AccountIdleReleaseMinutes(c.account.ID))*time.Minute && c.lock.Inflight == 0:
 			return 3
 		default:
 			return 4
@@ -251,10 +251,10 @@ func (s *GatewayService) selectAccountExclusive(ctx context.Context, group *Grou
 			Owner:         owner,
 			SessionKey:    sessionKey,
 			RequestID:     requestID,
-			IdleRelease:   time.Duration(cfg.IdleReleaseMinutes) * time.Minute,
+			IdleRelease:   time.Duration(cfg.AccountIdleReleaseMinutes(c.account.ID)) * time.Minute,
 			PreemptIdle:   time.Duration(cfg.PreemptIdleMinutes) * time.Minute,
 			AllowPreempt:  allowPreempt,
-			MaxInflight:   cfg.LockMaxConcurrency,
+			MaxInflight:   cfg.AccountLockConcurrency(c.account.ID),
 			NotBefore:     s.exclusiveFunnelNotBefore(ctx, c.account, cfg, now),
 			MinGapSeconds: cfg.CooldownMinSeconds,
 			LockTTL:       lockTTL,

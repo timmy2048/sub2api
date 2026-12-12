@@ -37,7 +37,7 @@ const (
 	PlatformCommandCode = "command_code"
 	// PlatformCline 是 Cline API（多模型聚合，OpenAI 兼容 Chat Completions；按量积分计费，
 	// 另有 ClinePass 订阅）。
-	PlatformCline     = "cline"
+	PlatformCline = "cline"
 	// PlatformMeta is Meta Muse image/video (headless engine is internal; SuJin AI owns the API).
 	PlatformMeta      = "meta"
 	PlatformComposite = "composite"
