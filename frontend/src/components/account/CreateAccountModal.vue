@@ -5149,6 +5149,16 @@ const readDefaultsState = (): ExclusiveAccountDefaultsState => ({
   cacheTTLOverrideTarget: cacheTTLOverrideTarget.value,
   interceptWarmupRequests: interceptWarmupRequests.value,
   windowCostEnabled: windowCostEnabled.value,
+  userMsgQueueMode: userMsgQueueMode.value,
+  customBaseUrlEnabled: customBaseUrlEnabled.value,
+  tempUnschedEnabled: tempUnschedEnabled.value,
+  tempUnschedRules: tempUnschedRules.value.map((r) => ({
+    error_code: r.error_code ?? 0,
+    keywords: r.keywords,
+    duration_minutes: r.duration_minutes ?? 0,
+    description: r.description,
+    scope: r.scope,
+  })),
 })
 
 const writeDefaultsState = (state: ExclusiveAccountDefaultsState) => {
@@ -5165,6 +5175,10 @@ const writeDefaultsState = (state: ExclusiveAccountDefaultsState) => {
   cacheTTLOverrideTarget.value = state.cacheTTLOverrideTarget
   interceptWarmupRequests.value = state.interceptWarmupRequests
   windowCostEnabled.value = state.windowCostEnabled
+  userMsgQueueMode.value = state.userMsgQueueMode
+  customBaseUrlEnabled.value = state.customBaseUrlEnabled
+  tempUnschedEnabled.value = state.tempUnschedEnabled
+  tempUnschedRules.value = state.tempUnschedRules.map((r) => ({ ...r }))
 }
 
 watch(exclusiveGroupSelected, (selected) => {

@@ -17,13 +17,26 @@ export interface ExclusiveAccountDefaultsState {
   cacheTTLOverrideTarget: string
   interceptWarmupRequests: boolean
   windowCostEnabled: boolean
+  userMsgQueueMode: string
+  customBaseUrlEnabled: boolean
+  tempUnschedEnabled: boolean
+  tempUnschedRules: ExclusiveTempUnschedRule[]
+}
+
+export interface ExclusiveTempUnschedRule {
+  error_code: number
+  keywords: string
+  duration_minutes: number
+  description: string
+  scope: 'account' | 'model'
 }
 
 export const EXCLUSIVE_ACCOUNT_DEFAULTS: ExclusiveAccountDefaultsState = {
   concurrency: 10,
-  sessionLimitEnabled: true,
-  maxSessions: 10,
-  sessionIdleTimeout: 5,
+  // Max sessions not configured (0 = disabled) in exclusive mode.
+  sessionLimitEnabled: false,
+  maxSessions: null,
+  sessionIdleTimeout: null,
   rpmLimitEnabled: true,
   baseRpm: 15,
   rpmStrategy: 'tiered',
@@ -34,6 +47,25 @@ export const EXCLUSIVE_ACCOUNT_DEFAULTS: ExclusiveAccountDefaultsState = {
   interceptWarmupRequests: true,
   // No 5h window cost limit in exclusive mode.
   windowCostEnabled: false,
+  userMsgQueueMode: 'throttle',
+  customBaseUrlEnabled: false,
+  tempUnschedEnabled: true,
+  tempUnschedRules: [
+    {
+      error_code: 429,
+      keywords: 'overloaded',
+      duration_minutes: 10,
+      description: '429 model cooldown',
+      scope: 'model',
+    },
+    {
+      error_code: 503,
+      keywords: 'unavailable',
+      duration_minutes: 30,
+      description: '503 account cooldown',
+      scope: 'account',
+    },
+  ],
 }
 
 export function hasExclusiveGroup(
@@ -55,7 +87,7 @@ export function restoreNonExclusiveState(
   const next = { ...current }
   ;(Object.keys(EXCLUSIVE_ACCOUNT_DEFAULTS) as Array<keyof ExclusiveAccountDefaultsState>).forEach(
     (key) => {
-      if (current[key] === EXCLUSIVE_ACCOUNT_DEFAULTS[key]) {
+      if (JSON.stringify(current[key]) === JSON.stringify(EXCLUSIVE_ACCOUNT_DEFAULTS[key])) {
         ;(next as Record<string, unknown>)[key] = snapshot[key]
       }
     },
