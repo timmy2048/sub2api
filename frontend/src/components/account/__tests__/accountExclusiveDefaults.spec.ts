@@ -21,7 +21,14 @@ describe('hasExclusiveGroup', () => {
 describe('EXCLUSIVE_ACCOUNT_DEFAULTS', () => {
   it('matches the exclusive account template', () => {
     expect(EXCLUSIVE_ACCOUNT_DEFAULTS.concurrency).toBe(10)
-    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.maxSessions).toBe(10)
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.maxSessions).toBeNull()
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.sessionLimitEnabled).toBe(false)
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.userMsgQueueMode).toBe('throttle')
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.customBaseUrlEnabled).toBe(false)
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.tempUnschedEnabled).toBe(true)
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.tempUnschedRules).toHaveLength(2)
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.tempUnschedRules[0]).toMatchObject({ error_code: 429, scope: 'model', duration_minutes: 10 })
+    expect(EXCLUSIVE_ACCOUNT_DEFAULTS.tempUnschedRules[1]).toMatchObject({ error_code: 503, scope: 'account', duration_minutes: 30 })
     expect(EXCLUSIVE_ACCOUNT_DEFAULTS.baseRpm).toBe(15)
     expect(EXCLUSIVE_ACCOUNT_DEFAULTS.tlsFingerprintEnabled).toBe(true)
     expect(EXCLUSIVE_ACCOUNT_DEFAULTS.sessionIdMaskingEnabled).toBe(false)
@@ -36,7 +43,7 @@ describe('restoreNonExclusiveState', () => {
     const snapshot: ExclusiveAccountDefaultsState = {
       ...EXCLUSIVE_ACCOUNT_DEFAULTS,
       concurrency: 3,
-      maxSessions: null,
+      maxSessions: 3,
       tlsFingerprintEnabled: false,
     }
     const current: ExclusiveAccountDefaultsState = {
@@ -45,7 +52,7 @@ describe('restoreNonExclusiveState', () => {
     }
     const next = restoreNonExclusiveState(current, snapshot)
     expect(next.concurrency).toBe(6)
-    expect(next.maxSessions).toBeNull()
+    expect(next.maxSessions).toBe(3)
     expect(next.tlsFingerprintEnabled).toBe(false)
   })
 })
