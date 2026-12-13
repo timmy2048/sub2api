@@ -52,6 +52,15 @@ func (f studioBackendFake) UploadReferenceImage(_ context.Context, userID int64,
 	}, nil
 }
 
+func (f studioBackendFake) GetImage(_ context.Context, userID int64, id string) (*service.StudioCreation, error) {
+	for _, item := range f.items {
+		if item.ID == id && item.UserID == userID {
+			return item, nil
+		}
+	}
+	return nil, &service.StudioRequestError{Status: http.StatusNotFound, Code: service.StudioCodeNotFound, Message: "image not found"}
+}
+
 func (f studioBackendFake) CreateVideo(context.Context, int64, map[string]any) (*service.StudioCreation, error) {
 	return nil, nil
 }

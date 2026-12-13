@@ -131,6 +131,35 @@ export async function getStudioVideo(id: string): Promise<StudioCreation> {
   return response.data
 }
 
+/* Image generation is asynchronous like video: POST /studio/images charges
+ * and returns an in_progress creation immediately, the engine runs
+ * server-side, and the finished image lands on the same row. Poll this
+ * until the status is terminal. */
+export async function getStudioImage(id: string): Promise<StudioCreation> {
+  const response = await apiClient.get<StudioCreation>(`/studio/images/${encodeURIComponent(id)}`)
+  return response.data
+}
+
+export function isStudioTerminal(status: string): boolean {
+  return status === 'completed' || status === 'failed' || status === 'expired'
+}
+
+/* Wait for an in_progress image to finish (character turnaround views run
+ * one image at a time and need the result before the next). Gives up after
+ * maxAttempts polls and returns the last seen state. */
+export async function waitForStudioImage(
+  created: StudioCreation,
+  intervalMs = 2500,
+  maxAttempts = 144,
+): Promise<StudioCreation> {
+  let current = created
+  for (let attempt = 0; attempt < maxAttempts && !isStudioTerminal(current.status); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
+    current = await getStudioImage(current.id)
+  }
+  return current
+}
+
 /* Reference image upload: stores the user's own photo as a studio image,
  * so it can be picked as a character's reference image without
  * generating one first. Same multipart "image" field as the generation

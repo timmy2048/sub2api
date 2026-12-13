@@ -33,6 +33,7 @@ func RegisterStudioRoutes(
 	authenticated.Use(panelRateLimiter.Global())
 	{
 		authenticated.POST("/images", h.Studio.Images)
+		authenticated.GET("/images/:id", h.Studio.Image)
 		authenticated.POST("/uploads", h.Studio.UploadReference)
 		authenticated.POST("/videos", h.Studio.Videos)
 		authenticated.GET("/videos/:id", h.Studio.Video)

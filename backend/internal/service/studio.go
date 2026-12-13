@@ -38,6 +38,15 @@ const (
 	// studioSyncBatch caps how many unfinished videos one background tick
 	// refreshes (same cap as the media task poller).
 	studioSyncBatch = 20
+	// studioImageTimeout bounds one background image generation. The engine
+	// normally answers in 60-115s (login wait alone can take 120s); the
+	// engine HTTP client itself times out at 300s.
+	studioImageTimeout = 8 * time.Minute
+	// studioImageStaleAfter is how long an image may sit queued/in_progress
+	// before it is treated as orphaned (process restarted mid-generation,
+	// so no worker will ever finish it) and failed with a refund. It must
+	// stay well above studioImageTimeout so a live worker is never swept.
+	studioImageStaleAfter = 15 * time.Minute
 )
 
 // StudioRequestError is a structured client error for the Creation Center.
@@ -146,6 +155,9 @@ type StudioCreationStore interface {
 	// ListPendingVideos returns unfinished studio videos across all users,
 	// oldest first, for the background delivery worker.
 	ListPendingVideos(ctx context.Context, limit int) ([]*StudioCreation, error)
+	// ListPendingImages returns unfinished studio images across all users,
+	// oldest first, so orphaned generations can be failed and refunded.
+	ListPendingImages(ctx context.Context, limit int) ([]*StudioCreation, error)
 
 	// Character profiles, one row per profile per user.
 	ListCharacters(ctx context.Context, userID int64) ([]*StudioCharacter, error)
@@ -248,6 +260,7 @@ func (s *StudioService) syncLoop() {
 	defer ticker.Stop()
 	for range ticker.C {
 		s.syncPendingVideos(context.Background())
+		s.syncPendingImages(context.Background())
 		s.syncPendingChains(context.Background())
 	}
 }
@@ -291,6 +304,15 @@ func (s *StudioService) PublicConfig(ctx context.Context) (StudioPublicConfig, e
 	return cfg, nil
 }
 
+// GenerateImage charges and records the creation as in_progress, then
+// returns immediately; the engine call runs in a background worker on its
+// own context, exactly like video generation. The engine takes 60-115s,
+// and when this ran synchronously on the request context, switching menus
+// or closing the page cancelled the request mid-generation: the charge
+// stayed, no creation row landed, and the refund was lost with the
+// cancelled context. Now the row exists before the engine is called, the
+// frontend polls it (and resumes polling on return), and a failure always
+// lands as a failed row with the charge refunded.
 func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body map[string]any) (*StudioCreation, error) {
 	prompt := studioPrompt(body)
 	if prompt == "" {
@@ -298,6 +320,9 @@ func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body ma
 	}
 	ratio, size, err := studioAspect(body, false)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	edit := studioApplyReference(body)
@@ -309,31 +334,129 @@ func (s *StudioService) GenerateImage(ctx context.Context, userID int64, body ma
 	}
 	price := s.price(ctx, MuseModelImage)
 	requestID := newMuseID("req_")
-	if err := s.charge(ctx, userID, price); err != nil {
+	// Charge and persist on a detached context: a client disconnect between
+	// the two must not leave a charge with no creation row (or vice versa).
+	chargeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := s.charge(chargeCtx, userID, price); err != nil {
 		return nil, err
 	}
-	result, err := s.media.GenerateStudioImage(ctx, userID, body, edit)
-	if err != nil {
-		s.refund(ctx, userID, price)
-		failed := s.newCreation(userID, StudioKindImage, studioMode(edit), prompt, MuseModelImage, ratio, 0, price, requestID)
-		failed.Status = MuseTaskFailed
-		failed.ErrorMessage = publicMediaMessage(err.Error())
-		failed.Refunded = price > 0
-		_ = s.persist(ctx, failed)
-		return failed, nil
-	}
 	item := s.newCreation(userID, StudioKindImage, studioMode(edit), prompt, MuseModelImage, ratio, 0, price, requestID)
+	item.Status = MuseTaskInProgress
+	if err := s.persist(chargeCtx, item); err != nil {
+		s.refund(chargeCtx, userID, price)
+		return nil, err
+	}
+	// The worker owns item from here; the caller gets a snapshot so the
+	// handler never reads fields the worker is mutating. The body is
+	// copied for the same reason.
+	workerBody := make(map[string]any, len(body))
+	for k, v := range body {
+		workerBody[k] = v
+	}
+	snapshot := *item
+	go s.runImageGeneration(item, workerBody, edit, size)
+	return &snapshot, nil
+}
+
+// runImageGeneration is the background half of GenerateImage. It runs on a
+// fresh background context, never the HTTP request context, so the user
+// navigating away cannot cancel the generation or its bookkeeping.
+func (s *StudioService) runImageGeneration(item *StudioCreation, body map[string]any, edit bool, size string) {
+	ctx, cancel := context.WithTimeout(context.Background(), studioImageTimeout)
+	defer cancel()
+	result, err := s.media.GenerateStudioImage(ctx, item.UserID, body, edit)
+	if err != nil {
+		s.failImage(ctx, item, publicMediaMessage(err.Error()))
+		return
+	}
+	// If the row already reached a terminal state (the stale sweeper
+	// refunded it while the engine was still working), do not resurrect
+	// it or record usage for a refunded generation.
+	if current, err := s.store.GetByUser(ctx, item.UserID, item.ID); err == nil && current != nil && studioTerminal(current.Status) {
+		return
+	}
 	item.Status = MuseTaskCompleted
 	item.MediaURL = result.URL
 	item.R2Key = result.R2Key
 	expires := s.now().Add(time.Duration(s.retention(ctx)) * time.Hour)
 	item.ExpiresAt = &expires
-	if err := s.persist(ctx, item); err != nil {
-		s.refund(ctx, userID, price)
-		return nil, err
+	item.UpdatedAt = s.now()
+	if err := s.store.Update(ctx, item); err != nil {
+		// One retry on a fresh context: the image exists and the charge
+		// stands, so landing the row matters more than the first error.
+		retryCtx, retryCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err = s.store.Update(retryCtx, item)
+		retryCancel()
+		if err != nil {
+			return
+		}
 	}
-	s.recordUsage(ctx, userID, result.AccountID, MuseModelImage, StudioKindImage, price, requestID, 1, 0, studioImageBillingSize(size))
+	s.recordUsage(ctx, item.UserID, result.AccountID, MuseModelImage, StudioKindImage, item.Cost, item.RequestID, 1, 0, studioImageBillingSize(size))
+}
+
+// failImage lands a failed image generation: refund first (on a detached
+// context, so a cancelled caller cannot lose it), then persist the failed
+// row with Refunded set. A row that already reached a terminal state is
+// left alone, so the worker and the stale sweeper can never refund twice.
+func (s *StudioService) failImage(ctx context.Context, item *StudioCreation, message string) {
+	if current, err := s.store.GetByUser(ctx, item.UserID, item.ID); err == nil && current != nil && studioTerminal(current.Status) {
+		return
+	}
+	if item.Charged && !item.Refunded {
+		s.refund(ctx, item.UserID, item.Cost)
+		item.Refunded = true
+	}
+	item.Status = MuseTaskFailed
+	item.ErrorMessage = message
+	item.UpdatedAt = s.now()
+	if err := s.store.Update(ctx, item); err != nil {
+		retryCtx, retryCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_ = s.store.Update(retryCtx, item)
+		retryCancel()
+	}
+}
+
+// GetImage returns one of the caller's studio images for frontend polling,
+// the image counterpart of RefreshVideo. There is no engine task to
+// refresh — the background worker writes the result to the row — so this
+// is a plain read, except that an image stuck in_progress past the stale
+// window (its worker died with a process restart) is failed and refunded
+// on the spot instead of polling forever.
+func (s *StudioService) GetImage(ctx context.Context, userID int64, id string) (*StudioCreation, error) {
+	item, err := s.store.GetByUser(ctx, userID, id)
+	if err != nil || item == nil || item.UserID != userID || item.Kind != StudioKindImage {
+		return nil, &StudioRequestError{Status: http.StatusNotFound, Code: StudioCodeNotFound, Message: "image not found"}
+	}
+	if !studioTerminal(item.Status) && s.now().Sub(item.CreatedAt) > studioImageStaleAfter {
+		s.failImage(ctx, item, publicMediaMessage(""))
+	}
 	return item, nil
+}
+
+// syncPendingImages fails and refunds orphaned image generations: rows
+// still in_progress long past the worker timeout mean the process
+// restarted mid-generation and no worker will ever finish them. Fresh
+// rows are left to their worker.
+func (s *StudioService) syncPendingImages(ctx context.Context) {
+	if s == nil || s.store == nil {
+		return
+	}
+	items, err := s.store.ListPendingImages(ctx, studioSyncBatch)
+	if err != nil || len(items) == 0 {
+		return
+	}
+	for _, item := range items {
+		if item == nil || item.Kind != StudioKindImage || studioTerminal(item.Status) {
+			continue
+		}
+		if s.now().Sub(item.CreatedAt) <= studioImageStaleAfter {
+			continue
+		}
+		failCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		s.failImage(failCtx, item, publicMediaMessage(""))
+		cancel()
+	}
 }
 
 // studioMaxReferenceImageBytes caps a canon upload at the same 40 MiB the
@@ -585,11 +708,17 @@ func (s *StudioService) charge(ctx context.Context, userID int64, price float64)
 	return nil
 }
 
+// refund returns a charge on a detached context: refunds fire from
+// failure paths that may already carry a cancelled request context (the
+// user closed the page), and a refund lost to cancellation is money taken
+// for a generation that never landed.
 func (s *StudioService) refund(ctx context.Context, userID int64, price float64) {
 	if price <= 0 || s == nil || s.users == nil {
 		return
 	}
-	_, _ = s.users.AdjustBalance(ctx, userID, price)
+	refundCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	_, _ = s.users.AdjustBalance(refundCtx, userID, price)
 }
 
 // recordUsage records one successfully completed, charged studio generation

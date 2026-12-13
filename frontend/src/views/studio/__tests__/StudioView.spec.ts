@@ -39,6 +39,9 @@ vi.mock('@/api/studio', () => ({
   generateStudioVideo: vi.fn(),
   uploadStudioReferenceImage: vi.fn(),
   getStudioVideo: vi.fn(),
+  getStudioImage: vi.fn(),
+  isStudioTerminal: (status: string) => status === 'completed' || status === 'failed' || status === 'expired',
+  waitForStudioImage: vi.fn(async (created: StudioCreation) => created),
   listStudioCharacters: vi.fn(),
   createStudioCharacter: vi.fn(),
   updateStudioCharacter: vi.fn(),
@@ -62,7 +65,7 @@ import studioSource from '../StudioView.vue?raw'
 import { STUDIO_DRAFT_KEY } from '@/composables/useStudioDraft'
 import { STUDIO_CHARACTERS_KEY, buildCharacterDescription, buildCharacterLockDescription, emptyStudioCharacter, type StudioCharacterProfile } from '@/config/studioCharacters'
 import zhStudio from '@/i18n/locales/zh/studio'
-import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioVideo, listStudioCharacters, listStudioChains, listStudioCreations, updateStudioCharacter, uploadStudioReferenceImage, type StudioCreation } from '@/api/studio'
+import { createStudioCharacter, deleteStudioCharacter, generateStudioImage, generateStudioVideo, getStudioImage, getStudioVideo, listStudioCharacters, listStudioChains, listStudioCreations, updateStudioCharacter, uploadStudioReferenceImage, type StudioCreation } from '@/api/studio'
 
 describe('StudioView draft', () => {
   beforeEach(() => {
@@ -457,6 +460,7 @@ describe('StudioView resume polling', () => {
     authState.isAuthenticated = true
     vi.mocked(listStudioCreations).mockReset()
     vi.mocked(getStudioVideo).mockReset()
+    vi.mocked(getStudioImage).mockReset()
     // Fake only the interval timers (polling + clock): flushPromises uses
     // setImmediate, which must stay real or it never resolves.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -492,6 +496,30 @@ describe('StudioView resume polling', () => {
     expect(vi.mocked(getStudioVideo)).toHaveBeenCalledWith('vid_pending')
     expect(wrapper.find('video').exists()).toBe(false)
     expect(wrapper.find('.studio-video-cover').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('resumes polling an in-progress image on mount and shows it when done', async () => {
+    const pending: StudioCreation = {
+      id: 'img_pending', kind: 'image', mode: 'generate', prompt: 'serum drop on glass',
+      model: 'muse-image', aspect_ratio: '1:1', status: 'in_progress',
+      media_url: '', cost: 0.008, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    }
+    const done: StudioCreation = { ...pending, status: 'completed', media_url: 'https://cdn.example/image.png' }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(getStudioImage).mockResolvedValue(done)
+
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('studio.canvas.generating')
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(vi.mocked(getStudioImage)).toHaveBeenCalledWith('img_pending')
+    expect(vi.mocked(getStudioVideo)).not.toHaveBeenCalled()
+    const img = wrapper.find('img')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('https://cdn.example/image.png')
     wrapper.unmount()
   })
 

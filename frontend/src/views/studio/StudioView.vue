@@ -374,7 +374,10 @@ import {
   generateStudioImage,
   generateStudioVideo,
   getStudioConfig,
+  getStudioImage,
   getStudioVideo,
+  isStudioTerminal,
+  waitForStudioImage,
   isInsufficientBalance,
   listStudioCharacters,
   listStudioCreations,
@@ -599,16 +602,17 @@ onMounted(async () => {
   if (authenticated.value) {
     await loadHistory()
     await loadCharacters()
-    // A video left generating when the user switched menus keeps its place
-    // on the stage: resume polling it so the finished video lands when the
-    // user comes back instead of sitting on "in_progress" forever.
+    // A generation left running when the user switched menus keeps its
+    // place on the stage: resume polling it so the finished work lands
+    // when the user comes back instead of sitting on "in_progress"
+    // forever. Images and videos share the same async mechanism.
     const pending = creations.value.find(
-      (item) => item.kind === 'video' && (item.status === 'in_progress' || item.status === 'queued'),
+      (item) => item.status === 'in_progress' || item.status === 'queued',
     )
     if (pending) {
       stage.value = pending
       startElapsed(new Date(pending.created_at).getTime())
-      await pollVideo(pending.id)
+      await pollCreation(pending)
     }
   }
 })
@@ -1013,12 +1017,13 @@ async function generateSelectedViews(): Promise<void> {
   for (const view of selectedViews.value) {
     generatingView.value = view
     try {
-      const created = await generateStudioImage({
+      const submitted = await generateStudioImage({
         prompt: buildCharacterViewPrompt(editing, view),
         aspectRatio: '3:4',
         referenceUrl: reference,
       })
-      if (created.status === 'failed') throw new Error(created.error_message || 'generation failed')
+      const created = await waitForStudioImage(submitted)
+      if (created.status !== 'completed') throw new Error(created.error_message || 'generation failed')
       creations.value = [created, ...creations.value]
     } catch {
       failed.push(characterViewLabel(view))
@@ -1221,14 +1226,16 @@ function stopElapsed() {
   elapsedTimer = 0
 }
 
-async function pollVideo(id: string) {
+async function pollCreation(pending: StudioCreation) {
   window.clearInterval(pollTimer)
   polling.value = true
   pollTimer = window.setInterval(async () => {
     try {
-      const next = await getStudioVideo(id)
+      const next = pending.kind === 'video'
+        ? await getStudioVideo(pending.id)
+        : await getStudioImage(pending.id)
       stage.value = next
-      if (next.status === 'completed' || next.status === 'failed' || next.status === 'expired') {
+      if (isStudioTerminal(next.status)) {
         window.clearInterval(pollTimer)
         polling.value = false
         stopElapsed()
@@ -1274,8 +1281,8 @@ async function generate() {
       })
     stage.value = created
     if (created.status === 'failed') errorText.value = created.error_message || t('studio.errorGeneric')
-    if (created.kind === 'video' && (created.status === 'queued' || created.status === 'in_progress')) {
-      await pollVideo(created.id)
+    if (created.status === 'queued' || created.status === 'in_progress') {
+      await pollCreation(created)
     } else {
       stopElapsed()
     }
