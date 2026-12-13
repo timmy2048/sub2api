@@ -154,7 +154,7 @@ func (s *MuseSettingsService) Runtime(ctx context.Context) MuseRuntimeConfig {
 
 	stored, _ := s.load(ctx)
 	cfg := MuseRuntimeConfig{
-		BaseURL:          museFirstNonEmpty(stored.BaseURL, s.fallback.BaseURL, os.Getenv("MUSE_ENGINE_BASE_URL"), os.Getenv("MUSE2API_BASE_URL"), "http://127.0.0.1:18610"),
+		BaseURL:          museFirstNonEmpty(stored.BaseURL, os.Getenv("MUSE_ENGINE_BASE_URL"), os.Getenv("MUSE2API_BASE_URL"), s.fallback.BaseURL, "http://127.0.0.1:18610"),
 		APIKey:           museFirstNonEmpty(s.decryptSecret(stored.APIKey), s.fallback.APIKey, os.Getenv("MUSE_ENGINE_API_KEY"), os.Getenv("MUSE2API_KEY")),
 		R2Endpoint:       museFirstNonEmpty(stored.R2Endpoint, s.fallback.R2Endpoint, os.Getenv("MUSE_R2_ENDPOINT")),
 		R2Region:         museFirstNonEmpty(stored.R2Region, s.fallback.R2Region, "auto"),
@@ -224,7 +224,7 @@ func (s *MuseSettingsService) load(ctx context.Context) (MuseSettings, error) {
 	}
 	raw, err := s.repo.GetValue(ctx, settingKeyMuseIntegration)
 	if err != nil || strings.TrimSpace(raw) == "" {
-		return MuseSettings{R2RetentionHours: 12, BaseURL: s.fallback.BaseURL}, nil
+		return MuseSettings{R2RetentionHours: 12}, nil
 	}
 	var stored MuseSettings
 	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
@@ -240,7 +240,7 @@ func (s *MuseSettingsService) publicView(stored MuseSettings) MuseSettings {
 	stored.APIKey = ""
 	stored.R2SecretAccessKey = ""
 	if stored.BaseURL == "" {
-		stored.BaseURL = museFirstNonEmpty(s.fallback.BaseURL, "http://127.0.0.1:18610")
+		stored.BaseURL = museFirstNonEmpty(os.Getenv("MUSE_ENGINE_BASE_URL"), os.Getenv("MUSE2API_BASE_URL"), s.fallback.BaseURL, "http://127.0.0.1:18610")
 	}
 	if stored.R2RetentionHours <= 0 {
 		stored.R2RetentionHours = firstPositive(s.fallback.R2RetentionHours, 12)

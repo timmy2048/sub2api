@@ -492,6 +492,19 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	return account, nil
 }
 
+// rollbackMuseAccountCreate removes the local row after an engine sync
+// failure so it never becomes a schedulable orphan without an engine
+// account. If the delete itself fails, the row is parked unschedulable.
+func rollbackMuseAccountCreate(ctx context.Context, repo AccountRepository, id int64) {
+	if repo == nil {
+		return
+	}
+	if err := repo.Delete(ctx, id); err != nil {
+		_ = repo.SetSchedulable(ctx, id, false)
+		_ = repo.SetError(ctx, id, "media engine sync failed")
+	}
+}
+
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
 	accountExtra, err := normalizeOpenAILongContextBillingExtra(input.Platform, input.Extra)
 	if err != nil {
@@ -575,7 +588,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 
 	if s.museSyncer != nil && isMuseAccount(account) {
 		if err := s.museSyncer.OnAccountCreated(ctx, account); err != nil {
-			_ = s.accountRepo.Delete(ctx, account.ID)
+			rollbackMuseAccountCreate(ctx, s.accountRepo, account.ID)
 			return nil, err
 		}
 	}
