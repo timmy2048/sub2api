@@ -18,6 +18,7 @@ import (
 type studioBackend interface {
 	PublicConfig(ctx context.Context) (service.StudioPublicConfig, error)
 	GenerateImage(ctx context.Context, userID int64, body map[string]any) (*service.StudioCreation, error)
+	GetImage(ctx context.Context, userID int64, id string) (*service.StudioCreation, error)
 	// UploadReferenceImage stores a user-uploaded photo as a studio image
 	// (canon close-up). No generation runs, so nothing is charged.
 	UploadReferenceImage(ctx context.Context, userID int64, filename, contentType string, data []byte) (*service.StudioCreation, error)
@@ -161,6 +162,26 @@ func (h *StudioHandler) Video(c *gin.Context) {
 		return
 	}
 	item, err := h.studio.RefreshVideo(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		writeStudioError(c, err)
+		return
+	}
+	response.Success(c, item.Public(time.Now()))
+}
+
+// Image returns one studio image by id for frontend polling while its
+// background generation runs (the image counterpart of Video).
+func (h *StudioHandler) Image(c *gin.Context) {
+	userID, ok := studioUserID(c)
+	if !ok {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	if h == nil || h.studio == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Creation Center is unavailable")
+		return
+	}
+	item, err := h.studio.GetImage(c.Request.Context(), userID, strings.TrimSpace(c.Param("id")))
 	if err != nil {
 		writeStudioError(c, err)
 		return
