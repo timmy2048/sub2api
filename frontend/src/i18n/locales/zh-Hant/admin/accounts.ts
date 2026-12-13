@@ -1322,6 +1322,7 @@ export default {
       expiresAtHint: '留空表示不過期',
       expiresAtTimezoneHint: '輸入按瀏覽器本地時區（{timezone}）解釋。',
       higherPriorityFirst: '數值越小優先順序越高',
+      exclusiveDefaultsHint: '已選專屬分組，帳號參數已按專屬方案預設值填入，可修改',
       mixedScheduling: '在 /v1/messages 中使用',
       mixedSchedulingHint: '啟用後可參與 Anthropic/Gemini 分組的排程',
       mixedSchedulingTooltip:

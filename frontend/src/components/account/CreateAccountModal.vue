@@ -45,6 +45,19 @@
       @submit.prevent="handleSubmit"
       class="space-y-5"
     >
+      <!-- Group Selection first: choosing an exclusive group applies account defaults -->
+      <div>
+        <GroupSelector
+          v-model="form.group_ids"
+          :groups="groups"
+          :platform="form.platform"
+          :mixed-scheduling="mixedScheduling"
+          data-tour="account-form-groups"
+        />
+        <p v-if="exclusiveGroupSelected" class="input-hint">
+          {{ t('admin.accounts.exclusiveDefaultsHint') }}
+        </p>
+      </div>
       <div>
         <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
           <label class="input-label mb-0">{{ t('admin.accounts.accountName') }}</label>
@@ -3799,14 +3812,6 @@
           </HelpTooltip>
         </div>
 
-        <!-- Group Selection - 仅标准模式显示 -->
-        <GroupSelector
-          v-model="form.group_ids"
-          :groups="groups"
-          :platform="form.platform"
-          :mixed-scheduling="mixedScheduling"
-          data-tour="account-form-groups"
-        />
       </div>
 
     </form>
@@ -4216,6 +4221,7 @@ import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ProxySelector from '@/components/common/ProxySelector.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
+import { EXCLUSIVE_ACCOUNT_DEFAULTS, hasExclusiveGroup, restoreNonExclusiveState, type ExclusiveAccountDefaultsState } from './accountExclusiveDefaults'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import QuotaLimitCard from '@/components/account/QuotaLimitCard.vue'
 import Toggle from '@/components/common/Toggle.vue'
@@ -5123,6 +5129,54 @@ const form = reactive({
   expires_at: null as number | null
 })
 
+// Exclusive group selected -> apply account-layer defaults (editable).
+// Switching back restores the pre-exclusive values for untouched fields
+// and keeps anything the user edited.
+const exclusiveGroupSelected = computed(() => hasExclusiveGroup(form.group_ids, props.groups))
+let preExclusiveSnapshot: ExclusiveAccountDefaultsState | null = null
+
+const readDefaultsState = (): ExclusiveAccountDefaultsState => ({
+  concurrency: form.concurrency,
+  sessionLimitEnabled: sessionLimitEnabled.value,
+  maxSessions: maxSessions.value,
+  sessionIdleTimeout: sessionIdleTimeout.value,
+  rpmLimitEnabled: rpmLimitEnabled.value,
+  baseRpm: baseRpm.value,
+  rpmStrategy: rpmStrategy.value,
+  tlsFingerprintEnabled: tlsFingerprintEnabled.value,
+  sessionIdMaskingEnabled: sessionIdMaskingEnabled.value,
+  cacheTTLOverrideEnabled: cacheTTLOverrideEnabled.value,
+  cacheTTLOverrideTarget: cacheTTLOverrideTarget.value,
+  interceptWarmupRequests: interceptWarmupRequests.value,
+  windowCostEnabled: windowCostEnabled.value,
+})
+
+const writeDefaultsState = (state: ExclusiveAccountDefaultsState) => {
+  form.concurrency = state.concurrency
+  sessionLimitEnabled.value = state.sessionLimitEnabled
+  maxSessions.value = state.maxSessions
+  sessionIdleTimeout.value = state.sessionIdleTimeout
+  rpmLimitEnabled.value = state.rpmLimitEnabled
+  baseRpm.value = state.baseRpm
+  rpmStrategy.value = state.rpmStrategy
+  tlsFingerprintEnabled.value = state.tlsFingerprintEnabled
+  sessionIdMaskingEnabled.value = state.sessionIdMaskingEnabled
+  cacheTTLOverrideEnabled.value = state.cacheTTLOverrideEnabled
+  cacheTTLOverrideTarget.value = state.cacheTTLOverrideTarget
+  interceptWarmupRequests.value = state.interceptWarmupRequests
+  windowCostEnabled.value = state.windowCostEnabled
+}
+
+watch(exclusiveGroupSelected, (selected) => {
+  if (selected) {
+    if (!preExclusiveSnapshot) preExclusiveSnapshot = readDefaultsState()
+    writeDefaultsState({ ...EXCLUSIVE_ACCOUNT_DEFAULTS })
+  } else if (preExclusiveSnapshot) {
+    writeDefaultsState(restoreNonExclusiveState(readDefaultsState(), preExclusiveSnapshot))
+    preExclusiveSnapshot = null
+  }
+})
+
 // Helper to check if current type needs OAuth flow
 const isOAuthFlow = computed(() => {
   if (form.platform === 'meta') {
@@ -5709,6 +5763,7 @@ const submitCreateAccount = async (payload: CreateAccountRequest) => {
 
 // Methods
 const resetForm = () => {
+  preExclusiveSnapshot = null
   step.value = 1
   form.name = ''
   form.notes = ''
