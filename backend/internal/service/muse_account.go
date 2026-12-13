@@ -77,6 +77,9 @@ func (s *MuseAccountService) OnAccountCreated(ctx context.Context, account *Acco
 	}
 	if s.accounts != nil {
 		if err := s.accounts.UpdateExtra(ctx, account.ID, extra); err != nil {
+			// Local row could not record the engine id; remove the engine
+			// account so the two sides do not drift apart.
+			_ = s.client(ctx).DeleteAccount(ctx, created.Added[0].ID)
 			return err
 		}
 	}

@@ -2417,7 +2417,7 @@ func setDefaults() {
 	viper.SetDefault("image_storage.secret_access_key", "")
 	viper.SetDefault("image_storage.public_base_url", "")
 
-	viper.SetDefault("muse.base_url", "http://127.0.0.1:18610")
+	viper.SetDefault("muse.base_url", "")
 	viper.SetDefault("muse.api_key", "")
 	viper.SetDefault("muse.r2_endpoint", "")
 	viper.SetDefault("muse.r2_region", "auto")

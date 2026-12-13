@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -52,8 +53,8 @@ type MuseCookieImport struct {
 }
 
 // ParseMuseSession accepts the browser-extension JSON {cookies, expires}, a
-// Cookie-Editor JSON array of cookie objects, a raw Cookie header, or a JSON
-// cookie map. Only hatch_sess is required.
+// Cookie-Editor JSON array of cookie objects, a Netscape cookie file, a raw
+// Cookie header, or a JSON cookie map. Only hatch_sess is required.
 func ParseMuseSession(raw string) (MuseCookieImport, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -74,10 +75,16 @@ func ParseMuseSession(raw string) (MuseCookieImport, error) {
 		}
 		imported = museImportFromCookieEditor(items)
 	default:
-		imported.Cookies = parseCookieHeader(raw)
-		imported.CookieHeader = raw
+		if cookies, expires, ok := parseNetscapeCookieFile(raw); ok {
+			imported.Cookies = cookies
+			imported.Expires = expires
+			imported.CookieHeader = buildCookieHeader(cookies)
+		} else {
+			imported.Cookies = parseCookieHeader(raw)
+			imported.CookieHeader = raw
+		}
 	}
-	if len(imported.Cookies) == 0 && strings.TrimSpace(imported.CookieHeader) == "" {
+	if len(imported.Cookies) == 0 {
 		return MuseCookieImport{}, fmt.Errorf("no cookies were parsed")
 	}
 	if _, ok := imported.Cookies["hatch_sess"]; !ok && !cookieHeaderHas(imported.CookieHeader, "hatch_sess") {
@@ -174,6 +181,54 @@ func parseCookieHeader(raw string) map[string]string {
 		out[name] = strings.TrimSpace(value)
 	}
 	return out
+}
+
+// parseNetscapeCookieFile reads the tab-separated Netscape cookie file format
+// (curl -c / Cookie-Editor txt export): domain, flag, path, secure, expires,
+// name, value. Comment lines are skipped except #HttpOnly_ rows, which carry
+// a real cookie. ok is false when no line matches the format.
+func parseNetscapeCookieFile(raw string) (map[string]string, map[string]int64, bool) {
+	cookies := map[string]string{}
+	expires := map[string]int64{}
+	matched := false
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "#HttpOnly_") {
+			line = strings.TrimPrefix(line, "#HttpOnly_")
+		} else if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) < 7 {
+			continue
+		}
+		name := strings.TrimSpace(fields[5])
+		if name == "" {
+			continue
+		}
+		matched = true
+		if _, exists := cookies[name]; exists {
+			continue
+		}
+		cookies[name] = fields[6]
+		if unix, err := strconv.ParseInt(strings.TrimSpace(fields[4]), 10, 64); err == nil && unix > 0 {
+			expires[name] = unix
+		}
+	}
+	return cookies, expires, matched
+}
+
+func buildCookieHeader(cookies map[string]string) string {
+	names := make([]string, 0, len(cookies))
+	for name := range cookies {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		parts = append(parts, name+"="+cookies[name])
+	}
+	return strings.Join(parts, "; ")
 }
 
 func cookieHeaderHas(header, name string) bool {
