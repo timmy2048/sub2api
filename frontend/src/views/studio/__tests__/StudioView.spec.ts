@@ -463,7 +463,7 @@ describe('StudioView resume polling', () => {
     vi.mocked(getStudioImage).mockReset()
     // Fake only the interval timers (polling + clock): flushPromises uses
     // setImmediate, which must stay real or it never resolves.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
   })
 
   afterEach(() => {
@@ -484,10 +484,12 @@ describe('StudioView resume polling', () => {
     const pending = pendingVideo()
     const done: StudioCreation = { ...pending, status: 'completed', media_url: 'https://cdn.example/video.mp4' }
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
-    vi.mocked(getStudioVideo).mockResolvedValue(done)
+    vi.mocked(getStudioVideo).mockResolvedValueOnce(pending).mockResolvedValue(done)
 
     const wrapper = mount(StudioView)
     await flushPromises()
+    // The first poll tick fires immediately on resume, no 2.5s blind window.
+    expect(vi.mocked(getStudioVideo)).toHaveBeenCalledTimes(1)
     // The pending video is back on the stage, generating.
     expect(wrapper.text()).toContain('studio.canvas.generating')
     // One poll tick later the video is done and the stage shows its cover.
@@ -508,10 +510,11 @@ describe('StudioView resume polling', () => {
     }
     const done: StudioCreation = { ...pending, status: 'completed', media_url: 'https://cdn.example/image.png' }
     vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
-    vi.mocked(getStudioImage).mockResolvedValue(done)
+    vi.mocked(getStudioImage).mockResolvedValueOnce(pending).mockResolvedValue(done)
 
     const wrapper = mount(StudioView)
     await flushPromises()
+    expect(vi.mocked(getStudioImage)).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('studio.canvas.generating')
     await vi.advanceTimersByTimeAsync(2500)
     await flushPromises()
@@ -520,6 +523,60 @@ describe('StudioView resume polling', () => {
     const img = wrapper.find('img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('https://cdn.example/image.png')
+    wrapper.unmount()
+  })
+
+  it('retries polling with backoff after a transient failure instead of going empty', async () => {
+    const pending: StudioCreation = {
+      id: 'img_flaky', kind: 'image', mode: 'generate', prompt: 'serum drop on glass',
+      model: 'muse-image', aspect_ratio: '1:1', status: 'in_progress',
+      media_url: '', cost: 0.008, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    }
+    const done: StudioCreation = { ...pending, status: 'completed', media_url: 'https://cdn.example/image.png' }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(getStudioImage)
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValue(done)
+
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // One failed poll must not drop the stage to the empty copy.
+    expect(wrapper.text()).toContain('studio.canvas.generating')
+    expect(wrapper.text()).not.toContain('studio.canvas.empty')
+    // Backoff retry (2.5s), then the regular interval tick completes it.
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(wrapper.text()).toContain('studio.canvas.generating')
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushPromises()
+    expect(vi.mocked(getStudioImage)).toHaveBeenCalledTimes(3)
+    expect(wrapper.find('.studio-stage img').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows an error but keeps the generating stage after repeated poll failures', async () => {
+    const pending: StudioCreation = {
+      id: 'img_unreachable', kind: 'image', mode: 'generate', prompt: 'serum drop on glass',
+      model: 'muse-image', aspect_ratio: '1:1', status: 'queued',
+      media_url: '', cost: 0.008, error_message: '', created_at: new Date().toISOString(),
+      expires_at: null, expired: false,
+    }
+    vi.mocked(listStudioCreations).mockResolvedValue({ items: [pending], total: 1, page: 1, page_size: 24, pages: 1 })
+    vi.mocked(getStudioImage).mockRejectedValue(new Error('offline'))
+
+    const wrapper = mount(StudioView)
+    await flushPromises()
+    // Backoff schedule 2.5s + 5s + 10s + 15s reaches the 5th failure.
+    await vi.advanceTimersByTimeAsync(32500)
+    await flushPromises()
+    expect(vi.mocked(getStudioImage)).toHaveBeenCalledTimes(5)
+    expect(wrapper.text()).toContain('studio.pollFailed')
+    // Polling stopped, but a queued creation still renders as generating,
+    // never as the empty canvas.
+    expect(wrapper.text()).toContain('studio.canvas.generating')
+    expect(wrapper.text()).not.toContain('studio.canvas.empty')
     wrapper.unmount()
   })
 
@@ -670,7 +727,7 @@ describe('StudioView generation progress', () => {
     // Fake Date too: the elapsed clock reads Date.now(), so the estimate
     // only advances when the fake clock does. flushPromises uses
     // setImmediate, which stays real.
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] })
   })
 
   afterEach(() => {
@@ -728,8 +785,8 @@ describe('StudioView generation progress', () => {
     const bar = () => wrapper.get('[data-testid="studio-progress"]')
     expect(bar().exists()).toBe(true)
     expect(wrapper.find('[data-testid="studio-elapsed"]').exists()).toBe(false)
-    // 10s into a 20s image estimate: 50%.
-    await vi.advanceTimersByTimeAsync(10000)
+    // 45s into a 90s image estimate: 50%.
+    await vi.advanceTimersByTimeAsync(45000)
     await flushPromises()
     expect(bar().attributes('aria-valuenow')).toBe('50')
     // Far past the estimate: parks at 95%.

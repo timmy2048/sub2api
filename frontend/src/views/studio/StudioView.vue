@@ -197,9 +197,9 @@
         </aside>
 
         <div class="studio-main">
-          <section class="studio-stage" :aria-busy="busy">
+          <section class="studio-stage" :aria-busy="busy || stagePending">
             <div class="studio-frame" :style="{ '--ar-w': frameRatioParts[0], '--ar-h': frameRatioParts[1] }" data-testid="studio-frame">
-              <div v-if="busy" class="studio-progress">
+              <div v-if="busy || stagePending" class="studio-progress">
                 <p>{{ t('studio.canvas.generating') }}</p>
                 <div class="studio-progress-bar" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100" data-testid="studio-progress">
                   <span :style="{ width: `${progressPercent}%` }" />
@@ -216,7 +216,7 @@
               <p v-else class="studio-stage-copy" role="status">{{ t('studio.canvas.empty') }}</p>
             </div>
             <div class="studio-stage-actions">
-              <template v-if="stage && !busy">
+              <template v-if="stage && !busy && !stagePending">
                 <button v-if="stage.media_url && !stage.expired" type="button" @click="download(stage)">{{ t('studio.actions.download') }}</button>
                 <button type="button" @click="regenerate">{{ t('studio.actions.regenerate') }}</button>
                 <button type="button" @click="reuse(stage)">{{ t('studio.actions.reuse') }}</button>
@@ -496,6 +496,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const now = ref(Date.now())
 let elapsedTimer = 0
 let pollTimer = 0
+let pollGeneration = 0
 let clockTimer = 0
 
 const chips = [
@@ -546,6 +547,11 @@ const visibleCreations = computed(() => creations.value.filter(
 ))
 const localeCode = computed(() => String(locale.value || 'en'))
 const busy = computed(() => submitting.value || polling.value)
+// The stage itself knows when its work is still generating. Rendering the
+// progress state off the creation status (not just busy) means a poll that
+// has not started yet, died, or exhausted its retries can never drop a
+// queued/in_progress creation into the empty-canvas copy.
+const stagePending = computed(() => stage.value?.status === 'queued' || stage.value?.status === 'in_progress')
 const referencePreview = computed(() => objectUrl.value || referenceUrl.value)
 // With a first frame attached, the prompt should only describe what is not
 // in the image: action, camera move, time, change.
@@ -559,13 +565,13 @@ const stagePoster = computed(() => stage.value?.reference_image_url || '')
 // Upstream reports no real progress: the percentage is an estimate from
 // elapsed time against the expected duration, capped at 95% so it never
 // claims to be done before the task actually completes. Video runs ~60-90s
-// (two live tests took ~68s and ~70s); image generation is synchronous in
-// the POST and typically lands in ~20s.
+// (two live tests took ~68s and ~70s); image generation runs async in a
+// background worker and typically lands in 60-115s.
 const EXPECTED_VIDEO_SECONDS = 75
-const EXPECTED_IMAGE_SECONDS = 20
-// While a video polls, the stage holds the video being generated; otherwise
-// the draft mode is what is being generated.
-const progressKind = computed(() => (polling.value && stage.value ? stage.value.kind : draft.mode))
+const EXPECTED_IMAGE_SECONDS = 90
+// While a creation is pending, the stage holds the work being generated;
+// otherwise the draft mode is what is being generated.
+const progressKind = computed(() => (stagePending.value && stage.value ? stage.value.kind : draft.mode))
 const progressPercent = computed(() => {
   const expected = progressKind.value === 'video' ? EXPECTED_VIDEO_SECONDS : EXPECTED_IMAGE_SECONDS
   return Math.min(95, Math.floor((elapsed.value / expected) * 100))
@@ -619,7 +625,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.clearInterval(elapsedTimer)
-  window.clearInterval(pollTimer)
+  window.clearTimeout(pollTimer)
+  pollGeneration++
   window.clearInterval(clockTimer)
   if (objectUrl.value) URL.revokeObjectURL(objectUrl.value)
 })
@@ -1226,28 +1233,53 @@ function stopElapsed() {
   elapsedTimer = 0
 }
 
+const POLL_INTERVAL_MS = 2500
+const POLL_MAX_CONSECUTIVE_FAILURES = 5
+
+// Polls one pending creation until it reaches a terminal state. The first
+// tick fires immediately (no 2.5s blind window), ticks never overlap (the
+// next one is only scheduled after the previous settles), and a transient
+// failure retries with backoff instead of silently abandoning the stage:
+// only POLL_MAX_CONSECUTIVE_FAILURES failures in a row stop polling, and
+// then the user is told. Starting a new poll (or unmounting) supersedes
+// the old one via pollGeneration, so a stale in-flight response can never
+// overwrite a newer creation on the stage.
 async function pollCreation(pending: StudioCreation) {
-  window.clearInterval(pollTimer)
+  const generation = ++pollGeneration
+  window.clearTimeout(pollTimer)
   polling.value = true
-  pollTimer = window.setInterval(async () => {
+  let consecutiveFailures = 0
+  const tick = async (): Promise<void> => {
+    if (generation !== pollGeneration) return
     try {
       const next = pending.kind === 'video'
         ? await getStudioVideo(pending.id)
         : await getStudioImage(pending.id)
+      if (generation !== pollGeneration) return
+      consecutiveFailures = 0
       stage.value = next
       if (isStudioTerminal(next.status)) {
-        window.clearInterval(pollTimer)
         polling.value = false
         stopElapsed()
         if (next.status === 'failed') errorText.value = next.error_message || t('studio.errorGeneric')
         await loadHistory()
+        return
       }
+      pollTimer = window.setTimeout(() => { void tick() }, POLL_INTERVAL_MS)
     } catch {
-      window.clearInterval(pollTimer)
-      polling.value = false
-      stopElapsed()
+      if (generation !== pollGeneration) return
+      consecutiveFailures++
+      if (consecutiveFailures >= POLL_MAX_CONSECUTIVE_FAILURES) {
+        polling.value = false
+        stopElapsed()
+        errorText.value = t('studio.pollFailed')
+        return
+      }
+      const backoff = Math.min(POLL_INTERVAL_MS * 2 ** (consecutiveFailures - 1), 15000)
+      pollTimer = window.setTimeout(() => { void tick() }, backoff)
     }
-  }, 2500)
+  }
+  await tick()
 }
 
 async function generate() {
