@@ -20,11 +20,37 @@ type MuseEngineClient struct {
 	HTTPClient *http.Client
 }
 
+// museDefaultTimeout bounds ordinary engine calls. Image generation gets
+// museImageTimeout instead: the engine queues generations per account, so
+// with a single pool account a burst of concurrent images serializes
+// upstream and the last one can legitimately take well over 300s (six
+// concurrent studio images on 2026-12-14 took 56-301s; the 301s one hit
+// the old 300s client timeout, was refunded as failed, and the engine
+// finished it seconds later as an orphan nobody could see). 450s covers
+// that queue depth while staying inside the studio worker's 9-minute
+// context, which still leaves room to publish the result afterwards.
+const (
+	museDefaultTimeout = 300 * time.Second
+	museImageTimeout   = 450 * time.Second
+)
+
 func (c *MuseEngineClient) client() *http.Client {
 	if c != nil && c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: 300 * time.Second}
+	return &http.Client{Timeout: museDefaultTimeout}
+}
+
+// clientWithTimeout clones the configured client (preserving any custom
+// transport) with at least the given timeout.
+func (c *MuseEngineClient) clientWithTimeout(timeout time.Duration) *http.Client {
+	base := c.client()
+	if base.Timeout >= timeout {
+		return base
+	}
+	clone := *base
+	clone.Timeout = timeout
+	return &clone
 }
 
 func (c *MuseEngineClient) enabled() bool {
@@ -48,6 +74,10 @@ func (e *museAPIError) Error() string {
 }
 
 func (c *MuseEngineClient) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.doWithClient(ctx, c.client(), method, path, body, out)
+}
+
+func (c *MuseEngineClient) doWithClient(ctx context.Context, httpClient *http.Client, method, path string, body any, out any) error {
 	if !c.enabled() {
 		return fmt.Errorf("media engine is not configured")
 	}
@@ -68,7 +98,7 @@ func (c *MuseEngineClient) do(ctx context.Context, method, path string, body any
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.client().Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -218,7 +248,7 @@ func (c *MuseEngineClient) Keepalive(ctx context.Context, id string) (map[string
 
 func (c *MuseEngineClient) GenerateImage(ctx context.Context, body map[string]any) (map[string]any, error) {
 	var out map[string]any
-	if err := c.do(ctx, http.MethodPost, "/v1/images/generations", body, &out); err != nil {
+	if err := c.doWithClient(ctx, c.clientWithTimeout(museImageTimeout), http.MethodPost, "/v1/images/generations", body, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -226,7 +256,7 @@ func (c *MuseEngineClient) GenerateImage(ctx context.Context, body map[string]an
 
 func (c *MuseEngineClient) EditImage(ctx context.Context, body map[string]any) (map[string]any, error) {
 	var out map[string]any
-	if err := c.do(ctx, http.MethodPost, "/v1/images/edits", body, &out); err != nil {
+	if err := c.doWithClient(ctx, c.clientWithTimeout(museImageTimeout), http.MethodPost, "/v1/images/edits", body, &out); err != nil {
 		return nil, err
 	}
 	return out, nil

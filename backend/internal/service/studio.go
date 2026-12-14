@@ -38,10 +38,13 @@ const (
 	// studioSyncBatch caps how many unfinished videos one background tick
 	// refreshes (same cap as the media task poller).
 	studioSyncBatch = 20
-	// studioImageTimeout bounds one background image generation. The engine
-	// normally answers in 60-115s (login wait alone can take 120s); the
-	// engine HTTP client itself times out at 300s.
-	studioImageTimeout = 8 * time.Minute
+	// studioImageTimeout bounds one background image generation, including
+	// publishing the result. The engine normally answers in 60-115s, but
+	// generations queue per pool account upstream, so a burst can take far
+	// longer; the engine HTTP client allows image calls 450s
+	// (museImageTimeout) and this context leaves room after it to store
+	// the finished image instead of refunding an orphan.
+	studioImageTimeout = 9 * time.Minute
 	// studioImageStaleAfter is how long an image may sit queued/in_progress
 	// before it is treated as orphaned (process restarted mid-generation,
 	// so no worker will ever finish it) and failed with a refund. It must

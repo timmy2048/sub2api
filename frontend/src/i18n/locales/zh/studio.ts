@@ -238,5 +238,6 @@ export default {
     priceImage: '图片 {price}',
     priceVideo: '视频 {price}',
     errorGeneric: '生成没有完成。如果已扣费，金额会自动退回。',
+    pollFailed: '查询生成进度时连接中断。生成可能仍在继续，刷新页面即可查看结果。',
   },
 }

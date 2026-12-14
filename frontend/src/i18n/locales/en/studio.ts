@@ -238,5 +238,6 @@ export default {
     priceImage: 'Image {price}',
     priceVideo: 'Video {price}',
     errorGeneric: 'Generation did not finish. If you were charged, the amount is refunded.',
+    pollFailed: 'Lost contact while checking your generation. It may still finish \u2014 refresh to see the result.',
   },
 }

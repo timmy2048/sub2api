@@ -238,5 +238,6 @@ export default {
     priceImage: '圖片 {price}',
     priceVideo: '影片 {price}',
     errorGeneric: '生成沒有完成。如果已扣費，金額會自動退回。',
+    pollFailed: '查詢生成進度時連線中斷。生成可能仍在繼續，重新整理頁面即可查看結果。',
   },
 }
