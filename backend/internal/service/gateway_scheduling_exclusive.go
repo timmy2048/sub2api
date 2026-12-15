@@ -287,7 +287,7 @@ func (s *GatewayService) selectAccountExclusive(ctx context.Context, group *Grou
 			defer cancel()
 			_ = s.exclusiveLockCache.Release(relCtx, accountID, owner, requestID, lockTTL)
 		}
-		result, err := s.newSelectionResult(ctx, c.account, true, release, nil)
+		result, err := s.newSelectionResult(ctx, &group.ID, c.account, true, release, nil)
 		if err != nil {
 			// newSelectionResult 在 hydrate 失败时已调用 release。
 			return nil, code, err
