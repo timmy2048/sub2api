@@ -284,7 +284,14 @@ func TestAdminServiceBulkUpdateAccounts_ResolvesIDsFromFilters(t *testing.T) {
 		},
 		listResult: &pagination.PaginationResult{Total: 2},
 	}
-	svc := &adminServiceImpl{accountRepo: repo}
+	svc := &adminServiceImpl{
+		accountRepo: repo,
+		// 筛选条件带 group=12,ListAccounts 会先做 fail-closed 分组校验,
+		// 需注入普通共享分组(非专属调度)。
+		groupRepo: &groupRepoStubForAdmin{getByIDByID: map[int64]*Group{
+			12: {ID: 12, Platform: PlatformOpenAI, ExclusiveSchedulingEnabled: false},
+		}},
+	}
 
 	schedulable := true
 	input := &BulkUpdateAccountsInput{
