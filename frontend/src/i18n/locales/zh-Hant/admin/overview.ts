@@ -616,7 +616,7 @@ export default {
       today: '今日',
       total: '近30天',
       sortBy: '排序方式',
-      sortCurrentPageOnly: '僅對本頁資料排序',
+      sortAllMatchingUsers: '對全部符合篩選條件的使用者排序',
       noSubscription: '暫無訂閱',
       publicGroupCount: '+{count} 公開',
       exclusiveLabel: '專屬',
@@ -1007,6 +1007,7 @@ export default {
         command_code: 'Command Code',
         cline: 'Cline',
         meta: 'Meta',
+        ollama_cloud: 'Ollama Cloud',
         composite: 'Composite',
       },
       saving: '儲存中...',
@@ -1235,7 +1236,9 @@ export default {
         searchEmpty: '未找到匹配帳號',
         fallback: '選定帳號全部不可用時回退排程器',
         fallbackHint: '關閉時返回 503 / 上游錯誤；開啟時回退到現有排程器選帳路徑。',
-        selectAtLeastOne: '開啟固定帳號後至少選擇一個帳號'
+        selectAtLeastOne: '開啟固定帳號後至少選擇一個帳號',
+        keepHiddenAutoModes: '保留上游隱藏的 Codex 自動模式',
+        keepHiddenAutoModesHint: '保留 codex-auto-review 等上游已在模型選擇器中隱藏的自動模式，不再移除。Codex 將使用專用審查模型完成自動審批；上游清單沒有其他改動時可沿用上游 ETag。預設關閉。'
       },
       compositeRoutes: {
         action: '路由',
@@ -1252,6 +1255,7 @@ export default {
         matchType: '匹配方式',
         endpoint: '端點',
         targetPlatform: '目標平臺',
+        candidatePlatforms: '候選平臺',
         upstreamModel: '上游模型',
         upstreamModelHint: '留空表示透傳原始請求模型：字首匹配下每個命中模型各自原樣轉發（如 deepseek-v4-flash、deepseek-v4-pro 分別轉發）；填寫則所有命中請求都固定轉發該模型。',
         notes: '備註',
@@ -1284,6 +1288,8 @@ export default {
         },
         sources: {
           route: '路由',
+          accountModel: '帳號對映',
+          accountPool: '跨平臺帳號池',
           detector: '內建識別'
         }
       },
