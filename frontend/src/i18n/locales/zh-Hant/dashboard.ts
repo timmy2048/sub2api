@@ -296,6 +296,11 @@ export default {
     ccsClientSelect: {
       title: '選擇客戶端',
       description: '請選擇您要匯入到 CC-Switch 的客戶端型別：',
+      transportTitle: '選擇 Codex 傳輸方式',
+      codexHttp: 'Codex CLI (HTTP)',
+      codexHttpDesc: '使用 HTTP 串流傳輸',
+      codexWebSocket: 'Codex CLI (WebSocket)',
+      codexWebSocketDesc: '需要閘道器及所用反向代理支援 WebSocket',
       claudeCode: 'Claude Code',
       claudeCodeDesc: '匯入為 Claude Code 配置',
       geminiCli: 'Gemini CLI',
@@ -466,6 +471,7 @@ export default {
     original: '原始',
     billed: '計費',
     noRecords: '未找到使用記錄，請嘗試調整篩選條件。',
+    statsUnavailable: '用量統計暫不可用',
     failedToLoad: '載入使用記錄失敗',
     noDataToExport: '沒有可匯出的資料',
     exportSuccess: '使用資料匯出成功',
@@ -536,7 +542,8 @@ export default {
       typesafe: 'TypeSafe / Jev',
       command_code: 'Command Code',
       cline: 'Cline',
-      meta: 'Meta'
+      meta: 'Meta',
+      ollama_cloud: 'Ollama Cloud'
     },
     // 檢查模式（監控條目的工作方式）
     checkMode: {

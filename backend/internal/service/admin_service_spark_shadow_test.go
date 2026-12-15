@@ -195,7 +195,11 @@ func TestCreateShadowInheritsParentEffectiveOpenAILongContextBillingValue(t *tes
 func TestCreateShadow_BindGroups(t *testing.T) {
 	ctx := context.Background()
 	repo := newSparkShadowRepoStub()
-	svc := &adminServiceImpl{accountRepo: repo}
+	// 显式绑组 42 会做存在性 + fail-closed 分组校验,注入普通共享分组。
+	groupRepo := &groupRepoStubForAdmin{getByIDByID: map[int64]*Group{
+		42: {ID: 42, Platform: PlatformOpenAI, ExclusiveSchedulingEnabled: false},
+	}}
+	svc := &adminServiceImpl{accountRepo: repo, groupRepo: groupRepo}
 
 	parent := &Account{
 		Name:     "parent",
@@ -425,8 +429,9 @@ func TestResetAccountQuota_RejectsShadow(t *testing.T) {
 	require.NoError(t, svc.ResetAccountQuota(ctx, parent.ID), "母账号 reset-quota 应放行")
 }
 
-// sparkShadowGroupRepoStub 嵌入 groupRepoStub(其余方法 panic),仅覆写
-// ListActiveByPlatform 以供 F4 默认绑组测试。
+// sparkShadowGroupRepoStub 嵌入 groupRepoStub(其余方法 panic),覆写
+// ListActiveByPlatform 以供 F4 默认绑组测试,并覆写 GetByIDLite 以供
+// ValidateAccountGroupBindings 的 fail-closed 分组校验(组均为普通共享分组)。
 type sparkShadowGroupRepoStub struct {
 	groupRepoStub
 	groups []Group
@@ -434,6 +439,15 @@ type sparkShadowGroupRepoStub struct {
 
 func (s *sparkShadowGroupRepoStub) ListActiveByPlatform(_ context.Context, _ string) ([]Group, error) {
 	return s.groups, nil
+}
+
+func (s *sparkShadowGroupRepoStub) GetByIDLite(_ context.Context, id int64) (*Group, error) {
+	for i := range s.groups {
+		if s.groups[i].ID == id {
+			return &s.groups[i], nil
+		}
+	}
+	return nil, ErrGroupNotFound
 }
 
 // TestCreateShadow_DefaultGroupBinding 验证外审 F4:未指定 group_ids 时
@@ -465,8 +479,13 @@ func TestCreateShadow_DefaultGroupBinding(t *testing.T) {
 func TestCreateShadow_InheritsParentGroups(t *testing.T) {
 	ctx := context.Background()
 	repo := newSparkShadowRepoStub()
-	// groupRepo 故意提供 openai-default,以证明「继承母分组」优先于「回落 openai-default」。
-	groupRepo := &sparkShadowGroupRepoStub{groups: []Group{{ID: 99, Name: PlatformOpenAI + "-default"}}}
+	// groupRepo 故意提供 openai-default,以证明「继承母分组」优先于「回落 openai-default」;
+	// 母分组 11/22 一并列入,供 fail-closed 分组校验的 GetByIDLite 查询。
+	groupRepo := &sparkShadowGroupRepoStub{groups: []Group{
+		{ID: 99, Name: PlatformOpenAI + "-default"},
+		{ID: 11, Platform: PlatformOpenAI, ExclusiveSchedulingEnabled: false},
+		{ID: 22, Platform: PlatformOpenAI, ExclusiveSchedulingEnabled: false},
+	}}
 	svc := &adminServiceImpl{accountRepo: repo, groupRepo: groupRepo}
 
 	parent := &Account{
@@ -756,7 +775,8 @@ func (s *bindFailRepoStub) BindGroups(_ context.Context, _ int64, _ []int64) err
 }
 
 // sparkShadowValidatingGroupRepoStub 实现 groupExistenceBatchReader(ExistsByIDs),
-// 使 validateGroupIDsExist 走批量存在性校验路径。
+// 使 validateGroupIDsExist 走批量存在性校验路径;GetByIDLite 供
+// ValidateAccountGroupBindings 的 fail-closed 分组校验,已存在的组均视为普通共享分组。
 type sparkShadowValidatingGroupRepoStub struct {
 	groupRepoStub
 	existing map[int64]bool
@@ -768,6 +788,13 @@ func (s *sparkShadowValidatingGroupRepoStub) ExistsByIDs(_ context.Context, ids 
 		out[id] = s.existing[id]
 	}
 	return out, nil
+}
+
+func (s *sparkShadowValidatingGroupRepoStub) GetByIDLite(_ context.Context, id int64) (*Group, error) {
+	if !s.existing[id] {
+		return nil, ErrGroupNotFound
+	}
+	return &Group{ID: id, Platform: PlatformOpenAI, ExclusiveSchedulingEnabled: false}, nil
 }
 
 // TestCreateShadow_DefaultsNameFromParent 验证外审 E/P2:空 name 不应 500,

@@ -134,6 +134,16 @@ export default {
       usageWindowsHint: '“5h / 7d”是上游帳號（如 OpenAI ChatGPT、Claude）官方的滾動用量視窗限制，由上游對帳號設定，並非素槿配置，也與你對映的模型無關。視窗滾動到期後用量會自動重置，無法在素槿端解除該限制。',
       ollamaCloud: {
         title: 'Ollama Cloud 用量',
+        accountMode: {
+          title: '帳號模式',
+          legacy: 'Legacy（滾動視窗）',
+          legacyDesc: '按官方 5h / 7d 滾動視窗配額計費與監控',
+          credits: 'Credits（月度信用池）',
+          creditsDesc: '按月度美元信用額度計費與監控',
+          monthlyCreditUsd: '月度信用額度（USD）',
+          monthlyCreditUsdPlaceholder: '例如 60',
+          monthlyCreditUsdInvalid: '月度信用額度須為正數'
+        },
         sessionSecurityHint: '瀏覽器會話會加密落庫，且只傳送到固定的 Ollama 官方設定頁。',
         configured: '已配置',
         notConfigured: '未配置',
@@ -153,6 +163,7 @@ export default {
         sevenDay: '7 天',
         sevenDayShort: '7d',
         balance: '餘額',
+        monthlyPoolShort: '月池',
         models: '模型',
         status: '狀態',
         updatedAt: '更新時間',
@@ -160,6 +171,11 @@ export default {
         unauthorized: '會話已過期',
         failed: '重新整理失敗',
         windowWithReset: '已用 {percent}，{reset} 重置',
+        eligibleReason: {
+          platform_not_eligible: '平臺不在 Ollama Cloud 用量白名單內',
+          wrong_account_type: '僅 API Key 帳號支援用量查詢',
+          unsupported_base_url: 'base_url 非官方 ollama.com，無法查詢用量'
+        },
         loadFailed: '載入 Ollama Cloud 用量設定失敗',
         sessionSaved: 'Ollama 瀏覽器會話已儲存',
         sessionSaveFailed: '儲存 Ollama 瀏覽器會話失敗',
@@ -332,6 +348,7 @@ export default {
         command_code: 'Command Code',
         cline: 'Cline',
         meta: 'Meta',
+        ollama_cloud: 'Ollama Cloud',
       },
       muse: {
         accountType: 'Muse',
@@ -379,6 +396,7 @@ export default {
             example: '示例：…/organization/org-0610bE2D…/projects/proj_0798F20…/api_keys → org-0610bE2D… 填「組織 ID」，proj_0798F20… 填「專案 ID」',
           },
         },
+        schedulingThresholdCreateHint: '可選：為該帳號覆蓋平臺級自動停調閾值（按上游原生視窗百分比）。不勾選則跟隨系統設定。',
         balance: '餘額 --',
         window5h: '5h',
         windowWeekly: '7d',
@@ -658,6 +676,8 @@ export default {
       copyLink: '複製連結',
       linkCopied: '連結已複製',
       needsReauth: '需要重新授權',
+      accessTokenExpired: '存取令牌已過期',
+      usageAuthenticationFailed: '額度查詢認證失敗',
       rateLimited: '限流中',
       usageError: '獲取失敗',
       testing: '測試中...',
@@ -802,6 +822,11 @@ export default {
           '預設關閉：/responses 上的 namespace 工具宣告原樣轉發，這正是 ChatGPT Codex 後端期望的形態。僅當該 OAuth 帳號指向不認識 namespace 的相容上游時才開啟——攤平會把工具改名為 namespace__tool，使按 functions.<名稱空間>.<工具> 定址的模型（如 gpt-5.6 多智慧體）無法呼叫。壓縮（compact）請求不受該開關影響，始終攤平。',
         longContextBilling: 'API 長上下文計費',
         longContextBillingDesc: '預設關閉。僅當該帳號的上游會按模型閾值收取 OpenAI API 長上下文費率時開啟。',
+        ignoreDefaultServiceTierDowngrade: '忽略上游 default 檔位降級',
+        ignoreDefaultServiceTierDowngradeDesc:
+          '預設關閉。僅對自訂地址生效。若 Codex 中轉始終回顯 service_tier=default，開啟後按出站 Fast / Ultrafast 檔位計費。仍接受顯式 flex 降級，不會升檔。直連 OpenAI 官方 API 時始終按實際檔位結算。',
+        ignoreDefaultServiceTierDowngradeCustomBaseUrlHint:
+          '檢測到自訂 Base URL：如果該上游後端為第三方或自建 Codex 帳號池，建議開啟此開關，避免 Fast / Ultrafast 請求被降級按 Standard 計費。',
         responsesWebsocketsV2: 'Responses WebSocket v2',
         responsesWebsocketsV2Desc:
           '預設關閉。開啟後可啟用 responses_websockets_v2 協議能力（受閘道器全域性開關與帳號型別開關約束）。',
@@ -859,6 +884,8 @@ export default {
         codexCLIOnlyDesc: '僅對 OpenAI OAuth 生效。開啟後僅允許 Codex 官方客戶端家族訪問；關閉後完全繞過並保持原邏輯。',
         codexCLIOnlyAppServer: '允許 Codex app-server 客戶端',
         codexCLIOnlyAppServerDesc: '僅在上方開關開啟時生效。開啟後本帳號額外放行內嵌 Codex 引擎、經 app-server 協議接入的第三方客戶端（如 Claude Code 的 codex 外掛），仍需透過全域性引擎指紋門；與全域性 app-server 開關取 OR（任一開即放行）。',
+        codexRequestCompression: '壓縮 Codex 請求（zstd）',
+        codexRequestCompressionDesc: '對發往 ChatGPT Codex Responses 端點的 HTTP 請求體做 zstd 壓縮，與官方 Codex 客戶端使用 ChatGPT 登入時的行為一致，可大幅減少長對話的上行流量。WebSocket 流量與 /compact 不受影響。',
         codexFingerprintMode: 'Codex 指紋收斂',
         codexFingerprintModeDesc: '多人共享同一 OAuth 帳號時，將各使用者的裝置/會話標識收斂為帳號級恆定值，減少上游可見的裝置數和會話數。預設關閉（原樣透傳客戶端標識），需要時再顯式開啟；部分帳號開啟收斂後出現過額度縮水，請按自己的實測結果選擇。',
         codexFingerprintOff: '關閉（透傳，預設）',
@@ -1218,9 +1245,12 @@ export default {
       autoResetCredit: {
 	    title: '自動使用重置卡',
 	    hint: '僅在實際用量達到閾值時使用最早到期的可用卡；預設關閉。無卡或失敗時帳號保持暫停。',
+	    condition5h: '5h 觸發',
+	    condition7d: '7d 觸發',
+	    conditionRequired: '請至少選擇一個自動用卡觸發條件。',
 	    threshold5h: '5h 自動用卡閾值(%)',
 	    threshold7d: '7d 自動用卡閾值(%)',
-	    thresholdHint: '兩個視窗獨立判斷，任一達到自身閾值即觸發。可填寫 0.1–100，預設均為 100。',
+	    thresholdHint: '勾選的視窗獨立判斷，任一達到自身閾值即觸發。可填寫 0.1–100，預設均為 100。',
 	    thresholdInvalid: '自動使用重置卡閾值必須在 0.1% 到 100% 之間。'
 	  },
       // Quota control (Anthropic OAuth/SetupToken only)

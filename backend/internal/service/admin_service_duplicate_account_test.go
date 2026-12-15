@@ -74,7 +74,12 @@ func (s *duplicateAccountRepoStub) FindByExtraField(_ context.Context, key strin
 func TestDuplicateAccountCopiesConfigurationAndResetsRuntimeState(t *testing.T) {
 	ctx := context.Background()
 	repo := newDuplicateAccountRepoStub()
-	svc := &adminServiceImpl{accountRepo: repo, accountDuplicateRepo: repo}
+	// 源账号挂分组 7/3,复制前会做 fail-closed 分组校验,注入普通共享分组。
+	groupRepo := &groupRepoStubForAdmin{getByIDByID: map[int64]*Group{
+		7: {ID: 7, Platform: PlatformAnthropic, ExclusiveSchedulingEnabled: false},
+		3: {ID: 3, Platform: PlatformAnthropic, ExclusiveSchedulingEnabled: false},
+	}}
+	svc := &adminServiceImpl{accountRepo: repo, accountDuplicateRepo: repo, groupRepo: groupRepo}
 
 	notes := "keep this note"
 	proxyID := int64(17)
@@ -292,7 +297,11 @@ func TestDuplicateAccountSimpleModeRejectsCompositeGroupBinding(t *testing.T) {
 func TestDuplicateAccountAtomicCreateFailureLeavesNoOrphan(t *testing.T) {
 	ctx := context.Background()
 	repo := newDuplicateAccountRepoStub()
-	svc := &adminServiceImpl{accountRepo: repo, accountDuplicateRepo: repo}
+	// 源账号挂分组 7,须先通过 fail-closed 分组校验才能走到原子创建失败路径。
+	groupRepo := &groupRepoStubForAdmin{getByIDByID: map[int64]*Group{
+		7: {ID: 7, Platform: PlatformAnthropic, ExclusiveSchedulingEnabled: false},
+	}}
+	svc := &adminServiceImpl{accountRepo: repo, accountDuplicateRepo: repo, groupRepo: groupRepo}
 	source := &Account{
 		Name:          "source",
 		Platform:      PlatformAnthropic,
