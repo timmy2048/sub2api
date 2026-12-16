@@ -1189,7 +1189,10 @@ export default {
           label: 'TLS Fingerprint Simulation',
           hint: 'Simulate Node.js/Claude Code client TLS fingerprint',
           defaultProfile: 'Built-in Default',
-          randomProfile: 'Random'
+          randomProfile: 'Random',
+          personaLabel: 'TLS Persona',
+          personaAuto: 'Auto (assigned by account ID)',
+          personaHint: 'A persona pairs a captured TLS handshake with matching X-Stainless OS/Arch/Runtime headers, so pool accounts do not all share one fingerprint. Auto assigns a stable persona from the account ID.'
         },
         sessionIdMasking: {
           label: 'Session ID Masking',

@@ -3301,6 +3301,16 @@
               />
             </button>
           </div>
+          <div v-if="tlsFingerprintEnabled" class="mt-3">
+            <label class="input-label">{{ t('admin.accounts.quotaControl.tlsFingerprint.personaLabel') }}</label>
+            <select v-model="tlsPersona" class="input">
+              <option value="">{{ t('admin.accounts.quotaControl.tlsFingerprint.personaAuto') }}</option>
+              <option v-for="p in TLS_PERSONAS" :key="p.name" :value="p.name">{{ p.label }} ({{ p.name }})</option>
+            </select>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.quotaControl.tlsFingerprint.personaHint') }}
+            </p>
+          </div>
           <!-- Profile selector -->
           <div v-if="tlsFingerprintEnabled" class="mt-3">
             <select v-model="tlsFingerprintProfileId" class="input">
@@ -4426,6 +4436,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import UpstreamRequestIdHeaderField from '@/components/account/UpstreamRequestIdHeaderField.vue'
+import { TLS_PERSONAS } from '@/components/account/tlsPersonas'
 import UpstreamGroupSyncButton from '@/components/account/UpstreamGroupSyncButton.vue'
 import OpenAIImageSizeTiersField from '@/components/account/OpenAIImageSizeTiersField.vue'
 import {
@@ -5266,6 +5277,7 @@ const umqModeOptions = computed(() => [
 ])
 const tlsFingerprintEnabled = ref(false)
 const tlsFingerprintProfileId = ref<number | null>(null)
+const tlsPersona = ref('')
 const tlsFingerprintProfiles = ref<{ id: number; name: string }[]>([])
 const sessionIdMaskingEnabled = ref(false)
 const cacheTTLOverrideEnabled = ref(false)
@@ -6163,6 +6175,7 @@ const resetForm = () => {
   userMsgQueueMode.value = ''
   tlsFingerprintEnabled.value = false
   tlsFingerprintProfileId.value = null
+  tlsPersona.value = ''
   sessionIdMaskingEnabled.value = false
   cacheTTLOverrideEnabled.value = false
   cacheTTLOverrideTarget.value = '5m'
@@ -7802,6 +7815,10 @@ const handleAnthropicExchange = async (authCode: string) => {
         extra.tls_fingerprint_profile_id = tlsFingerprintProfileId.value
       }
     }
+    // TLS persona: empty = backend assigns by account ID seed on create
+    if (tlsPersona.value) {
+      extra.tls_persona = tlsPersona.value
+    }
 
     // Add session ID masking settings
     if (sessionIdMaskingEnabled.value) {
@@ -7926,6 +7943,10 @@ const handleCookieAuth = async (sessionKey: string) => {
           if (tlsFingerprintProfileId.value) {
             extra.tls_fingerprint_profile_id = tlsFingerprintProfileId.value
           }
+        }
+        // TLS persona: empty = backend assigns by account ID seed on create
+        if (tlsPersona.value) {
+          extra.tls_persona = tlsPersona.value
         }
 
         // Add session ID masking settings

@@ -172,11 +172,17 @@ func (s *TLSFingerprintProfileService) getRandomProfile() *tlsfingerprint.Profil
 //
 // 逻辑：
 //  1. 未启用 TLS 指纹 → 返回 nil（不伪装）
-//  2. 启用 + 绑定了 profile_id → 从缓存查找对应 profile
-//  3. 启用 + 未绑定或找不到 → 返回空 Profile（使用代码内置默认值）
+//  2. 启用 + persona 成套分配（extra.tls_persona 或账号 ID 种子）→ persona
+//     模板。persona 优先于 profile_id/-1 随机：persona 的 TLS 与
+//     X-Stainless 头是成套自洽的，单独换模板会与 identity 头自相矛盾。
+//  3. 启用 + 绑定了 profile_id → 从缓存查找对应 profile
+//  4. 启用 + 未绑定或找不到 → 返回空 Profile（使用代码内置默认值）
 func (s *TLSFingerprintProfileService) ResolveTLSProfile(account *Account) *tlsfingerprint.Profile {
 	if account == nil || !account.IsTLSFingerprintEnabled() {
 		return nil
+	}
+	if persona := account.EffectiveTLSPersona(); persona != nil {
+		return persona.TLSProfile()
 	}
 	id := account.GetTLSFingerprintProfileID()
 	if id > 0 {
