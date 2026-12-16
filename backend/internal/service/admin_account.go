@@ -667,6 +667,18 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		return nil, err
 	}
 
+	// TLS persona 成套分配：Anthropic OAuth/SetupToken 账号创建时若未指定
+	// 有效 persona，按账号 ID 种子稳定分配并落库（extra.tls_persona），
+	// 避免全池共用同一套 TLS+指纹头。分配失败不阻断创建：运行时
+	// EffectiveTLSPersona 会按同一公式派生。
+	if account.AssignTLSPersonaIfMissing() {
+		if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{
+			TLSPersonaExtraKey: account.Extra[TLSPersonaExtraKey],
+		}); err != nil {
+			slog.Warn("assign_tls_persona_failed", "account_id", account.ID, "error", err)
+		}
+	}
+
 	// 绑定分组
 	if len(groupIDs) > 0 {
 		if err := s.accountRepo.BindGroups(ctx, account.ID, groupIDs); err != nil {
@@ -879,6 +891,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		normalizedExtra = prepareCodexFingerprintExtraForUpdate(account, normalizedExtra)
 		account.Extra = normalizedExtra
+		// TLS persona：编辑页选「自动」或传入非法名时，按账号 ID 种子稳定
+		// 分配；选了具体 persona 则原样保留。
+		account.AssignTLSPersonaIfMissing()
 		if account.Platform == PlatformAntigravity && wasOveragesEnabled && !account.IsOveragesEnabled() {
 			delete(account.Extra, "antigravity_credits_overages") // 清理旧版 overages 运行态
 			// 清除 AICredits 限流 key

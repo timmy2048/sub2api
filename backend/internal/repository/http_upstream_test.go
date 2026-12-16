@@ -684,6 +684,24 @@ func (s *HTTPUpstreamSuite) TestOpenAIProfileTLSFingerprintDoesNotInheritGeneric
 	require.Equal(s.T(), time.Duration(0), transport.ResponseHeaderTimeout, "OpenAI TLS path should not inherit generic header timeout")
 }
 
+func (s *HTTPUpstreamSuite) TestTLSClientCacheKeyIncludesProfile() {
+	svc := s.newService()
+	profileA := &tlsfingerprint.Profile{Name: "persona:a", CipherSuites: []uint16{4865, 4866}}
+	profileB := &tlsfingerprint.Profile{Name: "persona:b", CipherSuites: []uint16{4866, 4865}}
+
+	entryA, err := svc.getClientEntryWithTLS("", 1, 1, profileA, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(s.T(), err)
+	// Same account + same profile reuses the pooled client.
+	entryA2, err := svc.getClientEntryWithTLS("", 1, 1, profileA, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(s.T(), err)
+	require.Same(s.T(), entryA, entryA2)
+	// Rebinding the account to another persona/profile must not reuse the
+	// old connection pool (old handshake); a fresh client is built.
+	entryB, err := svc.getClientEntryWithTLS("", 1, 1, profileB, service.HTTPUpstreamProfileDefault, false, false)
+	require.NoError(s.T(), err)
+	require.NotSame(s.T(), entryA, entryB)
+}
+
 func (s *HTTPUpstreamSuite) TestOpenAIProfileHTTP2DisabledUsesHTTP1Transport() {
 	s.cfg.Gateway = config.GatewayConfig{
 		OpenAIHTTP2: config.GatewayOpenAIHTTP2Config{Enabled: false},

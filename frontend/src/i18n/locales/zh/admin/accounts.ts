@@ -1302,7 +1302,10 @@ export default {
           label: 'TLS 指纹模拟',
           hint: '模拟 Node.js/Claude Code 客户端的 TLS 指纹',
           defaultProfile: '内置默认',
-          randomProfile: '随机'
+          randomProfile: '随机',
+          personaLabel: 'TLS Persona（成套身份）',
+          personaAuto: '自动（按账号 ID 分配）',
+          personaHint: 'Persona 把抓包的 TLS 握手与对应的 X-Stainless OS/Arch/Runtime 头成套绑定，避免全池共用同一套指纹；自动档按账号 ID 稳定分配。'
         },
         sessionIdMasking: {
           label: '会话 ID 伪装',

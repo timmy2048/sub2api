@@ -172,6 +172,43 @@ func NewIdentityService(cache IdentityCache) *IdentityService {
 // 如果缓存存在，检测user-agent版本，新版本则更新
 // 如果缓存不存在，生成随机ClientID并从请求头创建指纹，然后缓存
 func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID int64, headers http.Header) (*Fingerprint, error) {
+	return s.getOrCreateFingerprint(ctx, accountID, headers, nil)
+}
+
+// GetOrCreateFingerprintForAccount 与 GetOrCreateFingerprint 相同，但当账号
+// 启用 TLS 指纹且有 persona 成套分配时，X-Stainless-OS/Arch/Runtime/
+// Runtime-Version 一律种入/校正为 persona 的值，使指纹头与 persona 的 TLS
+// 模板自洽。存量缓存中与 persona 不一致的头在读取时就地校正并回写，无需
+// 手工清 Redis 键重种。User-Agent 形态不含 OS/arch，维持既有版本逻辑。
+func (s *IdentityService) GetOrCreateFingerprintForAccount(ctx context.Context, account *Account, headers http.Header) (*Fingerprint, error) {
+	if account == nil {
+		return s.getOrCreateFingerprint(ctx, 0, headers, nil)
+	}
+	var persona *TLSPersona
+	if account.IsTLSFingerprintEnabled() {
+		persona = account.EffectiveTLSPersona()
+	}
+	return s.getOrCreateFingerprint(ctx, account.ID, headers, persona)
+}
+
+// applyPersonaToFingerprint 把 persona 的 X-Stainless 环境字段写入指纹，
+// 返回是否有字段变化。
+func applyPersonaToFingerprint(fp *Fingerprint, persona *TLSPersona) bool {
+	if fp == nil || persona == nil {
+		return false
+	}
+	changed := fp.StainlessOS != persona.StainlessOS ||
+		fp.StainlessArch != persona.StainlessArch ||
+		fp.StainlessRuntime != "node" ||
+		fp.StainlessRuntimeVersion != persona.StainlessRuntimeVersion
+	fp.StainlessOS = persona.StainlessOS
+	fp.StainlessArch = persona.StainlessArch
+	fp.StainlessRuntime = "node"
+	fp.StainlessRuntimeVersion = persona.StainlessRuntimeVersion
+	return changed
+}
+
+func (s *IdentityService) getOrCreateFingerprint(ctx context.Context, accountID int64, headers http.Header, persona *TLSPersona) (*Fingerprint, error) {
 	// 入口统一校验：创建与升级两条路径共用，任一路径漏掉都会让畸形 UA 被持久化。
 	clientUA := strings.TrimSpace(headers.Get("User-Agent"))
 	uaAcceptable := isAcceptableFingerprintUserAgent(clientUA)
@@ -228,6 +265,15 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 				"Floored cached fingerprint claude-cli version for account %d: %s", accountID, flooredUA)
 		}
 
+		// Persona 成套校正：缓存中的 X-Stainless 环境字段（可能由客户请求头
+		// 种入或停留在全池默认一套）必须与账号 persona 的 TLS 模板一致。
+		// 放在 merge/floor 之后，保证版本升级带入的客户头不会覆盖 persona。
+		if applyPersonaToFingerprint(cached, persona) {
+			needWrite = true
+			logger.LegacyPrintf("service.identity",
+				"Aligned fingerprint headers to TLS persona %s for account %d", persona.Name, accountID)
+		}
+
 		if !needWrite && time.Since(time.Unix(cached.UpdatedAt, 0)) > 24*time.Hour {
 			// 距上次写入超过24小时，续期TTL
 			needWrite = true
@@ -250,6 +296,9 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 			accountID, clientUA)
 	}
 	fp := s.createFingerprintFromHeaders(headers)
+	// Persona 成套种入：首次创建即写入 persona 的环境字段，而不是客户
+	// 请求头或全池默认一套。
+	applyPersonaToFingerprint(fp, persona)
 
 	// 生成随机ClientID
 	fp.ClientID = generateClientID()

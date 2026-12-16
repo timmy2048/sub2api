@@ -5,12 +5,16 @@ package tlsfingerprint
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
 	utls "github.com/refraction-networking/utls"
 	"golang.org/x/net/proxy"
@@ -30,6 +34,44 @@ type Profile struct {
 	KeyShareGroups      []uint16 // Empty uses [X25519]
 	PSKModes            []uint16 // Empty uses [psk_dhe_ke]
 	Extensions          []uint16 // Extension type IDs in order; empty uses default Node.js 24.x order
+}
+
+// CacheKey returns a stable identity for this profile: its name plus a hash
+// of every ClientHello parameter. HTTP client caches must include it in
+// their key; otherwise rebinding an account to a different profile/persona
+// keeps reusing the old connection pool (and its old handshake) until the
+// client happens to be evicted.
+func (p *Profile) CacheKey() string {
+	if p == nil {
+		return "nil"
+	}
+	var b strings.Builder
+	writeU16s := func(vals []uint16) {
+		for _, v := range vals {
+			b.WriteString(strconv.Itoa(int(v)))
+			b.WriteByte(',')
+		}
+		b.WriteByte(';')
+	}
+	writeU16s(p.CipherSuites)
+	writeU16s(p.Curves)
+	writeU16s(p.PointFormats)
+	writeU16s(p.SignatureAlgorithms)
+	writeU16s(p.SupportedVersions)
+	writeU16s(p.KeyShareGroups)
+	writeU16s(p.PSKModes)
+	writeU16s(p.Extensions)
+	b.WriteString(strings.Join(p.ALPNProtocols, ","))
+	b.WriteByte(';')
+	if p.EnableGREASE {
+		b.WriteString("grease")
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	name := p.Name
+	if name == "" {
+		name = "unnamed"
+	}
+	return name + "#" + hex.EncodeToString(sum[:8])
 }
 
 // Dialer creates TLS connections with custom fingerprints.

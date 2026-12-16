@@ -262,6 +262,13 @@
               >
                 {{ accountDisplayEmail(row) }}
               </span>
+              <span
+                v-if="row.tls_persona"
+                class="text-xs text-gray-400 dark:text-gray-500 truncate max-w-[200px]"
+                :title="t('admin.accounts.quotaControl.tlsFingerprint.personaLabel') + ': ' + row.tls_persona"
+              >
+                {{ row.tls_persona }}
+              </span>
             </div>
           </template>
           <template #cell-notes="{ value }">

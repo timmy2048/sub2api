@@ -293,6 +293,9 @@ type Account struct {
 	// 从 extra 字段提取，方便前端显示和编辑
 	EnableTLSFingerprint    *bool  `json:"enable_tls_fingerprint,omitempty"`
 	TLSFingerprintProfileID *int64 `json:"tls_fingerprint_profile_id,omitempty"`
+	// TLSPersona 是账号的 persona 成套分配名（extra.tls_persona，TLS 模板 +
+	// X-Stainless 环境头自洽）；未落库时为账号 ID 种子派生值。
+	TLSPersona *string `json:"tls_persona,omitempty"`
 
 	// 会话ID伪装（仅 Anthropic OAuth/SetupToken 账号有效）
 	// 启用后将在15分钟内固定 metadata.user_id 中的 session ID
@@ -411,6 +414,7 @@ type AccountListItem struct {
 	UserMsgQueueMode        *string  `json:"user_msg_queue_mode,omitempty"`
 	EnableTLSFingerprint    *bool    `json:"enable_tls_fingerprint,omitempty"`
 	TLSFingerprintProfileID *int64   `json:"tls_fingerprint_profile_id,omitempty"`
+	TLSPersona              *string  `json:"tls_persona,omitempty"`
 	EnableSessionIDMasking  *bool    `json:"session_id_masking_enabled,omitempty"`
 	CacheTTLOverrideEnabled *bool    `json:"cache_ttl_override_enabled,omitempty"`
 	CacheTTLOverrideTarget  *string  `json:"cache_ttl_override_target,omitempty"`
