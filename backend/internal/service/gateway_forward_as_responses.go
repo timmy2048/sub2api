@@ -255,6 +255,10 @@ func (s *GatewayService) ForwardAsResponses(
 		result, handleErr = s.handleResponsesBufferedStreamingResponse(resp, c, originalModel, mappedModel, reasoningEffort, startTime, clientToolMapping)
 	}
 
+	if result != nil && shouldMimicClaudeCode {
+		enabled, _, _ := s.claudeOAuthSystemPromptInjectionSettings(ctx)
+		result.MimicrySystemPromptInjected = enabled
+	}
 	return result, handleErr
 }
 
