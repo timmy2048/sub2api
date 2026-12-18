@@ -798,6 +798,24 @@ func usagePricingContext(ctx context.Context, apiKey *APIKey, quotaPlatform stri
 	return ctx
 }
 
+// applyMimicryInjectionDeduction 扣掉非 CC 客户端 OAuth 模拟注入的
+// system 前置（约 561 tokens，下限 0）：这是网关模拟成本，不计入用户
+// 用量。扣减后清除标记，Quote 与 Record 共用同一 result 时不重复扣。
+func applyMimicryInjectionDeduction(result *ForwardResult) {
+	if result == nil || !result.MimicrySystemPromptInjected {
+		return
+	}
+	result.MimicrySystemPromptInjected = false
+	if result.Usage.InputTokens <= 0 {
+		return
+	}
+	deduct := ClaudeCodeMimicryInjectedInputTokens
+	if deduct > result.Usage.InputTokens {
+		deduct = result.Usage.InputTokens
+	}
+	result.Usage.InputTokens -= deduct
+}
+
 func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsageCoreInput) error {
 	result := input.Result
 	apiKey := input.APIKey
@@ -815,6 +833,8 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	ctx = usagePricingContext(ctx, apiKey, quotaPlatform)
 	ApplyForwardImageBillingResolution(result)
 	logServiceTierBillingDowngrade("service.gateway", account, result.RequestID, ApplyForwardServiceTierBillingResolution(result))
+
+	applyMimicryInjectionDeduction(result)
 
 	// 强制缓存计费：将 input_tokens 转为 cache_read_input_tokens
 	// 用于粘性会话切换时的特殊计费处理
@@ -1039,6 +1059,7 @@ func (s *GatewayService) CacheStoragePriced(ctx context.Context, input *RecordUs
 
 // QuoteUsageCost 按与 RecordUsage 相同的倍率、计费模型与定价计算 input.Result 的应付金额（倍率后 USD），不记录也不扣费。
 func (s *GatewayService) QuoteUsageCost(ctx context.Context, input *RecordUsageInput) float64 {
+	applyMimicryInjectionDeduction(input.Result)
 	user := input.User
 	if user == nil {
 		user = input.APIKey.User

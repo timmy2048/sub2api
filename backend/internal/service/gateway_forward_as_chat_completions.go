@@ -253,6 +253,10 @@ func (s *GatewayService) ForwardAsChatCompletions(
 		result, handleErr = s.handleCCBufferedFromAnthropic(resp, c, originalModel, mappedModel, reasoningEffort, startTime)
 	}
 
+	if result != nil && shouldMimicClaudeCode {
+		enabled, _, _ := s.claudeOAuthSystemPromptInjectionSettings(ctx)
+		result.MimicrySystemPromptInjected = enabled
+	}
 	return result, handleErr
 }
 

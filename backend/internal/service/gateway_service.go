@@ -745,7 +745,15 @@ type ForwardResult struct {
 	// UpstreamPriceMultiplier 是上游按实际请求端点计价相对计费模型价格的倍数（见 VertexUpstreamPriceMultiplier），
 	// 只作用于 token 费用；0 按 1 处理。
 	UpstreamPriceMultiplier float64
+	// MimicrySystemPromptInjected 标记本次请求对非 Claude Code 客户端的
+	// OAuth 账号注入了 Claude Code system 前置（约 561 tokens，计入上游
+	// usage）。计费时扣掉这部分，用户不为模拟成本买单。
+	MimicrySystemPromptInjected bool
 }
+
+// ClaudeCodeMimicryInjectedInputTokens 是非 CC 客户端 OAuth 模拟注入的
+// system 前置 token 数（HowToken 实测约 561）。计费固定扣减此值，下限 0。
+const ClaudeCodeMimicryInjectedInputTokens = 561
 
 // upstreamPriceFactor 返回 UpstreamPriceMultiplier，未设置时为 1。
 func (r *ForwardResult) upstreamPriceFactor() float64 {
